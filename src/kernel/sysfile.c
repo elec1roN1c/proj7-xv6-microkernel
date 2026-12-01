@@ -504,8 +504,8 @@ sys_exec(void)
   return -1;
 }
 
-uint64
-sys_pipe(void)
+static int
+fdpair(int (*allocpair)(struct file**, struct file**))
 {
   uint64 fdarray; // user pointer to array of two integers
   struct file *rf, *wf;
@@ -513,7 +513,7 @@ sys_pipe(void)
   struct proc *p = myproc();
 
   argaddr(0, &fdarray);
-  if(pipealloc(&rf, &wf) < 0)
+  if(allocpair(&rf, &wf) < 0)
     return -1;
   fd0 = -1;
   if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0){
@@ -532,4 +532,36 @@ sys_pipe(void)
     return -1;
   }
   return 0;
+}
+
+uint64
+sys_pipe(void)
+{
+  return fdpair(pipealloc);
+}
+
+uint64
+sys_svc_pair(void)
+{
+  return fdpair(proxyalloc);
+}
+
+uint64
+sys_svc_bind(void)
+{
+  struct file *f;
+  int pid;
+  argint(1, &pid);
+  if(argfd(0, 0, &f) < 0 || f->type != FD_PROXYCTL)
+    return -1;
+  return proxybind(f->proxy, pid);
+}
+
+uint64
+sys_svc_key(void)
+{
+  struct file *f;
+  if(argfd(0, 0, &f) < 0 || f->type != FD_PROXYCTL)
+    return -1;
+  return proxykey(f->proxy);
 }

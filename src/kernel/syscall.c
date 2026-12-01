@@ -107,6 +107,11 @@ extern uint64 sys_ipc_call(void);
 extern uint64 sys_ipc_recv(void);
 extern uint64 sys_ipc_reply(void);
 extern uint64 sys_svc_lookup(void);
+extern uint64 sys_ipc_data(void);
+extern uint64 sys_svc_pair(void);
+extern uint64 sys_svc_bind(void);
+extern uint64 sys_svc_waitexit(void);
+extern uint64 sys_svc_key(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -138,6 +143,11 @@ static uint64 (*syscalls[])(void) = {
 [SYS_ipc_recv]  sys_ipc_recv,
 [SYS_ipc_reply] sys_ipc_reply,
 [SYS_svc_lookup] sys_svc_lookup,
+[SYS_ipc_data] sys_ipc_data,
+[SYS_svc_pair] sys_svc_pair,
+[SYS_svc_bind] sys_svc_bind,
+[SYS_svc_waitexit] sys_svc_waitexit,
+[SYS_svc_key] sys_svc_key,
 };
 
 void

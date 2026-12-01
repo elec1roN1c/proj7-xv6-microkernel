@@ -9,6 +9,7 @@ struct spinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct svcproxy;
 
 // bio.c
 void            binit(void);
@@ -53,6 +54,11 @@ void            fileinit(void);
 int             fileread(struct file*, uint64, int n);
 int             filestat(struct file*, uint64 addr);
 int             filewrite(struct file*, uint64, int n);
+int             proxyalloc(struct file**, struct file**);
+int             proxybind(struct svcproxy*, int);
+uint64          proxykey(struct svcproxy*);
+void            proxyclose(struct svcproxy*, int);
+int             proxyio(struct svcproxy*, uint64, int, int);
 
 // fs.c
 void            fsinit(int);
@@ -105,6 +111,10 @@ void            ipcinit(void);
 void            ipcopen(struct proc*);
 void            ipcclose(struct proc*);
 int             kipc_call(int, struct ipc_msg*);
+int             kipc_call_buf(int, struct ipc_msg*, void*, int, int);
+int             kipc_guarded(int, struct ipc_msg*, void*, int, int, int*);
+int             ipc_alive(int);
+void            ipc_cancel_call(int, int);
 int             svc_isprobe(void);
 int             svc_lookup(int);
 
@@ -147,6 +157,7 @@ void            procinit(void);
 void            scheduler(void) __attribute__((noreturn));
 void            sched(void);
 void            sleep(void*, struct spinlock*);
+int             sleepkillable(void*, struct spinlock*);
 void            userinit(void);
 int             kwait(uint64);
 void            wakeup(void*);

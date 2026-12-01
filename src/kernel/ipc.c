@@ -16,6 +16,11 @@ static struct endpoint {
   int receiver;
   enum { IDLE, QUEUED, DELIVERED, REPLIED } state;
   struct ipc_msg msg;
+  int size;
+  int direction;
+  int received;             // remains set if the receiver exits before reply
+  int transferred;
+  char data[IPC_DATA_MAX];
 } endpoints[NPROC];
 static struct spinlock ipclock;
 static uint64 nexttoken;
@@ -43,6 +48,12 @@ findpid(int pid)
   return 0;
 }
 
+int
+ipc_alive(int pid)
+{
+  return findpid(pid) != 0;
+}
+
 // Only the owner sleeps on its endpoint. Lock order is ipclock -> p->lock.
 static void
 notify(struct endpoint *e)
@@ -54,25 +65,23 @@ notify(struct endpoint *e)
   release(&p->lock);
 }
 
-// Check killed and enter SLEEPING under the same lock used by kkill.
-// A separate killed() check followed by sleep() could miss a kill.
-static int
-ipcwait(struct endpoint *e)
+static void
+cancel(struct endpoint *e, int peer)
 {
-  struct proc *p = myproc();
-  acquire(&p->lock);
-  if(p->killed){
-    release(&p->lock);
-    return -1;
+  if(e->receiver == peer && (e->state == QUEUED || e->state == DELIVERED)){
+    e->state = IDLE;
+    notify(e);
   }
-  release(&ipclock);
-  p->chan = e;
-  p->state = SLEEPING;
-  sched();
-  p->chan = 0;
-  release(&p->lock);
+}
+
+void
+ipc_cancel_call(int caller, int peer)
+{
   acquire(&ipclock);
-  return 0;
+  struct endpoint *e = findpid(caller);
+  if(e)
+    cancel(e, peer);
+  release(&ipclock);
 }
 
 void
@@ -82,17 +91,35 @@ ipcclose(struct proc *p)
   acquire(&ipclock);
   __atomic_store_n(&own->pid, 0, __ATOMIC_RELEASE);
   own->state = IDLE;
-  for(struct endpoint *e = endpoints; e < endpoints + NPROC; e++){
-    if(e->receiver == p->pid && (e->state == QUEUED || e->state == DELIVERED)){
-      e->state = IDLE;
-      notify(e);
-    }
-  }
+  wakeup(&p->pid);  // service managers watching this process slot
+  for(struct endpoint *e = endpoints; e < endpoints + NPROC; e++)
+    cancel(e, p->pid);
   release(&ipclock);
 }
 
-int
-kipc_call(int pid, struct ipc_msg *msg)
+uint64
+sys_svc_waitexit(void)
+{
+  struct proc *p = myproc();
+  int pid;
+  argint(0, &pid);
+  if(pid <= 0 || pid == p->pid)
+    return -1;
+
+  acquire(&ipclock);
+  struct endpoint *peer = findpid(pid);
+  while(peer && __atomic_load_n(&peer->pid, __ATOMIC_ACQUIRE) == pid){
+    if(sleepkillable(&proc[peer - endpoints].pid, &ipclock) < 0)
+      break;
+  }
+  int result = killed(p) ? -1 : 0;
+  release(&ipclock);
+  return result;
+}
+
+static int
+call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
+     int direction, int *closed)
 {
   struct proc *p = myproc();
   struct endpoint *own = &endpoints[p - proc];
@@ -100,26 +127,65 @@ kipc_call(int pid, struct ipc_msg *msg)
 
   acquire(&ipclock);
   struct endpoint *peer = findpid(pid);
-  if(peer == 0 || peer == own || __atomic_load_n(&own->pid, __ATOMIC_ACQUIRE) == 0){
+  if(peer == 0 || peer == own || killed(p) ||
+     __atomic_load_n(&own->pid, __ATOMIC_ACQUIRE) == 0 ||
+     (closed && __atomic_load_n(closed, __ATOMIC_ACQUIRE))){
     release(&ipclock);
-    return -1;
+    return IPC_UNDELIVERED;
   }
   own->msg = *msg;
   own->msg.sender = p->pid;
-  own->msg.token = ++nexttoken;
+  nexttoken = (nexttoken + 1) & ~IPC_TOKEN_KERNEL;
+  own->msg.token = nexttoken | origin;
   own->receiver = pid;
+  own->size = size;
+  own->direction = direction;
+  own->received = 0;
+  own->transferred = 0;
+  if(direction == IPC_TO_SERVER)
+    memmove(own->data, buf, size);
   own->state = QUEUED;
   notify(peer);
   while(own->state == QUEUED || own->state == DELIVERED)
-    if(ipcwait(own) < 0)
+    if(sleepkillable(own, &ipclock) < 0)
       break;
-  if(own->state == REPLIED){
+  if(!own->received)
+    result = IPC_UNDELIVERED;
+  else if(own->state == REPLIED && (!size || own->transferred || own->msg.op == IPC_OP_ERROR)){
+    if(direction == IPC_FROM_SERVER && own->msg.op != IPC_OP_ERROR)
+      memmove(buf, own->data, size);
     *msg = own->msg;
     result = 0;
   }
   own->state = IDLE;
   release(&ipclock);
   return result;
+}
+
+int
+kipc_call(int pid, struct ipc_msg *msg)
+{
+  return call(pid, msg, IPC_TOKEN_KERNEL, 0, 0, 0, 0) < 0 ? -1 : 0;
+}
+
+int
+kipc_guarded(int pid, struct ipc_msg *msg, void *buf, int size, int direction,
+             int *closed)
+{
+  if(size == 0 && direction == 0)
+    return call(pid, msg, IPC_TOKEN_KERNEL, 0, 0, 0, closed);
+  if(size <= 0 || size > IPC_DATA_MAX || !buf ||
+     (direction != IPC_TO_SERVER && direction != IPC_FROM_SERVER))
+    return IPC_UNDELIVERED;
+  return call(pid, msg, IPC_TOKEN_KERNEL, buf, size, direction, closed);
+}
+
+int
+kipc_call_buf(int pid, struct ipc_msg *msg, void *buf, int size, int direction)
+{
+  if(size == 0)
+    return -1;
+  return kipc_guarded(pid, msg, buf, size, direction, 0) < 0 ? -1 : 0;
 }
 
 // Check that the complete in/out buffer is writable before dispatching
@@ -141,7 +207,7 @@ sys_ipc_call(void)
   struct ipc_msg msg;
   argint(0, &pid);
   argaddr(1, &addr);
-  if(userbuf(addr, &msg) < 0 || kipc_call(pid, &msg) < 0)
+  if(userbuf(addr, &msg) < 0 || call(pid, &msg, 0, 0, 0, 0, 0) < 0)
     return -1;
   return copyout(myproc()->pagetable, addr, (char *)&msg, sizeof(msg));
 }
@@ -162,21 +228,64 @@ sys_ipc_recv(void)
     struct endpoint *first = 0;
     for(struct endpoint *e = endpoints; e < endpoints + NPROC; e++){
       if(e->state == QUEUED && e->receiver == p->pid &&
-         (first == 0 || e->msg.token < first->msg.token))
+         (first == 0 || (e->msg.token & ~IPC_TOKEN_KERNEL) <
+                        (first->msg.token & ~IPC_TOKEN_KERNEL)))
         first = e;
     }
     if(first){
       int result = copyout(p->pagetable, addr, (char *)&first->msg, sizeof(msg));
-      if(result == 0)
+      if(result == 0){
+        first->received = 1;
         first->state = DELIVERED;
+      }
       release(&ipclock);
       return result;
     }
-    if(ipcwait(own) < 0){
+    if(sleepkillable(own, &ipclock) < 0){
       release(&ipclock);
       return -1;
     }
   }
+}
+
+// ipclock must be held. A token belongs to one request and one receiver.
+static struct endpoint *
+delivered(struct ipc_msg *msg, struct proc *p)
+{
+  struct endpoint *e = findpid(msg->sender);
+  if(e && e->state == DELIVERED && e->receiver == p->pid && e->msg.token == msg->token)
+    return e;
+  return 0;
+}
+
+uint64
+sys_ipc_data(void)
+{
+  struct proc *p = myproc();
+  struct ipc_msg msg;
+  uint64 request, addr;
+  int size, result = -1;
+  argaddr(0, &request);
+  argaddr(1, &addr);
+  argint(2, &size);
+  if(!request || !addr || size <= 0 || size > IPC_DATA_MAX ||
+     request >= p->sz || sizeof(msg) > p->sz - request ||
+     addr >= p->sz || (uint64)size > p->sz - addr ||
+     copyin(p->pagetable, (char *)&msg, request, sizeof(msg)) < 0)
+    return -1;
+
+  acquire(&ipclock);
+  struct endpoint *e = delivered(&msg, p);
+  if(e && e->size == size && !e->transferred){
+    if(e->direction == IPC_TO_SERVER)
+      result = copyout(p->pagetable, addr, e->data, size);
+    else
+      result = copyin(p->pagetable, e->data, addr, size);
+    if(result == 0)
+      e->transferred = 1;
+  }
+  release(&ipclock);
+  return result;
 }
 
 uint64
@@ -190,9 +299,8 @@ sys_ipc_reply(void)
     return -1;
 
   acquire(&ipclock);
-  struct endpoint *caller = findpid(msg.sender);
-  if(caller == 0 || caller->state != DELIVERED || caller->receiver != p->pid ||
-     caller->msg.token != msg.token){
+  struct endpoint *caller = delivered(&msg, p);
+  if(!caller){
     release(&ipclock);
     return -1;
   }

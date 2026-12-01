@@ -54,3 +54,8 @@ entry("ipc_call");
 entry("ipc_recv");
 entry("ipc_reply");
 entry("svc_lookup");
+entry("ipc_data");
+entry("svc_pair");
+entry("svc_bind");
+entry("svc_waitexit");
+entry("svc_key");

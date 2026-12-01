@@ -629,8 +629,8 @@ forkret(void)
 
 // Sleep on channel chan, releasing condition lock lk.
 // Re-acquires lk when awakened.
-void
-sleep(void *chan, struct spinlock *lk)
+static int
+procsleep(void *chan, struct spinlock *lk, int interruptible)
 {
   struct proc *p = myproc();
   
@@ -642,6 +642,10 @@ sleep(void *chan, struct spinlock *lk)
   // so it's okay to release lk.
 
   acquire(&p->lock);  //DOC: sleeplock1
+  if(interruptible && p->killed){
+    release(&p->lock);
+    return -1;
+  }
   release(lk);
 
   // Go to sleep.
@@ -656,6 +660,19 @@ sleep(void *chan, struct spinlock *lk)
   // Reacquire original lock.
   release(&p->lock);
   acquire(lk);
+  return 0;
+}
+
+void
+sleep(void *chan, struct spinlock *lk)
+{
+  procsleep(chan, lk, 0);
+}
+
+int
+sleepkillable(void *chan, struct spinlock *lk)
+{
+  return procsleep(chan, lk, 1);
 }
 
 // Wake up all processes sleeping on channel chan.

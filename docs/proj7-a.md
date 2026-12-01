@@ -32,6 +32,38 @@ bash tests/service/run.sh loongarch
 
 每个架构验证四次在途退出和一次空闲时被 `kill`。每轮同时检查旧 PID 请求失败、另一进程可以响应心跳、新代可用且计数从一重新开始。归档的串口输出见 [RISC-V](../tests/evidence/proj7-a-service/riscv.txt) 和 [LoongArch](../tests/evidence/proj7-a-service/loongarch.txt)。
 
+## 附件、退出通知与文件代理
+
+`ipc_data(&msg, buf, n)` 在接收方地址空间复制请求附件。服务必须已经收到这条消息，沿用原来的 sender、完整 token 和附件长度。范围为 1–1024 字节，每笔请求只允许一次成功复制。复制失败可以在回复前换有效缓冲区重试。等待具体进程退出使用 `svc_waitexit(pid)`，端点已退役时立即返回 0，非正 PID、自身或等待者被终止时返回 -1。
+
+内核用 `kipc_call_buf(pid, &msg, buf, n, IPC_TO_SERVER)` 发送数据，用 `IPC_FROM_SERVER` 收数据。服务可回复 `IPC_OP_ERROR` 表示业务出错，此时调用方的数据保持原值。内核给自己的请求加上 `IPC_TOKEN_KERNEL`，普通调用者提供的 token 会被重写。这个标记证明消息经过内核入口；访问某个具体文件还要校验打开身份和权限。
+
+### B 接入文件服务
+
+监督者使用 `svc_pair(fds)` 创建一个打开文件描述和一个控制描述符。向应用交付 `fds[0]`，自己持有 `fds[1]`。用 `svc_key(fds[1])` 取得该打开文件身份，经可信管理通道将它与 B 的文件对象、读写权限配对。用 `svc_bind(fds[1], pid)` 绑定服务；替换时旧 PID 须已退出。其他进程可以创建自己的描述符对。文件服务须拒绝未登记的 key，不能凭普通 IPC 自报的 key 授权。对数据描述符调用标准 `read/write/dup/fork/close` 即进入代理。实际路径名解析和打开文件注册由 B 接入。
+
+四种操作共享消息格式，详见 [svcproxy.h](../src/kernel/svcproxy.h)。`args[0]` 是逻辑请求号，高 32 位是打开身份，低 32 位是此描述符的序号。`args[1..3]` 依次是起始偏移、请求长度和有符号结果。服务回复时原样回显前三项及操作号。传输 token 每次更换；恢复查询和确认记录沿用原逻辑请求号。共享描述符上的读写逐笔执行，不同打开描述可以并行。
+
+| 操作 | 服务端契约 |
+|---|---|
+| READ | 用 `ipc_data` 送回指定长度的附件，在结果槽填实际有效的字节数。代理只复制有效前缀并据此推进偏移。 |
+| WRITE | 用 `ipc_data` 取数据。确定结果后回复实际提交字节数，或在能够证明未生效时返回 `SVC_NOT_COMMITTED`。每笔请求最多 1024 字节，并限制在一个 xv6 文件块内，跨边界调用允许短写。 |
+| STATUS | 收到过 WRITE 但原回复丢失时，按原请求号、偏移和长度查完成记录，给出确切结果。代理据已经确认的字节数更新共享偏移一次。未知结果保持待查，阻止后续请求复用有争议的偏移。 |
+| ACK | 结果槽带有代理已经结算的决定，确认后才可消费收据。服务应支持重复 ACK，即使上次 ACK 已处理但回复丢失。 |
+
+服务退出或原写入者被终止之后，仍持有该打开描述的进程可以接续查询和确认。一笔可能已经投递的 WRITE 不会被自动重发。内核能证明从未投递时，直接返回失败。关闭最后一个控制描述符会唤醒等待者并取消在途 IPC。若所有描述符被放弃，B 的文件对象生命周期管理还需回收没有持有者的收据。PID 与打开身份只在本次内核启动内有效。
+
+### 双架构故障验收
+
+```sh
+bash tests/proxy/run.sh riscv
+bash tests/proxy/run.sh loongarch
+```
+
+服务接收 5 字节 `head?` 后，在提交 4 字节或尚未提交的两个位置分别退出。前者要求调用返回 4、共享句柄下次从 4 写入；后者要求返回 -1、下次从 0 写入。测试还在 ACK 已收到但未回复时终止服务，在未决写入中终止原调用者，并在活服务持有请求期间关闭最后一个控制描述符。两架构分别保存[来宾串口记录](../tests/evidence/proj7-a-proxy)。
+
+这些用例运行真实进程、IPC、文件描述符和进程退出。测试用幸存进程和管道保存提交决定；真实根盘的数据与收据是否进入同一 xv6 日志事务，需要 B 的文件服务接入后在磁盘镜像上验收。
+
 ## 关键 AI 交互记录
 
 2026-12-02，工具为 Codex Desktop，本次会话未提供精确模型构建号。该记录描述 AI 辅助编写并由自动测试检验的实现。团队成员可在人工复查后补充评审意见。
@@ -42,3 +74,4 @@ bash tests/service/run.sh loongarch
 | 入站验证 | “handle bad recv copyout without losing request” | 先验证完整消息缓冲区可写，复制成功后才将排队状态改为已投递。 |
 | 并发与取消验收 | “Test ordinary forked server roundtrip, correct multiple clients routing/stale token rejection, death of server during in-flight call, killed caller cleanup and invalid pointers.” | 让服务持有四笔待回复请求再逆序回复；分别构造服务退出和调用者被终止的场景。 |
 | 龙芯三核启动诊断 | 保留三核条件，定位仅在多核出现的启动停顿。 | 首次失败时副核异常入口与 TLB 重填入口均为零。将页表遍历配置、异常入口和本地时钟放入每核初始化后，在三核重跑服务和 IPC 测试。 |
+| 写恢复与交叉检查 | “distinguish confirmed never delivered from ambiguous delivery”；“lost ACK after write settlement and kill of original writer” | 只有接收方复制成功才记录已投递。用打开描述符保存未决状态，使下个持有者能继续查询；将偏移结算置于可重试的 ACK 之前。通过短写、错长度、坏指针、迟到回复及取消路径验收。 |

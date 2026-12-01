@@ -1,0 +1,13 @@
+#ifndef XV6_SVCPROXY_H
+#define XV6_SVCPROXY_H
+
+// args: stable request ID, starting byte offset, length, signed result.
+// High 32 bits identify the open description for the kernel's lifetime.
+#define SVC_FILE_KEY(id) ((id) >> 32)
+#define SVC_FILE_READ   0x4601
+#define SVC_FILE_WRITE  0x4602
+#define SVC_FILE_STATUS 0x4603
+#define SVC_FILE_ACK    0x4604
+#define SVC_NOT_COMMITTED (-2)
+
+#endif

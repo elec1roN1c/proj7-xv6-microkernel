@@ -38,6 +38,14 @@ round_trip(void)
     struct ipc_msg first, second;
     check(ipc_recv(&first) >= 0 && first.sender == client, "receive first request");
     check(first.op == 17 && first.args[0] == 0x100000006ULL, "request data");
+    check(!(first.token & IPC_TOKEN_KERNEL), "user forged kernel origin");
+    char byte = 42;
+    check(ipc_data(&first, &byte, 1) == -1 && byte == 42,
+          "scalar user call exposed an attachment");
+    struct ipc_msg forged = first;
+    forged.token |= IPC_TOKEN_KERNEL;
+    check(ipc_data(&forged, &byte, 1) == -1 && ipc_reply(&forged) == -1,
+          "modified origin bit accepted");
     check(ipc_reply(BAD_MSG) < 0, "invalid reply pointer");
     first.args[3] = first.args[0] + 7;
     check(ipc_reply(&first) >= 0, "first reply");
@@ -49,7 +57,7 @@ round_trip(void)
     exit(0);
   }
 
-  struct ipc_msg msg = { .op = 17, .args = { 0x100000006ULL } };
+  struct ipc_msg msg = { .token = IPC_TOKEN_KERNEL, .op = 17, .args = { 0x100000006ULL } };
   check(ipc_call(server, BAD_MSG) < 0, "invalid call pointer");
   check(ipc_call(server, &msg) >= 0 && msg.args[3] == 0x10000000dULL, "first response");
   msg.op = 19;
@@ -149,6 +157,50 @@ bad_receive(void)
   wait_ok();
 }
 
+static void
+wait_for_exit(void)
+{
+  int gate[2], ready[2], order[2], status;
+  char event;
+  check(svc_waitexit(0) == -1 && svc_waitexit(-1) == -1 &&
+        svc_waitexit(getpid()) == -1, "invalid waitexit target");
+  check(pipe(gate) == 0 && pipe(ready) == 0 && pipe(order) == 0, "waitexit pipes");
+  int server = spawn();
+  if(server == 0){
+    check(read(gate[0], &event, 1) == 1, "server exit gate");
+    check(write(order[1], "X", 1) == 1, "server exiting");
+    exit(0);
+  }
+  int victim = -1;
+  for(int i = 0; i <= CLIENTS; i++){
+    int pid = spawn();
+    if(pid == 0){
+      check(write(ready[1], "R", 1) == 1, "observer ready");
+      check(svc_waitexit(server) == 0, "observer missed server exit");
+      check(write(order[1], "W", 1) == 1, "observer exit report");
+      exit(0);
+    }
+    victim = pid;
+  }
+  for(int i = 0; i <= CLIENTS; i++)
+    check(read(ready[0], &event, 1) == 1, "collect observers");
+  pause(2);
+  check(kill(victim) == 0, "kill exit observer");
+  check(wait(&status) == victim && status == -1, "observer did not block or resume on kill");
+  check(write(gate[1], "G", 1) == 1, "release live server");
+  check(read(order[0], &event, 1) == 1 && event == 'X', "waitexit returned before exit");
+  for(int i = 0; i < CLIENTS; i++)
+    check(read(order[0], &event, 1) == 1 && event == 'W', "observer not woken");
+  for(int i = 0; i <= CLIENTS; i++)
+    wait_ok();
+  check(svc_waitexit(server) == 0, "waitexit on retired PID");
+  for(int i = 0; i < 2; i++){
+    close(gate[i]);
+    close(ready[i]);
+    close(order[i]);
+  }
+}
+
 int
 main(void)
 {
@@ -157,6 +209,7 @@ main(void)
   server_exit();
   caller_exit();
   bad_receive();
+  wait_for_exit();
   printf("ipctest: PASS\n");
   exit(0);
 }
