@@ -186,9 +186,10 @@ devintr()
   if(estat & ecfg & HWI_VEC) {
     uint64 irq = hal_irq_claim();
     if(irq & (1UL << UART0_IRQ)){
-      uartintr();
-
+      // Clear the latched edge before uartintr wakes another CPU's writer.
+      // Its next transmit interrupt must remain pending after this handler.
       hal_irq_complete(1UL << UART0_IRQ);
+      uartintr();
     } else if(irq & (1UL << VIRTIO0_IRQ)){
       // With legacy INTx signalling, a completion that arrives while
       // the previous one is being acknowledged can be swallowed by
