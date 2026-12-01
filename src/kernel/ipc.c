@@ -213,6 +213,46 @@ sys_ipc_call(void)
 }
 
 uint64
+sys_ipc_xfer(void)
+{
+  struct proc *p = myproc();
+  uint64 request, addr;
+  int pid, size, dir;
+  struct ipc_msg msg;
+  argint(0, &pid);
+  argaddr(1, &request);
+  argaddr(2, &addr);
+  argint(3, &size);
+  argint(4, &dir);
+  if(size <= 0 || size > IPC_DATA_MAX ||
+     (dir != IPC_TO_SERVER && dir != IPC_FROM_SERVER) ||
+     !addr || addr >= p->sz || (uint64)size > p->sz - addr ||
+     request >= p->sz || sizeof(msg) > p->sz - request ||
+     (addr < request + sizeof(msg) && request < addr + size) ||
+     userbuf(request, &msg) < 0)
+    return -1;
+  // Validate both ends before dispatch. This process has one user thread.
+  // A cancelled call must leave the caller's output unchanged.
+  char *data = kalloc();
+  if(!data)
+    return -1;
+  int rc = -1;
+  if(copyin(p->pagetable, data, addr, size) < 0)
+    goto out;
+  if(dir == IPC_FROM_SERVER && copyout(p->pagetable, addr, data, size) < 0)
+    goto out;
+  if(call(pid, &msg, 0, data, size, dir, 0) < 0)
+    goto out;
+  if(dir == IPC_FROM_SERVER && msg.op != IPC_OP_ERROR &&
+     copyout(p->pagetable, addr, data, size) < 0)
+    goto out;
+  rc = copyout(p->pagetable, request, (char *)&msg, sizeof(msg));
+out:
+  kfree(data);
+  return rc;
+}
+
+uint64
 sys_ipc_recv(void)
 {
   struct proc *p = myproc();

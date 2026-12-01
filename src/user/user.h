@@ -32,6 +32,7 @@ int ipc_recv(struct ipc_msg*);
 int ipc_reply(struct ipc_msg*);
 int svc_lookup(int);
 int ipc_data(struct ipc_msg*, void*, int);
+int ipc_xfer(int, struct ipc_msg*, void*, int, int);
 int svc_pair(int*);
 int svc_bind(int, int);
 int svc_waitexit(int);

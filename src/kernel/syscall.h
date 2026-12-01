@@ -29,5 +29,6 @@
 #define SYS_ipc_data 28
 #define SYS_svc_pair 29
 #define SYS_svc_bind 30
+#define SYS_ipc_xfer 31
 #define SYS_svc_waitexit 32
 #define SYS_svc_key 35

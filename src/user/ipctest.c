@@ -157,6 +157,73 @@ bad_receive(void)
   wait_ok();
 }
 
+// A one-block RAM service used by this test only. The caller and the
+// backend have distinct address spaces; the block is filled after fork.
+static uchar
+block_byte(int i)
+{
+  return (uchar)(i * 73 + (i >> 8) * 19 + 17);
+}
+
+static void
+user_transfer(void)
+{
+  enum { PUT = 1, GET, GET_ERROR, GET_CANCEL };
+  static uchar block[IPC_DATA_MAX];
+  int client = getpid();
+  int server = spawn();
+  if(server == 0){
+    for(int op = PUT; op <= GET_CANCEL; op++){
+      struct ipc_msg request;
+      check(ipc_recv(&request) == 0 && request.op == op, "RAM service operation");
+      check(request.sender == client && !(request.token & IPC_TOKEN_KERNEL),
+            "user attachment origin");
+      check(ipc_data(&request, block, sizeof(block)) == 0, "RAM service transfer");
+      if(op == PUT){
+        for(int i = 0; i < sizeof(block); i++)
+          check(block[i] == block_byte(i), "RAM service stored bytes");
+      }
+      if(op == GET_CANCEL)
+        exit(0); // The output was staged but no reply can commit it.
+      if(op == GET_ERROR)
+        request.op = IPC_OP_ERROR;
+      check(ipc_reply(&request) == 0, "RAM service reply");
+    }
+    exit(1);
+  }
+
+  struct ipc_msg m = { .token = IPC_TOKEN_KERNEL, .op = PUT };
+  check(ipc_xfer(server, &m, block, sizeof(block), -1) < 0, "invalid transfer direction");
+  check(ipc_xfer(server, &m, block, sizeof(block) + 1, IPC_TO_SERVER) < 0,
+        "oversized transfer");
+  check(ipc_xfer(server, &m, sbrk(0) - 1, 2, IPC_TO_SERVER) < 0,
+        "transfer beyond address space");
+  for(int i = 0; i < sizeof(block); i++)
+    block[i] = block_byte(i);
+  check(ipc_xfer(server, &m, block, sizeof(block), IPC_TO_SERVER) == 0 && m.op == PUT,
+        "write RAM block");
+  memset(block, 0xa5, sizeof(block));
+  m.op = GET;
+  check(ipc_xfer(server, &m, block, sizeof(block), IPC_FROM_SERVER) == 0 && m.op == GET,
+        "read RAM block");
+  for(int i = 0; i < sizeof(block); i++)
+    check(block[i] == block_byte(i), "RAM service returned bytes");
+
+  memset(block, 0xa5, sizeof(block));
+  m.op = GET_ERROR;
+  check(ipc_xfer(server, &m, block, sizeof(block), IPC_FROM_SERVER) == 0 &&
+        m.op == IPC_OP_ERROR, "explicit RAM service error");
+  for(int i = 0; i < sizeof(block); i++)
+    check(block[i] == 0xa5, "error published staged RAM data");
+  m.op = GET_CANCEL;
+  check(ipc_xfer(server, &m, block, sizeof(block), IPC_FROM_SERVER) < 0,
+        "RAM service exit did not cancel transfer");
+  for(int i = 0; i < sizeof(block); i++)
+    check(block[i] == 0xa5, "cancellation published staged RAM data");
+  wait_ok();
+  printf("ipctest: user transfer %d bytes\n", IPC_DATA_MAX);
+}
+
 static void
 wait_for_exit(void)
 {
@@ -209,6 +276,7 @@ main(void)
   server_exit();
   caller_exit();
   bad_receive();
+  user_transfer();
   wait_for_exit();
   printf("ipctest: PASS\n");
   exit(0);

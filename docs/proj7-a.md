@@ -38,6 +38,12 @@ bash tests/service/run.sh loongarch
 
 内核用 `kipc_call_buf(pid, &msg, buf, n, IPC_TO_SERVER)` 发送数据，用 `IPC_FROM_SERVER` 收数据。服务可回复 `IPC_OP_ERROR` 表示业务出错，此时调用方的数据保持原值。内核给自己的请求加上 `IPC_TOKEN_KERNEL`，普通调用者提供的 token 会被重写。这个标记证明消息经过内核入口；访问某个具体文件还要校验打开身份和权限。
 
+### B 与 C 之间传一块数据
+
+两个用户进程可以调用 `ipc_xfer(pid, &msg, buffer, length, direction)`。B 向 C 发送写入数据时用 `IPC_TO_SERVER`，从 C 读取时用 `IPC_FROM_SERVER`。C 在 `ipc_recv` 之后通过 `ipc_data` 复制附件，再 `ipc_reply`；参数槽中不传指针。消息与数据缓冲区需互不重叠。两方各自拥有并验证自己的内存；服务在复制数据后、回复前退出时，调用者的读缓冲区仍保留原值。
+
+这种请求的 `IPC_TOKEN_KERNEL` 位是零。C 接入受保护设备时，应根据内核填入的 sender 及登记的当前文件服务身份授权。可运行的双进程样例在 [ipctest.c](../src/user/ipctest.c) 的 `user_transfer` 测试中，从普通用户态逐字节核对 1024 字节往返。该样例使用 RAM；设备队列、DMA 和重置由 C 的驱动提供。
+
 ### B 接入文件服务
 
 监督者使用 `svc_pair(fds)` 创建一个打开文件描述和一个控制描述符。向应用交付 `fds[0]`，自己持有 `fds[1]`。用 `svc_key(fds[1])` 取得该打开文件身份，经可信管理通道将它与 B 的文件对象、读写权限配对。用 `svc_bind(fds[1], pid)` 绑定服务；替换时旧 PID 须已退出。其他进程可以创建自己的描述符对。文件服务须拒绝未登记的 key，不能凭普通 IPC 自报的 key 授权。对数据描述符调用标准 `read/write/dup/fork/close` 即进入代理。实际路径名解析和打开文件注册由 B 接入。

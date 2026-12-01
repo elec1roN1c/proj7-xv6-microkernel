@@ -108,6 +108,7 @@ extern uint64 sys_ipc_recv(void);
 extern uint64 sys_ipc_reply(void);
 extern uint64 sys_svc_lookup(void);
 extern uint64 sys_ipc_data(void);
+extern uint64 sys_ipc_xfer(void);
 extern uint64 sys_svc_pair(void);
 extern uint64 sys_svc_bind(void);
 extern uint64 sys_svc_waitexit(void);
@@ -144,6 +145,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_ipc_reply] sys_ipc_reply,
 [SYS_svc_lookup] sys_svc_lookup,
 [SYS_ipc_data] sys_ipc_data,
+[SYS_ipc_xfer] sys_ipc_xfer,
 [SYS_svc_pair] sys_svc_pair,
 [SYS_svc_bind] sys_svc_bind,
 [SYS_svc_waitexit] sys_svc_waitexit,
