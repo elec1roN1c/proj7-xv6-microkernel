@@ -36,7 +36,8 @@ ARCH="$arch" python3 "$here/../runner/run_qemu_case.py" \
   "${expect_gate[@]}" \
   --expect-count "svctest: restart " 5 --expect-count "via=kill" 1 \
   --expect-count "svctest: supervisor restarted" 1 --expect-count "svctest: PASS" 1 \
-  --reject "svctest: FAIL" --reject "panic:" --reject "kerneltrap"
+  --expect-count "svcfiledemo: /README client=" 1 --expect-count "svcfiledemo: PASS" 1 \
+  --reject "svctest: FAIL" --reject "svcfiledemo: FAIL" --reject "panic:" --reject "kerneltrap"
 if [[ "${2:-}" == gate ]]; then
   awk '/init: required svcprobe ready/ { ready = NR }
        /init: starting sh/ && !shell { shell = NR }

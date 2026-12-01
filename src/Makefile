@@ -214,6 +214,7 @@ mkfs/mkfat32: mkfs/mkfat32.c
 
 UPROGS=\
 	$U/_svctest\
+	$U/_svcfiledemo\
 	$U/_cat\
 	$U/_echo\
 	$U/_forktest\
