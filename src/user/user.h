@@ -30,6 +30,7 @@ int uptime(void);
 int ipc_call(int, struct ipc_msg*);
 int ipc_recv(struct ipc_msg*);
 int ipc_reply(struct ipc_msg*);
+int svc_lookup(int);
 
 // ulib.c
 int stat(const char*, struct stat*);

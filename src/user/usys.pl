@@ -53,3 +53,4 @@ entry("uptime");
 entry("ipc_call");
 entry("ipc_recv");
 entry("ipc_reply");
+entry("svc_lookup");

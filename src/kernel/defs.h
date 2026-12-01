@@ -105,6 +105,8 @@ void            ipcinit(void);
 void            ipcopen(struct proc*);
 void            ipcclose(struct proc*);
 int             kipc_call(int, struct ipc_msg*);
+int             svc_isprobe(void);
+int             svc_lookup(int);
 
 // kalloc.c
 void*           kalloc(void);

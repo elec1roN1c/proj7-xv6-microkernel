@@ -3,6 +3,7 @@ U=user
 ARCH ?= riscv
 
 COMMON_OBJS = \
+  $K/probeimage.o \
   $K/console.o \
   $K/printf.o \
   $K/uart.o \
@@ -182,6 +183,15 @@ $U/usys.S : $U/usys.pl
 $U/usys.o : $U/usys.S
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
+# This service starts before /init and is never read from the file system.
+$U/svcprobe.o: $(ARCH_STAMP)
+$U/_svcprobe.bin: $U/svcprobe.o $U/usys.o $U/svcprobe.ld
+	$(LD) $(LDFLAGS) --build-id=none -T $U/svcprobe.ld -o $U/_svcprobe.elf $U/svcprobe.o $U/usys.o
+	$(OBJCOPY) -O binary -j .text $U/_svcprobe.elf $@
+
+$K/probeimage.o: $K/probeimage.S $U/_svcprobe.bin
+	$(CC) $(ARCH_ASFLAGS) -c -o $@ $<
+
 $U/_forktest: $U/forktest.o $(ULIB)
 	# forktest has less library code linked in - needs to be small
 	# in order to be able to max out the proc table.
@@ -201,6 +211,7 @@ mkfs/mkfat32: mkfs/mkfat32.c
 .PRECIOUS: %.o
 
 UPROGS=\
+	$U/_svctest\
 	$U/_cat\
 	$U/_echo\
 	$U/_forktest\
@@ -277,7 +288,7 @@ clean:
 	$(FAT32IMG) \
 	mkfs/mkfs mkfs/mkfat32 .gdbinit \
 	tests/test1 tests/test2 tests/hello \
-        $U/usys.S \
+        $U/usys.S $U/_svcprobe.elf $U/_svcprobe.bin \
 	$(UPROGS)
 
 # try to generate a unique GDB port

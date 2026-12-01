@@ -106,6 +106,7 @@ extern uint64 sys_umount(void);
 extern uint64 sys_ipc_call(void);
 extern uint64 sys_ipc_recv(void);
 extern uint64 sys_ipc_reply(void);
+extern uint64 sys_svc_lookup(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -136,6 +137,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_ipc_call]  sys_ipc_call,
 [SYS_ipc_recv]  sys_ipc_recv,
 [SYS_ipc_reply] sys_ipc_reply,
+[SYS_svc_lookup] sys_svc_lookup,
 };
 
 void
@@ -145,6 +147,10 @@ syscall(void)
   struct proc *p = myproc();
 
   num = p->trapframe->a7;
+  if(svc_isprobe() && num != SYS_ipc_recv && num != SYS_ipc_reply && num != SYS_exit){
+    p->trapframe->a0 = -1;
+    return;
+  }
   if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
     // Use num to lookup the system call function for num, call it,
     // and store its return value in p->trapframe->a0

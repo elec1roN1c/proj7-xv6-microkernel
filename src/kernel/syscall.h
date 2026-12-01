@@ -25,3 +25,4 @@
 #define SYS_ipc_call  24
 #define SYS_ipc_recv  25
 #define SYS_ipc_reply 26
+#define SYS_svc_lookup 27

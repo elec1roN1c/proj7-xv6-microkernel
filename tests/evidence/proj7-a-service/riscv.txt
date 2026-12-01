@@ -1,0 +1,22 @@
+make: Warning: File 'user/usertests.d' has modification time 0.18 s in the future
+mkfs/mkfs fs.img README hello.c tests/cmds.sh tests/hello.c tests/test1 tests/test2 tests/hello user/_svctest user/_cat user/_echo user/_forktest user/_grep user/_init user/_ipctest user/_kill user/_ln user/_ls user/_mkdir user/_mount user/_umount user/_umountstress user/_rm user/_sh user/_stressfs user/_hello user/_test1 user/_test2 user/_unlinkopen user/_bigfile user/_vfsbench user/_usertests user/_grind user/_wc user/_zombie user/_logstress user/_forphan user/_dorphan
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 1472 blocks have been allocated
+balloc: write bitmap block at sector 46
+cat ext2.img >> fs.img
+cat fat32.img >> fs.img
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ svctest
+svctest: restart 1 old=2 new=6 heartbeat=1 via=exit
+svctest: restart 2 old=6 new=7 heartbeat=2 via=exit
+svctest: restart 3 old=7 new=8 heartbeat=3 via=exit
+svctest: restart 4 old=8 new=9 heartbeat=4 via=exit
+svctest: restart 5 old=9 new=10 heartbeat=5 via=kill
+svctest: PASS
+$

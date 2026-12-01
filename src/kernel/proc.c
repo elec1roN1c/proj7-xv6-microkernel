@@ -5,12 +5,16 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "svc.h"
 
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
 
 struct proc *initproc;
+static struct proc *probe;
+static void *probe_spare_stack;
+extern char svcprobe_start[], svcprobe_end[];
 
 int nextpid = 1;
 struct spinlock pid_lock;
@@ -228,7 +232,53 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
   uvmfree(pagetable, sz);
 }
 
-// Set up first user process.
+// The probe has a fixed image: read-only code at zero, a guard, and one
+// writable stack. No inode, file descriptor, or user-space initializer is needed.
+static void
+probeboot(void)
+{
+  struct proc *p = allocproc();
+  if(!p || !uvmalloc(p->pagetable, 0, PGSIZE, PTE_X) ||
+     !uvmalloc(p->pagetable, PGSIZE, 3*PGSIZE, PTE_W))
+    panic("probe image");
+  p->sz = 3*PGSIZE;
+  uvmclear(p->pagetable, PGSIZE);
+  uint64 code = walkaddr(p->pagetable, 0);
+#ifdef ARCH_LOONGARCH
+  code |= DMWIN_MASK;
+  *walk(p->pagetable, 2*PGSIZE, 0) |= PTE_NX;
+#endif
+  memmove((void*)code, svcprobe_start, svcprobe_end - svcprobe_start);
+  probe_spare_stack = kalloc();
+  if(!probe_spare_stack)
+    panic("probe stack");
+  memset(p->trapframe, 0, sizeof(*p->trapframe));
+  p->trapframe->sp = p->sz;
+  safestrcpy(p->name, "svcprobe", sizeof(p->name));
+  probe = p;
+  ipcopen(p);
+  p->state = RUNNABLE;
+  release(&p->lock);
+}
+
+int
+svc_isprobe(void)
+{
+  return myproc() == probe;
+}
+
+int
+svc_lookup(int role)
+{
+  if(role != SVC_PROBE || !probe)
+    return -1;
+  acquire(&probe->lock);
+  int pid = probe->killed ? -1 : probe->pid;
+  release(&probe->lock);
+  return pid;
+}
+
+// Set up init and an independent, kernel-embedded service.
 void
 userinit(void)
 {
@@ -237,12 +287,11 @@ userinit(void)
   p = allocproc();
   initproc = p;
   
-  p->cwd = namei("/");
-
   ipcopen(p);
   p->state = RUNNABLE;
 
   release(&p->lock);
+  probeboot();
 }
 
 // Shrink user memory by n bytes.
@@ -342,6 +391,29 @@ kexit(int status)
 
   if(p == initproc)
     panic("init exiting");
+
+  if(p == probe){
+    // Only recv/reply/exit are admitted for this role; there are no fds,
+    // cwd, children or heap to reclaim. Retire the old IPC identity first.
+    setkilled(p);
+    ipcclose(p);
+    acquire(&p->lock);
+    pte_t *stack = walk(p->pagetable, 2*PGSIZE, 0);
+    uint64 retired = PTE2PA(*stack);
+#ifdef ARCH_LOONGARCH
+    retired |= DMWIN_MASK;
+#endif
+    memset(probe_spare_stack, 0, PGSIZE);
+    *stack = PA2PTE(probe_spare_stack) | PTE_FLAGS(*stack);
+    probe_spare_stack = (void*)retired;
+    memset(p->trapframe, 0, sizeof(*p->trapframe));
+    p->trapframe->sp = p->sz;
+    p->pid = allocpid();
+    p->killed = 0;
+    ipcopen(p);
+    forkret();  // releases p->lock and enters the clean user image at PC 0
+    panic("probe return");
+  }
 
   ipcclose(p);
   // Close all open files.
@@ -523,21 +595,18 @@ forkret(void)
 #else
   extern void usertrapret(void);
 #endif
-  static int first = 1;
   struct proc *p = myproc();
 
   // Still holding p->lock from scheduler.
   release(&p->lock);
 
-  if (first) {
+  if (p == initproc) {
     // File system initialization must be run in the context of a
     // regular process (e.g., because it calls sleep), and thus cannot
     // be run from main().
     fsinit(ROOTDEV);
 
-    first = 0;
-    // ensure other cores see first=0.
-    __sync_synchronize();
+    p->cwd = namei("/");
 
     // We can invoke kexec() now that file system is initialized.
     // Put the return value (argc) of kexec into a0.

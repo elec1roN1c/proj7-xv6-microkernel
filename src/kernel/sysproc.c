@@ -8,6 +8,14 @@
 #include "vm.h"
 
 uint64
+sys_svc_lookup(void)
+{
+  int role;
+  argint(0, &role);
+  return svc_lookup(role);
+}
+
+uint64
 sys_exit(void)
 {
   int n;
