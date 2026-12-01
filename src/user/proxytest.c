@@ -198,6 +198,77 @@ recovery(int committed, enum write_fault fault)
 }
 
 static void
+uncertain_receipt(void)
+{
+  enum { BARRIER = 0x71 };
+  int pair[2];
+  check(svc_pair(pair) == 0, "create uncertain receipt case");
+  int backend = spawn();
+  if(backend == 0){
+    close(pair[0]);
+    close(pair[1]);
+    char payload[5], image[9] = {0};
+    struct ipc_msg m = receive(SVC_FILE_WRITE, 0, 5);
+    uint64 id = m.args[0];
+    check(ipc_data(&m, payload, 5) == 0 && memcmp(payload, "head?", 5) == 0,
+          "consume uncertain write");
+    memcpy(image, payload, 4); // Four bytes committed before the error reply.
+    m.op = IPC_OP_ERROR;
+    check(ipc_reply(&m) == 0, "generic error after partial commit");
+
+    m = receive(SVC_FILE_STATUS, 0, 5);
+    check(m.args[0] == id, "query after generic write error");
+    reply(&m, -1);
+    // The caller contacts this endpoint directly before its next FD operation.
+    // Seeing the barrier here proves the first write already issued STATUS.
+    check(ipc_recv(&m) == 0 && !(m.token & IPC_TOKEN_KERNEL) && m.op == BARRIER,
+          "STATUS before client barrier");
+    check(ipc_reply(&m) == 0, "client barrier reply");
+
+    for(int field = 0; field < 4; field++){
+      m = receive(SVC_FILE_STATUS, 0, 5);
+      check(m.args[0] == id, "pending receipt identity");
+      if(field < 3)
+        m.args[field]++; // Wrong id, start or length despite a plausible result.
+      reply(&m, field == 3 ? 6 : 4);
+    }
+    m = receive(SVC_FILE_STATUS, 0, 5);
+    check(m.args[0] == id, "authoritative receipt identity");
+    reply(&m, 4);
+    ack(id, 0, 5, 4);
+
+    m = receive(SVC_FILE_WRITE, 4, 4);
+    check(m.args[0] != id && ipc_data(&m, image + 4, 4) == 0 &&
+          memcmp(image, "headtail", 8) == 0, "single settlement before next write");
+    reply(&m, 4);
+    ack(m.args[0], 4, 4, 4);
+    m = receive(SVC_FILE_READ, 8, 1);
+    image[8] = '!';
+    check(ipc_data(&m, image + 8, 1) == 0, "final shared offset");
+    reply(&m, 1);
+    exit(0);
+  }
+
+  check(svc_bind(pair[1], backend) == 0, "bind live receipt backend");
+  int alias = dup(pair[0]);
+  check(alias >= 0, "duplicate uncertain fd");
+  check(write(pair[0], "head?", 5) == SVC_RESULT_UNKNOWN, "uncertain write result");
+  struct ipc_msg barrier = { .op = BARRIER };
+  check(ipc_call(backend, &barrier) == 0 && barrier.op == BARRIER, "client barrier");
+  char byte = '?';
+  for(int i = 0; i < 4; i++)
+    check(read(alias, &byte, 1) == SVC_RESULT_UNKNOWN && byte == '?',
+          "invalid STATUS blocked read");
+  check(write(alias, "tail", 4) == 4, "authoritative STATUS unblocked write");
+  check(read(pair[0], &byte, 1) == 1 && byte == '!', "receipt shared offset");
+  join(backend, 0);
+  close(alias);
+  close(pair[0]);
+  close(pair[1]);
+  printf("proxytest: uncertain receipt resolved once\n");
+}
+
+static void
 cancel_wait(enum cancel_case which)
 {
   int pair[2], signal[2], gate[2];
@@ -264,6 +335,55 @@ cancel_wait(enum cancel_case which)
   close(pair[0]);
 }
 
+static void
+read_reply(struct ipc_msg *m, char value)
+{
+  check(ipc_data(m, &value, 1) == 0, "parallel read data");
+  reply(m, 1);
+}
+
+static void
+concurrent_files(void)
+{
+  int left[2], right[2];
+  check(svc_pair(left) == 0 && svc_pair(right) == 0, "two open descriptions");
+  uint64 lk = svc_key(left[1]), rk = svc_key(right[1]);
+  check(lk != rk && lk != (uint64)-1 && rk != (uint64)-1 &&
+        svc_key(left[0]) == (uint64)-1, "distinct control identities");
+  int server = spawn();
+  if(server == 0){
+    struct ipc_msg a = receive(SVC_FILE_READ, 0, 1);
+    struct ipc_msg b = receive(SVC_FILE_READ, 0, 1);
+    uint64 ka = SVC_FILE_KEY(a.args[0]), kb = SVC_FILE_KEY(b.args[0]);
+    check((ka == lk && kb == rk) || (ka == rk && kb == lk), "independent files progress");
+    read_reply(&b, kb == lk ? 'L' : 'R');
+    read_reply(&a, ka == lk ? 'L' : 'R');
+    struct ipc_msg next = receive(SVC_FILE_READ, 1, 1);
+    check(SVC_FILE_KEY(next.args[0]) == lk && next.args[0] != a.args[0] &&
+          next.args[0] != b.args[0], "serialized shared offset");
+    read_reply(&next, 'M');
+    exit(0);
+  }
+  check(svc_bind(left[1], server) == 0 && svc_bind(right[1], server) == 0 &&
+        svc_bind(left[1], getpid()) < 0, "only replace a retired generation");
+  for(int i = 0; i < 3; i++){
+    if(spawn() == 0){
+      char value;
+      check(read(i < 2 ? left[0] : right[0], &value, 1) == 1, "parallel read");
+      check(i < 2 ? value == 'L' || value == 'M' : value == 'R', "correct file data");
+      exit(0);
+    }
+  }
+  for(int i = 0; i < 4; i++){
+    int status;
+    check(wait(&status) > 0 && status == 0, "parallel participant exit");
+  }
+  close(left[0]);
+  close(left[1]);
+  close(right[0]);
+  close(right[1]);
+}
+
 int
 main(void)
 {
@@ -271,9 +391,11 @@ main(void)
   recovery(0, LOST_WRITE_REPLY);
   recovery(1, LOST_ACK_REPLY);
   recovery(1, KILLED_WRITER);
+  uncertain_receipt();
   cancel_wait(CLOSE_AFTER_LOSS);
   cancel_wait(KILL_AFTER_LOSS);
   cancel_wait(CLOSE_LIVE);
+  concurrent_files();
   printf("proxytest: PASS\n");
   exit(0);
 }

@@ -60,3 +60,6 @@ entry("svc_pair");
 entry("svc_bind");
 entry("svc_waitexit");
 entry("svc_key");
+entry("svc_restart");
+entry("svc_event");
+entry("svc_ready");

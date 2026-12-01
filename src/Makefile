@@ -3,7 +3,8 @@ U=user
 ARCH ?= riscv
 
 COMMON_OBJS = \
-  $K/probeimage.o \
+  $K/service.o \
+  $K/serviceimages.o \
   $K/console.o \
   $K/printf.o \
   $K/uart.o \
@@ -184,13 +185,13 @@ $U/usys.S : $U/usys.pl
 $U/usys.o : $U/usys.S
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
-# This service starts before /init and is never read from the file system.
-$U/svcprobe.o: $(ARCH_STAMP)
-$U/_svcprobe.bin: $U/svcprobe.o $U/usys.o $U/svcprobe.ld
-	$(LD) $(LDFLAGS) --build-id=none -T $U/svcprobe.ld -o $U/_svcprobe.elf $U/svcprobe.o $U/usys.o
-	$(OBJCOPY) -O binary -j .text $U/_svcprobe.elf $@
+# User-service ELFs are embedded in kernel .rodata. They have no disk dependency.
+SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf
+$U/svcprobe.o $U/svcsuper.o: $(ARCH_STAMP)
+$U/_%.elf: $U/%.o $U/usys.o $U/service.ld
+	$(LD) $(LDFLAGS) -s --build-id=none -T $U/service.ld -o $@ $< $U/usys.o
 
-$K/probeimage.o: $K/probeimage.S $U/_svcprobe.bin
+$K/serviceimages.o: $K/serviceimages.S $(SERVICE_ELFS)
 	$(CC) $(ARCH_ASFLAGS) -c -o $@ $<
 
 $U/_forktest: $U/forktest.o $(ULIB)
@@ -290,7 +291,7 @@ clean:
 	$(FAT32IMG) \
 	mkfs/mkfs mkfs/mkfat32 .gdbinit \
 	tests/test1 tests/test2 tests/hello \
-        $U/usys.S $U/_svcprobe.elf $U/_svcprobe.bin \
+        $U/usys.S $(SERVICE_ELFS) \
 	$(UPROGS)
 
 # try to generate a unique GDB port

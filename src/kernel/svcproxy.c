@@ -179,7 +179,9 @@ static int
 transfer(struct svcproxy *s, uint64 addr, int n, int writing)
 {
   struct proc *p = myproc();
-  if(finishwrite(s, 1) < 0 || s->serial == 0xffffffff)
+  if(finishwrite(s, 1) < 0)
+    return s->phase == CHECK_WRITE ? SVC_RESULT_UNKNOWN : -1;
+  if(s->serial == 0xffffffff)
     return -1;
   if(n > IPC_DATA_MAX)
     n = IPC_DATA_MAX;
@@ -213,9 +215,11 @@ transfer(struct svcproxy *s, uint64 addr, int n, int writing)
     return -1;
   }
   if(rc == RPC_ERROR || (rc == RPC_OK && settle(s, result) < 0))
-    return -1;
+    return SVC_RESULT_UNKNOWN;
   finishwrite(s, 0);
-  if(s->phase == CHECK_WRITE || s->result == SVC_NOT_COMMITTED)
+  if(s->phase == CHECK_WRITE)
+    return SVC_RESULT_UNKNOWN;
+  if(s->result == SVC_NOT_COMMITTED)
     return -1;
   return s->result;
 }

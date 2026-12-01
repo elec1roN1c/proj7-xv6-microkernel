@@ -4,7 +4,7 @@
 
 本仓库从北航 HandsoMeOS 提交 [`41290d3`](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/commit/41290d31543e3e092c146d0bfd266f3ea16b30ce) 起步，保留该提交及其祖先历史。基线已支持 RISC-V、LoongArch、xv6 文件系统、ext2 和 FAT32。团队将在这个版本上把文件系统与设备驱动移到用户态，验证服务故障后的恢复行为。[北航原 README](README.buaa.md) · [原始设计](docs/design.md) · [许可证与来源](docs/contest/compliance.md)
 
-A 的内核接口、取消语义、双架构来宾测试及关键 AI 记录见[内核与 IPC 验收说明](docs/proj7-a.md)。
+A 已接入独立服务启动、用户态监管、IPC 附件和文件描述符代理。B、C 的可调用接口与启动样例见[内核与 IPC 验收说明](docs/proj7-a.md)和[服务装载与就绪条件](docs/proj7-service-lifecycle.md)。
 
 ## 第一次搭建环境
 
@@ -48,6 +48,15 @@ make loongarch_public_vfs && make run
 ```
 
 ## 完整回归与日常开发
+
+只验 A 的改动时，在开发容器内依次运行下列命令。每个架构先测服务重启和 IPC，再在同一次 QEMU 启动中执行 20 轮文件代理故障用例。日常快速自测可把 20 改为 1。脚本打印每次运行的独立日志目录。
+
+```bash
+bash tests/verify_a.sh riscv 20
+bash tests/verify_a.sh loongarch 20
+```
+
+改动影响启动依赖时，另跑 `bash tests/service/run.sh riscv gate` 和 `bash tests/service/run.sh loongarch gate`。北航原版的全量回归使用以下入口。
 
 ```bash
 make verify-all

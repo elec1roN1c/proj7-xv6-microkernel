@@ -37,6 +37,9 @@ int svc_pair(int*);
 int svc_bind(int, int);
 int svc_waitexit(int);
 uint64 svc_key(int);
+int svc_restart(int);
+int svc_event(void);
+int svc_ready(void);
 
 // ulib.c
 int stat(const char*, struct stat*);

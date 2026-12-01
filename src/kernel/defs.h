@@ -115,7 +115,11 @@ int             kipc_call_buf(int, struct ipc_msg*, void*, int, int);
 int             kipc_guarded(int, struct ipc_msg*, void*, int, int, int*);
 int             ipc_alive(int);
 void            ipc_cancel_call(int, int);
-int             svc_isprobe(void);
+// service.c
+void            svc_boot(void);
+void            svc_wait_boot(void);
+void            svc_exit(struct proc *);
+int             svc_allows(struct proc *, int);
 int             svc_lookup(int);
 
 // kalloc.c
@@ -141,6 +145,9 @@ void            panic(char*) __attribute__((noreturn));
 void            printfinit(void);
 
 // proc.c
+struct proc*    allocproc(void);
+int             allocpid(void);
+void            forkret(void);
 int             cpuid(void);
 void            kexit(int);
 int             kfork(void);

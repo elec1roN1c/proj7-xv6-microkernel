@@ -113,6 +113,9 @@ extern uint64 sys_svc_pair(void);
 extern uint64 sys_svc_bind(void);
 extern uint64 sys_svc_waitexit(void);
 extern uint64 sys_svc_key(void);
+extern uint64 sys_svc_restart(void);
+extern uint64 sys_svc_event(void);
+extern uint64 sys_svc_ready(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -150,6 +153,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_svc_bind] sys_svc_bind,
 [SYS_svc_waitexit] sys_svc_waitexit,
 [SYS_svc_key] sys_svc_key,
+[SYS_svc_restart] sys_svc_restart,
+[SYS_svc_event]   sys_svc_event,
+[SYS_svc_ready]   sys_svc_ready,
 };
 
 void
@@ -159,7 +165,7 @@ syscall(void)
   struct proc *p = myproc();
 
   num = p->trapframe->a7;
-  if(svc_isprobe() && num != SYS_ipc_recv && num != SYS_ipc_reply && num != SYS_exit){
+  if(!svc_allows(p, num)){
     p->trapframe->a0 = -1;
     return;
   }

@@ -1,0 +1,88 @@
+qemu-system-loongarch64 -machine virt -kernel kernel/kernel -m 1G -smp 3 -nographic -no-reboot -net none -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$ usertests preempt
+usertests starting
+test preempt: kill... wait... OK
+ALL TESTS PASSED
+$

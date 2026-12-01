@@ -21,9 +21,9 @@ bash tests/ipc/run.sh loongarch
 
 ## 独立服务引导和重启
 
-内核镜像内嵌一个用户程序 `svcprobe`。启动时给它独立页表、只读代码、有保护页的私有栈和 IPC 端点。它没有打开文件或工作目录，只能接收消息、回复、退出。常规 PID 1 继续从根盘执行 `/init`。服务的首次启动和恢复均可在没有文件系统帮助的情况下执行。
+内核镜像内嵌用户程序 `svcprobe` 和监管器 `svcsuper`。每个服务有独立页表、只读代码、可写数据、有保护页的私有栈和 IPC 端点。探针可声明就绪、接收消息、回复和退出。普通 PID 1 从根盘执行 `/init`。服务首次启动和恢复均直接使用内嵌 ELF。
 
-普通应用用 `svc_lookup(SVC_PROBE)` 获取当前代 PID，再向它发 `SVC_PROBE_ECHO`。回复保留 nonce，带回调用者 PID 和本代计数。向它发送 `SVC_PROBE_EXIT` 时，该服务在回复前退出；内核撤销旧端点、清空寄存器和替换私有栈，再发布新 PID。目前这个角色提供装载和故障测试样例。文件与块服务由 B、C 接入。
+普通应用用 `svc_lookup(SVC_PROBE)` 获取已就绪的当前代 PID，再向它发 `SVC_PROBE_ECHO`。回复保留 nonce，带回调用者 PID 和本代计数。`SVC_PROBE_EXIT` 使探针在回复前退出。内核撤销旧端点，用户态监管器收到退出事件、按故障频率决定重启时间。新代恢复 ELF 数据初值，清空 BSS 和寄存器，更换私有栈，领取新 PID。监管器自身退出时由内核恢复。B、C 注册镜像、设置系统调用权限及把根服务就绪设为启动前提的步骤见[服务生命周期](proj7-service-lifecycle.md)。
 
 ```sh
 bash tests/service/run.sh riscv
@@ -46,7 +46,7 @@ bash tests/service/run.sh loongarch
 
 ### B 接入文件服务
 
-监督者使用 `svc_pair(fds)` 创建一个打开文件描述和一个控制描述符。向应用交付 `fds[0]`，自己持有 `fds[1]`。用 `svc_key(fds[1])` 取得该打开文件身份，经可信管理通道将它与 B 的文件对象、读写权限配对。用 `svc_bind(fds[1], pid)` 绑定服务；替换时旧 PID 须已退出。其他进程可以创建自己的描述符对。文件服务须拒绝未登记的 key，不能凭普通 IPC 自报的 key 授权。对数据描述符调用标准 `read/write/dup/fork/close` 即进入代理。实际路径名解析和打开文件注册由 B 接入。
+管理这个文件会话的进程使用 `svc_pair(fds)` 创建一个打开文件描述和一个控制描述符。测试中父进程通过 `fork` 把 `fds[0]` 交给应用，自己持有 `fds[1]`。用 `svc_key(fds[1])` 取得该打开文件身份，经可信管理通道将它与 B 的文件对象、读写权限配对。用 `svc_bind(fds[1], pid)` 绑定服务；替换时旧 PID 须已退出。其他进程可以创建自己的描述符对。文件服务须拒绝未登记的 key，不能凭普通 IPC 自报的 key 授权。对数据描述符调用标准 `read/write/dup/fork/close` 即进入代理。实际路径名解析和打开文件注册由 B 接入。
 
 四种操作共享消息格式，详见 [svcproxy.h](../src/kernel/svcproxy.h)。`args[0]` 是逻辑请求号，高 32 位是打开身份，低 32 位是此描述符的序号。`args[1..3]` 依次是起始偏移、请求长度和有符号结果。服务回复时原样回显前三项及操作号。传输 token 每次更换；恢复查询和确认记录沿用原逻辑请求号。共享描述符上的读写逐笔执行，不同打开描述可以并行。
 
@@ -54,10 +54,12 @@ bash tests/service/run.sh loongarch
 |---|---|
 | READ | 用 `ipc_data` 送回指定长度的附件，在结果槽填实际有效的字节数。代理只复制有效前缀并据此推进偏移。 |
 | WRITE | 用 `ipc_data` 取数据。确定结果后回复实际提交字节数，或在能够证明未生效时返回 `SVC_NOT_COMMITTED`。每笔请求最多 1024 字节，并限制在一个 xv6 文件块内，跨边界调用允许短写。 |
-| STATUS | 收到过 WRITE 但原回复丢失时，按原请求号、偏移和长度查完成记录，给出确切结果。代理据已经确认的字节数更新共享偏移一次。未知结果保持待查，阻止后续请求复用有争议的偏移。 |
+| STATUS | 收到过 WRITE 但原回复丢失时，按原请求号、偏移和长度查完成记录。代理据已经确认的字节数更新共享偏移一次。若结果无定论或回显信息不匹配，数据描述符返回 `SVC_RESULT_UNKNOWN`（-3），保留待查记录。下一个持有者须先查清原写入，才能使用该偏移。 |
 | ACK | 结果槽带有代理已经结算的决定，确认后才可消费收据。服务应支持重复 ACK，即使上次 ACK 已处理但回复丢失。 |
 
 服务退出或原写入者被终止之后，仍持有该打开描述的进程可以接续查询和确认。一笔可能已经投递的 WRITE 不会被自动重发。内核能证明从未投递时，直接返回失败。关闭最后一个控制描述符会唤醒等待者并取消在途 IPC。若所有描述符被放弃，B 的文件对象生命周期管理还需回收没有持有者的收据。PID 与打开身份只在本次内核启动内有效。
+
+若新一次读写先遇到上笔未决写，状态仍无法核实，也会返回 -3。此时新请求尚未送出。B 的收据键须绑定完整请求号、打开身份、原始偏移和长度；原调用者退出后，后续代理请求的 sender 可能已经更换。
 
 ### 双架构故障验收
 
@@ -70,6 +72,18 @@ bash tests/proxy/run.sh loongarch
 
 这些用例运行真实进程、IPC、文件描述符和进程退出。测试用幸存进程和管道保存提交决定；真实根盘的数据与收据是否进入同一 xv6 日志事务，需要 B 的文件服务接入后在磁盘镜像上验收。
 
+## 验收记录
+
+2026 年 12 月 2 日使用 WSL2 和项目开发镜像，镜像 ID 为 `sha256:cb8dcc0527b23f13dcd6532539cb8369340dc193bd3a83a24a2d09d26170bcc8`。容器为 Ubuntu 24.04.5，两个 QEMU 均为 8.2.2，RISC-V GCC 为 13.2.0，LoongArch GCC 为 14.2.0。串口文件第一行记录了内存、设备、内核和磁盘参数。
+
+| 检查 | 结果与复现材料 |
+|---|---|
+| 冻结北航基线 | 团队导入提交 `1eda6a2` 上运行 `make verify-all`，22/22 通过，两个三核来宾各通过全部 69 个 `usertests`。原始运行起止标记及串口见[基线记录](../tests/evidence/proj7-a-frozen-baseline)。 |
+| 用户态监管与启动门 | 两个平台均在三核下重启监管器、重启工作服务 5 次，并分别用必需角色配置确认就绪先于 shell。见 [RISC-V](../tests/evidence/proj7-a-supervised/riscv/gate.txt) 和 [LoongArch](../tests/evidence/proj7-a-supervised/loongarch/gate.txt)。 |
+| 代理与并发 | 各架构同一 QEMU 内连续运行 20 轮。每轮核对已提交和未提交两类退出、丢 ACK、原写者退出、无结论或错配的回执、控制端关闭，以及两个打开文件可以并行、共享文件偏移逐次结算。见 [RISC-V](../tests/evidence/proj7-a-supervised/riscv/proxy.txt) 和 [LoongArch](../tests/evidence/proj7-a-supervised/loongarch/proxy.txt)。 |
+| 判定器负对照 | 在临时源码快照中分别制造“重复推进偏移”和“提交后返回失败”。两次都观察到预定的来宾断言，干净对照通过。[负对照的命令和串口](../tests/evidence/proj7-a-oracle/README.md) |
+| LoongArch 三核串口 | 冻结停机状态后修复应答顺序，用独立提交验证连续 20 次抢占测试。[诊断与复现命令](proj7-smp-regression.md) |
+
 ## 关键 AI 交互记录
 
 2026-12-02，工具为 Codex Desktop，本次会话未提供精确模型构建号。该记录描述 AI 辅助编写并由自动测试检验的实现。团队成员可在人工复查后补充评审意见。
@@ -81,3 +95,6 @@ bash tests/proxy/run.sh loongarch
 | 并发与取消验收 | “Test ordinary forked server roundtrip, correct multiple clients routing/stale token rejection, death of server during in-flight call, killed caller cleanup and invalid pointers.” | 让服务持有四笔待回复请求再逆序回复；分别构造服务退出和调用者被终止的场景。 |
 | 龙芯三核启动诊断 | 保留三核条件，定位仅在多核出现的启动停顿。 | 首次失败时副核异常入口与 TLB 重填入口均为零。将页表遍历配置、异常入口和本地时钟放入每核初始化后，在三核重跑服务和 IPC 测试。 |
 | 写恢复与交叉检查 | “distinguish confirmed never delivered from ambiguous delivery”；“lost ACK after write settlement and kill of original writer” | 只有接收方复制成功才记录已投递。用打开描述符保存未决状态，使下个持有者能继续查询；将偏移结算置于可重试的 ACK 之前。通过短写、错长度、坏指针、迟到回复及取消路径验收。 |
+| 三核串口回归 | 对照北航原版、服务版的 `usertests preempt`，冻结 QEMU 读取停机状态。 | 发现写者睡在 UART 发送通道，而写忙标记仍为 1。把龙芯外部中断边沿确认提前到唤醒写者前，同一 QEMU 中连续 20 次复测通过。 |
+| 监管与启动就绪 | “put recovery decisions in embedded independent user supervisor”；“test gate with probe required” | 普通应用不能批准重启。按角色分别重置镜像状态，挂起应用启动直至必需角色报告就绪，并在两个架构验证启动标记顺序。 |
+| 承认未知结果 | “write generic IPC_OP_ERROR after commit must consult STATUS” | 在同一存活服务注入错误 ID、偏移、长度和字节数，读缓冲保持原值。原回执补全后只确认一次，新的写入才开始。 |

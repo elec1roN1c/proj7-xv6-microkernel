@@ -31,4 +31,7 @@
 #define SYS_svc_bind 30
 #define SYS_ipc_xfer 31
 #define SYS_svc_waitexit 32
-#define SYS_svc_key 35
+#define SYS_svc_restart 33
+#define SYS_svc_event   34
+#define SYS_svc_key     35
+#define SYS_svc_ready   36

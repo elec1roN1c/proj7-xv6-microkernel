@@ -1,0 +1,16 @@
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ svctest
+svctest: supervisor restarted
+svctest: restart 1 old=2 new=8 heartbeat=1 via=exit
+svctest: restart 2 old=8 new=9 heartbeat=2 via=exit
+svctest: restart 3 old=9 new=10 heartbeat=3 via=exit
+svctest: restart 4 old=10 new=11 heartbeat=4 via=exit
+svctest: restart 5 old=11 new=12 heartbeat=5 via=kill
+svctest: PASS
+$

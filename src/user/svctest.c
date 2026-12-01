@@ -32,6 +32,7 @@ echo(int server, uint64 nonce)
   struct ipc_msg msg = { .op = SVC_PROBE_ECHO, .args = { nonce } };
   check(ipc_call(server, &msg) >= 0, "probe echo");
   check(msg.args[0] == nonce && msg.args[1] == (uint64)getpid(), "echo contents");
+  check(msg.args[3] == 0xdecafbadULL + msg.args[2] - 1, "initialized data reset");
   return msg.args[2];
 }
 
@@ -66,6 +67,19 @@ main(void)
   close(replies[1]);
 
   check(svc_lookup(-1) < 0, "unknown service role");
+  check(svc_event() < 0 && svc_restart(SVC_PROBE) < 0 && svc_ready() < 0,
+        "ordinary process issued service control");
+  int supervisor = svc_lookup(SVC_SUPERVISOR);
+  check(supervisor > 0 && kill(supervisor) == 0, "supervisor exit");
+  for(int i = 0; i < 50; i++){
+    int replacement = svc_lookup(SVC_SUPERVISOR);
+    if(replacement > 0 && replacement != supervisor)
+      break;
+    pause(1);
+  }
+  int replacement = svc_lookup(SVC_SUPERVISOR);
+  check(replacement > 0 && replacement != supervisor, "supervisor fallback");
+  printf("svctest: supervisor restarted\n");
   int server = find_new_probe(-1);
   check(server > 0 && server != child && server != getpid(), "initial service PID");
   uint64 count = echo(server, 0x100000001ULL);
