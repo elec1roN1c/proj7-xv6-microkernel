@@ -50,3 +50,6 @@ entry("umount");
 entry("sbrk");
 entry("pause");
 entry("uptime");
+entry("ipc_call");
+entry("ipc_recv");
+entry("ipc_reply");

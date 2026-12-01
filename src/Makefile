@@ -12,6 +12,7 @@ COMMON_OBJS = \
   $K/main.o \
   $K/syscall.o \
   $K/sysproc.o \
+  $K/ipc.o \
   $K/bio.o \
   $K/block.o \
   $K/fs.o \
@@ -205,6 +206,7 @@ UPROGS=\
 	$U/_forktest\
 	$U/_grep\
 	$U/_init\
+	$U/_ipctest\
 	$U/_kill\
 	$U/_ln\
 	$U/_ls\

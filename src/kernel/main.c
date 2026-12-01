@@ -20,6 +20,7 @@ main()
     kvminit();       // create kernel page table
     kvminithart();   // turn on paging
     procinit();      // process table
+    ipcinit();
     trapinit();      // trap vectors
     trapinithart();  // install kernel trap vector
     hal_intr_init(); // set up interrupt controller

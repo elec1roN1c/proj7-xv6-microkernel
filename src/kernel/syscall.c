@@ -103,6 +103,9 @@ extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
 extern uint64 sys_mount(void);
 extern uint64 sys_umount(void);
+extern uint64 sys_ipc_call(void);
+extern uint64 sys_ipc_recv(void);
+extern uint64 sys_ipc_reply(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -130,6 +133,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_close]   sys_close,
 [SYS_mount]   sys_mount,
 [SYS_umount]  sys_umount,
+[SYS_ipc_call]  sys_ipc_call,
+[SYS_ipc_recv]  sys_ipc_recv,
+[SYS_ipc_reply] sys_ipc_reply,
 };
 
 void

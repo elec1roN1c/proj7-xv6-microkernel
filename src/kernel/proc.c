@@ -239,6 +239,7 @@ userinit(void)
   
   p->cwd = namei("/");
 
+  ipcopen(p);
   p->state = RUNNABLE;
 
   release(&p->lock);
@@ -309,6 +310,7 @@ kfork(void)
   release(&wait_lock);
 
   acquire(&np->lock);
+  ipcopen(np);
   np->state = RUNNABLE;
   release(&np->lock);
 
@@ -341,6 +343,7 @@ kexit(int status)
   if(p == initproc)
     panic("init exiting");
 
+  ipcclose(p);
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){
     if(p->ofile[fd]){

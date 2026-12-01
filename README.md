@@ -4,6 +4,8 @@
 
 本仓库从北航 HandsoMeOS 提交 [`41290d3`](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/commit/41290d31543e3e092c146d0bfd266f3ea16b30ce) 起步，保留该提交及其祖先历史。基线已支持 RISC-V、LoongArch、xv6 文件系统、ext2 和 FAT32。团队将在这个版本上把文件系统与设备驱动移到用户态，验证服务故障后的恢复行为。[北航原 README](README.buaa.md) · [原始设计](docs/design.md) · [许可证与来源](docs/contest/compliance.md)
 
+A 的内核接口、取消语义、双架构来宾测试及关键 AI 记录见[内核与 IPC 验收说明](docs/proj7-a.md)。
+
 ## 第一次搭建环境
 
 先接受仓库所有者的 GitHub 协作者邀请。以下宿主命令使用 Bash，适用于 Linux 或 Windows 的 WSL2 Ubuntu。Windows 队员建议把仓库克隆到 WSL 的 `~/src` 下，保留 Linux 文件权限，也能加快大量小文件的编译。先安装 Git 和可运行 Linux 容器的 Docker；使用 Docker Desktop 时为该 WSL 发行版开启集成。

@@ -1,6 +1,7 @@
 #define SBRK_ERROR ((char *)-1)
 
 struct stat;
+struct ipc_msg;
 
 // system calls
 int fork(void);
@@ -26,6 +27,9 @@ int umount(const char*);
 char* sys_sbrk(int,int);
 int pause(int);
 int uptime(void);
+int ipc_call(int, struct ipc_msg*);
+int ipc_recv(struct ipc_msg*);
+int ipc_reply(struct ipc_msg*);
 
 // ulib.c
 int stat(const char*, struct stat*);

@@ -22,3 +22,6 @@
 #define SYS_close  21
 #define SYS_mount  22
 #define SYS_umount 23
+#define SYS_ipc_call  24
+#define SYS_ipc_recv  25
+#define SYS_ipc_reply 26

@@ -99,6 +99,13 @@ struct fs_ops*  ext2_get_fs_ops(void);
 // fat32.c
 struct fs_ops*  fat32_get_fs_ops(void);
 
+// ipc.c
+struct ipc_msg;
+void            ipcinit(void);
+void            ipcopen(struct proc*);
+void            ipcclose(struct proc*);
+int             kipc_call(int, struct ipc_msg*);
+
 // kalloc.c
 void*           kalloc(void);
 void            kfree(void *);
