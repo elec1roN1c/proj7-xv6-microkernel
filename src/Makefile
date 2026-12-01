@@ -174,6 +174,10 @@ ULIB = $U/ulib.o $U/usys.o $U/printf.o $U/umalloc.o
 
 $(ULIB): $(ARCH_STAMP)
 
+# The baseline root partition is also used by usertests' disk-capacity cases.
+# Keep DWARF in the host .o files, outside these four guest test executables.
+$U/_ipctest $U/_svctest $U/_proxytest $U/_svcfiledemo: private LDFLAGS += --strip-debug
+
 _%: %.o $(ULIB) $(USER_LD)
 	$(LD) $(LDFLAGS) -T $(USER_LD) -o $@ $< $(ULIB)
 	$(OBJDUMP) -S $@ > $*.asm

@@ -42,10 +42,7 @@ runpid=$!
 # The guest verdict appears long before the stdin pipe closes; watch
 # the log and stop QEMU as soon as the outcome is known.
 for i in $(seq 1 150); do
-  if grep -q "ALL TESTS PASSED" "$LOG" 2>/dev/null; then
-    break
-  fi
-  if grep -q "panic:" "$LOG" 2>/dev/null; then
+  if grep -Eq "ALL TESTS PASSED|SOME TESTS FAILED|panic:" "$LOG" 2>/dev/null; then
     break
   fi
   if ! kill -0 "$runpid" 2>/dev/null; then
