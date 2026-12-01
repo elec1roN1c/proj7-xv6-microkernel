@@ -81,10 +81,23 @@ bash tests/proxy/run.sh loongarch
 | 检查 | 结果与复现材料 |
 |---|---|
 | 冻结北航基线 | 团队导入提交 `1eda6a2` 上运行 `make verify-all`，22/22 通过，两个三核来宾各通过全部 69 个 `usertests`。原始运行起止标记及串口见[基线记录](../tests/evidence/proj7-a-frozen-baseline)。 |
+| A 的完整回归 | 开发提交 `0db5a5ddc626114fdfc7146374b134563c6eb9aa`。12 月 2 日北京时间 01:10:21 至 01:30:45 运行 `make verify-all`，22/22 通过、两架构完整套件各 69/69，末行为 `verify-all: ALL GREEN`。[总入口输出](../tests/evidence/proj7-a-release/verify-all.txt) · [RISC-V 来宾](../tests/evidence/proj7-a-release/riscv.txt) · [LoongArch 来宾](../tests/evidence/proj7-a-release/loongarch.txt) |
+| 应用读取真实根盘文件 | 在开发提交 `0db5a5d` 上，两架构的客户端 PID 13 都通过服务 PID 14 读出 `/README` 全部 2425 字节。交替使用原描述符及其副本，与直接读取逐字节核对到 EOF。[RISC-V 串口](../tests/evidence/proj7-a-supervised/riscv/service.txt) · [LoongArch 串口](../tests/evidence/proj7-a-supervised/loongarch/service.txt) |
 | 用户态监管与启动门 | 两个平台均在三核下重启监管器、重启工作服务 5 次，并分别用必需角色配置确认就绪先于 shell。见 [RISC-V](../tests/evidence/proj7-a-supervised/riscv/gate.txt) 和 [LoongArch](../tests/evidence/proj7-a-supervised/loongarch/gate.txt)。 |
 | 代理与并发 | 各架构同一 QEMU 内连续运行 20 轮。每轮核对已提交和未提交两类退出、丢 ACK、原写者退出、无结论或错配的回执、控制端关闭，以及两个打开文件可以并行、共享文件偏移逐次结算。见 [RISC-V](../tests/evidence/proj7-a-supervised/riscv/proxy.txt) 和 [LoongArch](../tests/evidence/proj7-a-supervised/loongarch/proxy.txt)。 |
 | 判定器负对照 | 在临时源码快照中分别制造“重复推进偏移”和“提交后返回失败”。两次都观察到预定的来宾断言，干净对照通过。[负对照的命令和串口](../tests/evidence/proj7-a-oracle/README.md) |
 | LoongArch 三核串口 | 冻结停机状态后修复应答顺序，用独立提交验证连续 20 次抢占测试。[诊断与复现命令](proj7-smp-regression.md) |
+
+### 根镜像空间
+
+首次把四个来宾工具放进镜像时，LoongArch 的 `writebig` 写到块 238 后失败。保持原根分区 2000 个 1 KiB 块，仅对新增的四个来宾 ELF 去除 DWARF 调试信息；宿主的目标文件仍可调试。以下数据来自零启动的新建镜像，按根分区分配位图统计，并与 `mkfs` 报告的已分配块数核对。
+
+| 架构 | 四个来宾 ELF 合计字节，调整前 → 后 | 根分区可用块，调整前 → 后 |
+|---|---:|---:|
+| RISC-V | 213640 → 62472 | 391 → 538 |
+| LoongArch | 229496 → 73664 | 239 → 392 |
+
+复测时两个架构的 `writebig` 均通过。用原失败镜像验证了运行器也能识别来宾的终止失败标记，18 秒返回失败状态并留下[修复前的串口](../tests/evidence/proj7-a-release/loongarch-before-image-fix.txt)。
 
 ## 关键 AI 交互记录
 

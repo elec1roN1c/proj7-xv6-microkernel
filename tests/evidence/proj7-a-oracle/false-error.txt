@@ -6,5 +6,5 @@ hart 2 starting
 hart 1 starting
 init: starting sh
 $ proxytest
-proxytest: FAIL lost write result (pid 6)
-proxytest: FAIL child exit (pid 4)
+proxytest: FAIL lost write result (pid 7)
+proxytest: FAIL child exit (pid 5)

@@ -10,5 +10,6 @@ proxytest: committed headtail!
 proxytest: not-committed tail!
 proxytest: lost ACK headtail!
 proxytest: surviving fd headtail!
+proxytest: uncertain receipt resolved once
 proxytest: live backend cancelled
 proxytest: PASS

@@ -1,6 +1,6 @@
 # 写入恢复测试的负对照
 
-2026 年 12 月 2 日，从提交 `c750709983d64b0c3ee760e5f0e019ddb3640d85` 分别构建三个快照。每个快照在 Docker 中启动一次 RISC-V QEMU 8.2.2，使用 3 个虚拟 CPU 和 128 MiB 内存，运行同一份来宾程序 `proxytest`。
+2026 年 12 月 2 日，从提交 `0db5a5ddc626114fdfc7146374b134563c6eb9aa` 分别构建三个快照。每个快照在 Docker 中启动一次 RISC-V QEMU 8.2.2，使用 3 个虚拟 CPU 和 128 MiB 内存，运行同一份来宾程序 `proxytest`。
 
 | 快照 | 唯一的代码差异 | 来宾结果 | 运行器退出码 |
 |---|---|---|---|
@@ -13,7 +13,7 @@
 以下复现命令在已构建项目开发镜像的 Linux 或 WSL 环境中，从 Git 仓库根目录执行。
 
 ```bash
-bash tests/proxy/check_oracle.sh c750709983d64b0c3ee760e5f0e019ddb3640d85 proj7-xv6-dev:baseline
+bash tests/proxy/check_oracle.sh 0db5a5ddc626114fdfc7146374b134563c6eb9aa proj7-xv6-dev:baseline
 ```
 
 本次镜像 ID 为 `sha256:cb8dcc0527b23f13dcd6532539cb8369340dc193bd3a83a24a2d09d26170bcc8`。脚本打印原始串口与驱动日志所在的临时目录。每个变体只更改其临时源码副本。
