@@ -1,0 +1,78 @@
+=== before / recovery ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<output>/riscv/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ journalrecover run before
+journalrecover: before write -> head!
+journalrecover: PASS
+$
+
+=== before / reboot ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<output>/riscv/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ journalrecover check before
+journalrecover: PASS
+$
+
+=== commit / recovery ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<output>/riscv/commit/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ journalrecover run commit
+journalrecover: after commit -> headtail!
+journalrecover: PASS
+$
+
+=== commit / reboot ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<output>/riscv/commit/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ journalrecover check commit
+journalrecover: PASS
+$
+
+=== ack / recovery ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<output>/riscv/ack/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ journalrecover run ack
+journalrecover: lost ACK -> headtail!
+journalrecover: PASS
+$
+
+=== ack / reboot ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<output>/riscv/ack/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ journalrecover check ack
+journalrecover: PASS
+$
+
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)

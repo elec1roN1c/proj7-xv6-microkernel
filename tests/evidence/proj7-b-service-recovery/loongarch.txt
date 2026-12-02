@@ -1,0 +1,78 @@
+=== before / recovery ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ journalrecover run before
+journalrecover: before write -> head!
+journalrecover: PASS
+$
+
+=== before / reboot ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ journalrecover check before
+journalrecover: PASS
+$
+
+=== commit / recovery ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/commit/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ journalrecover run commit
+journalrecover: after commit -> headtail!
+journalrecover: PASS
+$
+
+=== commit / reboot ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/commit/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ journalrecover check commit
+journalrecover: PASS
+$
+
+=== ack / recovery ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/ack/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ journalrecover run ack
+journalrecover: lost ACK -> headtail!
+journalrecover: PASS
+$
+
+=== ack / reboot ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/ack/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ journalrecover check ack
+journalrecover: PASS
+$
+
+journalrecover: PASS (loongarch before)
+journalrecover: PASS (loongarch commit)
+journalrecover: PASS (loongarch ack)

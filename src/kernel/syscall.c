@@ -116,6 +116,10 @@ extern uint64 sys_svc_key(void);
 extern uint64 sys_svc_restart(void);
 extern uint64 sys_svc_event(void);
 extern uint64 sys_svc_ready(void);
+#ifdef PROJ7_JOURNAL_RECOVERY_TEST
+#include "../../tests/journal/recovery.h"
+extern uint64 sys_journal_write_test(void);
+#endif
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -156,6 +160,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_svc_restart] sys_svc_restart,
 [SYS_svc_event]   sys_svc_event,
 [SYS_svc_ready]   sys_svc_ready,
+#ifdef PROJ7_JOURNAL_RECOVERY_TEST
+[SYS_journal_write_test] sys_journal_write_test,
+#endif
 };
 
 void

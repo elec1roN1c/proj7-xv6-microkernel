@@ -16,9 +16,9 @@ READ_FIXTURE = "cat b-data b-receipt"
 
 
 class Guest:
-    def __init__(self, arch, kernel, image, serial):
+    def __init__(self, arch, kernel, image, serial, cpus=1):
         command = [f"qemu-system-{'riscv64' if arch == 'riscv' else 'loongarch64'}",
-                   "-machine", "virt", "-kernel", str(kernel), "-smp", "1",
+                   "-machine", "virt", "-kernel", str(kernel), "-smp", str(cpus),
                    "-nographic", "-monitor", "none"]
         if arch == "riscv":
             command += ["-bios", "none", "-m", "128M",
@@ -63,8 +63,9 @@ class Guest:
                     raise RuntimeError(f"QEMU exited before {marker!r}; see {self.serial}")
                 self.log.write(chunk)
                 self.output.extend(chunk)
-                if b"panic:" in self.output or b"kerneltrap" in self.output:
-                    raise RuntimeError(f"kernel error; see {self.serial}")
+                if any(marker in self.output for marker in
+                       (b"panic:", b"kerneltrap", b"journalrecover: FAIL")):
+                    raise RuntimeError(f"guest failure; see {self.serial}")
 
     def shell(self, command):
         start = len(self.output)
@@ -145,10 +146,32 @@ def run_case(arch, normal_kernel, test_kernel, source_image, out, mode):
     print(f"{arch} {mode}: {expected!r}, replayed {replayed} blocks", flush=True)
 
 
+def run_service_recovery(arch, kernel, image, out, mode, outcome):
+    case = out / mode
+    case.mkdir()
+    disk = case / "disk.img"
+    shutil.copyfile(image, disk)
+    with Guest(arch, kernel, disk, case / "recovery.log", cpus=3) as guest:
+        guest.wait_for(b"\n$ ")
+        command = f"journalrecover run {mode}"
+        output = guest.shell(command)
+        expected = f"{command}\njournalrecover: {outcome}\njournalrecover: PASS\n$ ".encode()
+        if output != expected:
+            raise RuntimeError(f"{arch}: service recovery failed: {output!r}; see {guest.serial}")
+    with Guest(arch, kernel, disk, case / "reboot.log", cpus=3) as guest:
+        guest.wait_for(b"\n$ ")
+        command = f"journalrecover check {mode}"
+        if guest.shell(command) != f"{command}\njournalrecover: PASS\n$ ".encode():
+            raise RuntimeError(f"{arch}: unexpected state after reboot; see {guest.serial}")
+    print(f"journalrecover: PASS ({arch} {mode})")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("output", type=Path, help="new directory for disks and serial logs")
+    parser.add_argument("--service-recovery", action="store_true",
+                        help="exercise proxy recovery after a file backend exits")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[2]
     out = args.output.resolve()
@@ -157,11 +180,21 @@ def main():
         src = Path(build) / "src"
         shutil.copytree(repo / "src", src, ignore=shutil.ignore_patterns(
             "*.o", "*.d", "*.asm", "*.sym", "*.img", ".arch-*"))
-        probe = Path(build) / "tests/journal/probe.c"
-        probe.parent.mkdir(parents=True)
-        shutil.copyfile(repo / "tests/journal/probe.c", probe)
+        journal = Path(build) / "tests/journal"
+        journal.mkdir(parents=True)
+        for name in ("probe.c", "recovery.c", "recovery.h", "recovery_kernel.c"):
+            shutil.copyfile(repo / "tests/journal" / name, journal / name)
         make = ["make", "-C", str(src), f"ARCH={args.arch}"]
         subprocess.run([*make, "clean"], check=True)
+        if args.service_recovery:
+            subprocess.run([*make, "JOURNAL_RECOVERY_TEST=1",
+                            "kernel/kernel-journal-recovery", "fs-journal-recovery.img"], check=True)
+            for mode, outcome in (("before", "before write -> head!"),
+                                  ("commit", "after commit -> headtail!"),
+                                  ("ack", "lost ACK -> headtail!")):
+                run_service_recovery(args.arch, src / "kernel/kernel-journal-recovery",
+                                     src / "fs-journal-recovery.img", out, mode, outcome)
+            return
         subprocess.run([*make, "kernel/kernel", "kernel/kernel-journal-test", "fs.img"], check=True)
         for mode in ("before", "after", "split"):
             run_case(args.arch, src / "kernel/kernel", src / "kernel/kernel-journal-test",
