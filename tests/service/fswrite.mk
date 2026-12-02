@@ -14,3 +14,9 @@ $K/fswtrace.o: $(fswrite_dir)fswtrace.c $(ARCH_STAMP)
 fswrite_wrap := --wrap=sys_write --wrap=sys_ipc_recv --wrap=sys_ipc_reply --wrap=sys_svc_restart
 $K/kernel-fswtrace: $(OBJS) $K/fswtrace.o $(KERNEL_LD)
 	$(LD) $(LDFLAGS) $(fswrite_wrap) -T $(KERNEL_LD) -o $@ $(OBJS) $K/fswtrace.o
+
+$K/fswreadtrace.o: $(fswrite_dir)fswtrace.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -DFSW_READ_CONTROL -c $< -o $@
+
+$K/kernel-fswreadtrace: $(OBJS) $K/fswreadtrace.o $(KERNEL_LD)
+	$(LD) $(LDFLAGS) $(fswrite_wrap) --wrap=sys_read -T $(KERNEL_LD) -o $@ $(OBJS) $K/fswreadtrace.o
