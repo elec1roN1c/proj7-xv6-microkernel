@@ -8,6 +8,8 @@ A 已接入独立服务启动、用户态监管、IPC 附件和文件描述符�
 
 B 已在两种 QEMU 架构验证 xv6 根盘数据与完成记录的同事务恢复。复现命令、串口记录和文件服务接入点见[文件系统日志实验](docs/proj7-b-journal.md)。
 
+普通控制台输出已接入受监管的用户态发送服务。应用仍使用标准 `write`，[控制台发送路径与复验](docs/proj7-service-lifecycle.md#控制台发送服务)记录了重启行为。
+
 ## 第一次搭建环境
 
 先接受仓库所有者的 GitHub 协作者邀请。以下宿主命令使用 Bash，适用于 Linux 或 Windows 的 WSL2 Ubuntu。Windows 队员建议把仓库克隆到 WSL 的 `~/src` 下，保留 Linux 文件权限，也能加快大量小文件的编译。先安装 Git 和可运行 Linux 容器的 Docker；使用 Docker Desktop 时为该 WSL 发行版开启集成。

@@ -120,6 +120,7 @@ extern uint64 sys_svc_ready(void);
 #include "../../tests/journal/recovery.h"
 extern uint64 sys_journal_write_test(void);
 #endif
+extern uint64 sys_console_putc(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -163,6 +164,7 @@ static uint64 (*syscalls[])(void) = {
 #ifdef PROJ7_JOURNAL_RECOVERY_TEST
 [SYS_journal_write_test] sys_journal_write_test,
 #endif
+[SYS_console_putc] sys_console_putc,
 };
 
 void

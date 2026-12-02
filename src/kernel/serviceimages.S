@@ -8,3 +8,4 @@
 .endm
 service svcprobe
 service svcsuper
+service svcconsole

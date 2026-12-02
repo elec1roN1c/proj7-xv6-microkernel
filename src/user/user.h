@@ -40,6 +40,7 @@ uint64 svc_key(int);
 int svc_restart(int);
 int svc_event(void);
 int svc_ready(void);
+int console_putc(int);
 
 // ulib.c
 int stat(const char*, struct stat*);
