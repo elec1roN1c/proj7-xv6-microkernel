@@ -6,7 +6,9 @@ A 在两架构各做 20 轮三核对照。每轮在正式 `SVC_FS` 即将回复�
 
 **盘面检查**　现已能在原服务回复前保留磁盘，并用普通内核从副本启动。在两架构的读取故障点，快照为 `head`；在现有内核写已完成、别名尚未追加时，快照为 `headtail`；继续运行后均为 `headtail!`。正式写候选到达后，可直接检查这个时间点的数据与收据。[四份快照的散列、数据和串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/c3edc5cc0e45914eba861648f8125ad54bbcea18/tests/evidence/proj7-a-formal-write/window-snapshots.txt)
 
-**下一步**　A 在集成窗口核对正式写候选和普通构建的回归，并在 B 现有实验服务的三个退出窗口校准磁盘收据检查。B 可从其正式写分支取 A 的测试目录运行用例。首次联调需同时看到目标 WRITE、原请求号的 STATUS、ACK、监管器批准以及同盘重启结果。C 的用户态块服务可并行开发。
+**实验收据**　在 B 的实验服务里，A 直接记录旧进程收到的请求号 `0x100000002`，并在旧进程退出前停止 QEMU。事务前磁盘保留 `head` 和上一条收据；提交后和 ACK 两窗已经有 `headtail` 和本笔收据。此时六份盘的第二槽都为空。两次干净构建的六行读数一致。[原始请求号、盘面与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/4b40c90bd133642dec50aa1092a596c48cd4f29d/tests/evidence/proj7-a-formal-write/experimental-cuts/README.md)
+
+**下一步**　A 在集成窗口核对正式写候选、普通构建的回归和同一启动中的多次服务恢复。B 可从其正式写分支取 A 的测试目录运行用例。首次联调需同时看到目标 WRITE、原请求号的 STATUS、ACK、监管器批准以及同盘重启结果。C 的用户态块服务可并行开发。
 
 ## 2026-12-03 · 已能区分普通写成功和正式文件服务收到写入
 
