@@ -4,7 +4,9 @@
 
 A 在两架构各做 20 轮三核对照。每轮在正式 `SVC_FS` 即将回复四字节读取时让旧服务退出，监督进程批准重启，新服务重试同一 inode、同一偏移的读取；同轮另用全新磁盘观测普通写。40 轮都捕获了真实读取恢复，目标普通写均未派发给文件服务，普通内核重启后文件正确。串口和逐轮 PID 已推送；这 40 轮是读取故障对照。[双架构结果与逐轮 PID](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/03ea54d23249adb80bf1bc3ff262bcc00985725b/tests/evidence/proj7-a-formal-write/README.md)
 
-**下一步**　A 在集成窗口继续核对正式写候选和普通构建的回归。B 可从其正式写分支取 A 的测试目录运行用例。首次联调需同时看到目标 WRITE、原请求号的 STATUS、ACK、监管器批准以及同盘重启结果。C 的用户态块服务可并行开发。
+**盘面检查**　现已能在原服务回复前保留磁盘，并用普通内核从副本启动。在两架构的读取故障点，快照为 `head`；在现有内核写已完成、别名尚未追加时，快照为 `headtail`；继续运行后均为 `headtail!`。正式写候选到达后，可直接检查这个时间点的数据与收据。[四份快照的散列、数据和串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/c3edc5cc0e45914eba861648f8125ad54bbcea18/tests/evidence/proj7-a-formal-write/window-snapshots.txt)
+
+**下一步**　A 在集成窗口核对正式写候选和普通构建的回归，并在 B 现有实验服务的三个退出窗口校准磁盘收据检查。B 可从其正式写分支取 A 的测试目录运行用例。首次联调需同时看到目标 WRITE、原请求号的 STATUS、ACK、监管器批准以及同盘重启结果。C 的用户态块服务可并行开发。
 
 ## 2026-12-03 · 已能区分普通写成功和正式文件服务收到写入
 
