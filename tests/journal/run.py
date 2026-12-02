@@ -172,7 +172,11 @@ def main():
     parser.add_argument("output", type=Path, help="new directory for disks and serial logs")
     parser.add_argument("--service-recovery", action="store_true",
                         help="exercise proxy recovery after a file backend exits")
+    parser.add_argument("--rounds", type=int,
+                        help="number of service recovery rounds (default: 1)")
     args = parser.parse_args()
+    if args.rounds is not None and (not args.service_recovery or args.rounds < 1):
+        parser.error("--rounds requires --service-recovery and a positive count")
     repo = Path(__file__).resolve().parents[2]
     out = args.output.resolve()
     out.mkdir(parents=True)
@@ -189,11 +193,18 @@ def main():
         if args.service_recovery:
             subprocess.run([*make, "JOURNAL_RECOVERY_TEST=1",
                             "kernel/kernel-journal-recovery", "fs-journal-recovery.img"], check=True)
-            for mode, outcome in (("before", "before write -> head!"),
-                                  ("commit", "after commit -> headtail!"),
-                                  ("ack", "lost ACK -> headtail!")):
-                run_service_recovery(args.arch, src / "kernel/kernel-journal-recovery",
-                                     src / "fs-journal-recovery.img", out, mode, outcome)
+            rounds = args.rounds or 1
+            for round_number in range(1, rounds + 1):
+                round_output = out
+                if rounds > 1:
+                    round_output = out / f"round-{round_number:03d}"
+                    round_output.mkdir()
+                    print(f"{args.arch}: round {round_number}/{rounds}", flush=True)
+                for mode, outcome in (("before", "before write -> head!"),
+                                      ("commit", "after commit -> headtail!"),
+                                      ("ack", "lost ACK -> headtail!")):
+                    run_service_recovery(args.arch, src / "kernel/kernel-journal-recovery",
+                                         src / "fs-journal-recovery.img", round_output, mode, outcome)
             return
         subprocess.run([*make, "kernel/kernel", "kernel/kernel-journal-test", "fs.img"], check=True)
         for mode in ("before", "after", "split"):
