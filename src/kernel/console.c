@@ -21,6 +21,8 @@
 #include "riscv.h"
 #include "defs.h"
 #include "proc.h"
+#include "ipc.h"
+#include "svc.h"
 
 #define BACKSPACE 0x100
 #define C(x)  ((x)-'@')  // Control-x
@@ -58,7 +60,7 @@ struct {
 int
 consolewrite(int user_src, uint64 src, int n)
 {
-  char buf[32];
+  char buf[SVC_CONSOLE_CHUNK];
   int i = 0;
 
   while(i < n){
@@ -67,8 +69,23 @@ consolewrite(int user_src, uint64 src, int n)
       nn = n - i;
     if(either_copyin(buf, user_src, src+i, nn) == -1)
       break;
-    uartwrite(buf, nn);
-    i += nn;
+    for(;;){
+      if(killed(myproc()))
+        return i ? i : -1;
+      int pid = svc_wait_ready(SVC_CONSOLE);
+      if(pid < 0)
+        return i ? i : -1;
+      struct ipc_msg msg = { .op = SVC_CONSOLE_WRITE, .args = { nn } };
+      int sent = kipc_guarded(pid, &msg, buf, nn, IPC_TO_SERVER, 0);
+      if(sent == IPC_UNDELIVERED)
+        continue;
+      // Delivered bytes may already be visible even if the service exited.
+      // Replaying the chunk could duplicate console output.
+      if(sent < 0 || msg.op != SVC_CONSOLE_WRITE || msg.args[0] != nn)
+        return i ? i : -1;
+      i += nn;
+      break;
+    }
   }
 
   return i;

@@ -121,6 +121,7 @@ void            svc_wait_boot(void);
 void            svc_exit(struct proc *);
 int             svc_allows(struct proc *, int);
 int             svc_lookup(int);
+int             svc_wait_ready(int);
 
 // kalloc.c
 void*           kalloc(void);
@@ -217,7 +218,6 @@ void            prepare_return(void);
 // uart.c
 void            uartinit(void);
 void            uartintr(void);
-void            uartwrite(char [], int);
 void            uartputc_sync(int);
 int             uartgetc(void);
 

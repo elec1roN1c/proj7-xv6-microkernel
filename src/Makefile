@@ -190,8 +190,8 @@ $U/usys.o : $U/usys.S
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
 # User-service ELFs are embedded in kernel .rodata. They have no disk dependency.
-SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf
-$U/svcprobe.o $U/svcsuper.o: $(ARCH_STAMP)
+SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf
+$U/svcprobe.o $U/svcsuper.o $U/svcconsole.o: $(ARCH_STAMP)
 $U/_%.elf: $U/%.o $U/usys.o $U/service.ld
 	$(LD) $(LDFLAGS) -s --build-id=none -T $U/service.ld -o $@ $< $U/usys.o
 

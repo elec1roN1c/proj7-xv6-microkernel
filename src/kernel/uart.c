@@ -9,6 +9,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "svc.h"
 
 // the UART control registers are memory-mapped
 // at address UART0. this macro returns the
@@ -74,28 +75,26 @@ uartinit(void)
   initlock(&tx_lock, "uart");
 }
 
-// transmit buf[] to the uart. it blocks if the
-// uart is busy, so it cannot be called from
-// interrupts, only from write() system calls.
-void
-uartwrite(char buf[], int n)
+// The console service may send one byte once the previous byte has cleared.
+uint64
+sys_console_putc(void)
 {
+  int c;
+  argint(0, &c);
+  if(c < 0 || c > 255 || svc_lookup(SVC_CONSOLE) != myproc()->pid)
+    return -1;
+
   acquire(&tx_lock);
-
-  int i = 0;
-  while(i < n){ 
-    while(tx_busy != 0){
-      // wait for a UART transmit-complete interrupt
-      // to set tx_busy to 0.
-      sleep(&tx_chan, &tx_lock);
-    }   
-      
-    WriteReg(THR, buf[i]);
-    i += 1;
-    tx_busy = 1;
+  while(tx_busy){
+    if(sleepkillable(&tx_chan, &tx_lock) < 0){
+      release(&tx_lock);
+      return -1;
+    }
   }
-
+  WriteReg(THR, c);
+  tx_busy = 1;
   release(&tx_lock);
+  return 0;
 }
 
 

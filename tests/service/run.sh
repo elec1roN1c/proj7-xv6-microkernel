@@ -34,6 +34,8 @@ ARCH="$arch" python3 "$here/../runner/run_qemu_case.py" \
   --case "service-$arch" --xv6-dir "$src" --commands "$here/cmds.sh" \
   --log "$log" --cpus "${TEST_CPUS:-3}" --prompt-wait --cmd-timeout 60 \
   "${expect_gate[@]}" \
+  --expect-count "svctest: console before restart" 1 \
+  --expect-count "svctest: console after restart: 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" 1 \
   --expect-count "svctest: restart " 5 --expect-count "via=kill" 1 \
   --expect-count "svctest: supervisor restarted" 1 --expect-count "svctest: PASS" 1 \
   --expect-count "svcfiledemo: /README client=" 1 --expect-count "svcfiledemo: PASS" 1 \
