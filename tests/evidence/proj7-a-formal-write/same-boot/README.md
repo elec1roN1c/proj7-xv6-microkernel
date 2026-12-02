@@ -9,3 +9,26 @@ RISC-V 和 LoongArch 各启动一台三核 QEMU。使用 `c3edc5c` 的普通内�
 ### 用新盘补验重启
 
 当天 06:56，从同一提交为两种架构重新构建普通内核和带测试程序的镜像。每架构在同一次启动中轮流执行 `svctest`、`fswcheck run` 三次，三轮的文件服务 PID 依次为 9、20、31，各次 `tail` 均返回 4。随后关闭该 QEMU，用普通内核从该架构刚写过的磁盘重启，执行 `fswcheck check`，两边均读回 `headtail!` 和 EOF。下列记录包括这次补验的逐轮时间、连续串口和重启串口。[RISC-V 补验](replay-riscv.txt) · [LoongArch 补验](replay-loongarch.txt)
+
+在 WSL 或 Linux 的 A 验收分支根目录执行以下命令。先按项目 README 构建 `proj7-xv6-dev:baseline`，并保留 Python 默认断言。[补验脚本](replay.py)
+
+```bash
+set -eu
+work=$(mktemp -d)
+runner="$PWD/tests/evidence/proj7-a-formal-write/same-boot"
+mkdir "$work/input" "$work/output"
+git archive c3edc5cc0e45914eba861648f8125ad54bbcea18 src tests/journal tests/service | tar -x -C "$work/input"
+for arch in riscv loongarch; do
+  mkdir "$work/output/$arch"
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$work/input:/input:ro" -v "$runner:/runner:ro" -v "$work/output:/out" \
+    proj7-xv6-dev:baseline bash -ec '
+      cp -a /input/src /tmp/src
+      make -s -C /tmp/src -f Makefile -f /input/tests/service/fswrite.mk -j4 ARCH="$1" \
+        kernel/kernel fs.img > "/out/$1/build.log" 2>&1
+      python3 /runner/replay.py "$1"
+    ' bash "$arch"
+  cat "$work/output/$arch/complete.txt"
+done
+echo "$work/output"
+```
