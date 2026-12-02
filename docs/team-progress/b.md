@@ -1,6 +1,17 @@
 # B · 文件系统与恢复
 
-**给 B 的提醒**　请在下方按日期更新，最新一条放在最上面。首次更新时，请补上文件系统这边最近通过的测试、正在做的任务，以及下一次验收需要 A 或 C 提供的接口。[可引用的 B/C 联调记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b1697e4043b5abb271a6c1b5bb63d0d3aaa327e6/docs/proj7-integration.md)
+## 2026-12-02 · 根盘普通文件读取已接入用户态服务
+
+- **读取已通过双架构验收。** `b-filesystem-read` 的 `6a63e03` 将 xv6 根盘普通文件的 `read()` 接到用户态 `SVC_FS`。在 RISC-V 和 LoongArch 上，分别在一次 `read()` 跨入间接块、服务尚未回复时终止服务。替换进程接手后读回正确内容，原描述符也从 `dup` 共享的正确偏移继续读取。兼容性回归 22/22，完整 `usertests` 两边各 69/69。[实现、复现命令和串口日志](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/6a63e03957f849ffd9250994c5f60103276fe27f/docs/proj7-b-read.md)
+- **写入恢复已通过实验验证。** `b-c-integration` 在两个架构分别完成 60 次，覆盖事务开始前、已提交但 WRITE 未回复、收到 ACK 但未回复三个窗口。实验由测试进程更换服务，通过测试专用内核调用提交事务。正式 `SVC_FS` 目前处理根盘普通文件读取，路径解析、写入、日志、挂载和 ext2/FAT32 后端仍在内核。[双架构联调及每轮结果](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b1697e4043b5abb271a6c1b5bb63d0d3aaa327e6/docs/proj7-integration.md)
+
+**当前任务。** 把持久收据的 `WRITE/STATUS/ACK` 接入正式 `SVC_FS`，让监管器拉起的替换服务在报告就绪后能查到原请求结果。先验证 xv6 根盘上一笔落在单块内的小写入。
+
+**下一次验收。** 由普通应用写入 `head`，再写 `tail` 时分别注入三个窗口，随后从 `dup` 共享描述符写 `!`。两个架构各测三例。事务开始前退出时，`write("tail", 4)` 返回 `-1`，别名从偏移 4 写入，重启后文件为 `head!`。其余窗口返回 `4`，别名从偏移 8 写入，重启后文件为 `headtail!`。串口记录旧服务退出、替换服务 PID 和就绪顺序，并核对旧 `WRITE` 没有重发。[现有故障用例与预期](a.md)
+
+**需要配合。** 请 A 在同一提交复跑三组窗口，并一起核对服务换代后原请求号和共享偏移的结算。请 C 提供最小块读写调用样例，明确设备标识、块号单位、失败返回值及写入完成的含义，方便 B 用同一组断言联测实际驱动。[C 的进度](c.md)
+
+本次根盘读取的实现、测试和说明由 Codex 辅助起草，人工复验按实际结果补录。[AI 使用说明](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/6a63e03957f849ffd9250994c5f60103276fe27f/docs/proj7-b-read.md)
 
 ## 2026-12-02 · 文件代理已接入磁盘收据实验
 
