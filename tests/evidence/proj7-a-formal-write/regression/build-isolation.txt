@@ -1,0 +1,52 @@
+[commit]
+fcf70ef670b7271bc0e3f3e88ff52bf7a5b5b308
+
+[image-id]
+sha256:cb8dcc0527b23f13dcd6532539cb8369340dc193bd3a83a24a2d09d26170bcc8
+
+[toolchain]
+Linux x86_64
+Ubuntu 24.04.5 LTS
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+riscv64-unknown-elf-gcc (13.2.0-11ubuntu1+12) 13.2.0
+loongarch64-linux-gnu-gcc-14 (Ubuntu 14.2.0-4ubuntu2~24.04) 14.2.0
+Python 3.12.3
+
+[start]
+2026-12-03T01:00:34+08:00
+
+[end]
+2026-12-03T01:21:10+08:00
+
+[exit]
+0
+
+[summary]
+matrix: 22 passed, both architectures; terminal marker: verify-all: ALL GREEN
+riscv full usertests 69 of 69 named results OK
+loongarch full usertests 69 of 69 named results OK
+
+[isolation-riscv]
+Ordinary kernel: no fswtrace wrapper symbols
+fswcheck root entries: 0 total root entries: 37
+88ceef327f4ddfca35478a9855a0c8b25de42c3bac9cf88e992fc916a367ea7a  /tmp/ordinary.bin
+Test overlay: ordinary loadable kernel unchanged
+000000008000c4f4 T __wrap_sys_write
+000000008000c5a2 T __wrap_sys_ipc_recv
+000000008000c5fe T __wrap_sys_ipc_reply
+000000008000c6a2 T __wrap_sys_svc_restart
+fswcheck root entries: 1 total root entries: 38
+riscv normal/test isolation: PASS
+
+[isolation-loongarch]
+Ordinary kernel: no fswtrace wrapper symbols
+fswcheck root entries: 0 total root entries: 37
+a8af321cb50788a8758547a2c5a567be200f75fe0b83e8556ed4e62325569b0d  /tmp/ordinary.bin
+Test overlay: ordinary loadable kernel unchanged
+9000000000210ebc T __wrap_sys_write
+9000000000210f9c T __wrap_sys_ipc_recv
+9000000000211024 T __wrap_sys_ipc_reply
+90000000002110f0 T __wrap_sys_svc_restart
+fswcheck root entries: 1 total root entries: 38
+loongarch normal/test isolation: PASS

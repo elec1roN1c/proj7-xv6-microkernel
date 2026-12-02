@@ -22,6 +22,8 @@ A 另用 B 的 `cf1935d` 实验服务验证了检查收据的时机。旧服务�
 
 ## 复跑
 
+在 `fcf70ef` 从干净源码运行普通构建的 `make verify-all`，北京时间 01:00:34 至 01:21:10。兼容性回归 22/22，完整 `usertests` 两个架构各 69/69。普通镜像中没有 `fswcheck`，普通内核中没有观测包装符号。显式构建测试目标后，普通内核的可装载字节仍逐字节相同。[完整入口](regression/verify-all.txt) · [RISC-V 来宾](regression/riscv.txt) · [LoongArch 来宾](regression/loongarch.txt) · [构建隔离与环境记录](regression/build-isolation.txt)
+
 在本分支的仓库根目录、项目开发容器内执行。输出目录须为新目录，包含构建日志、普通用例与两个观测用例的磁盘、停点快照及每次启动的串口。首次运行使用项目基线镜像、QEMU 8.2.2、三核和 `cache=directsync`。
 
 ```bash
