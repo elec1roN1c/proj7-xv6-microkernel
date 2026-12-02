@@ -1,5 +1,13 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-03 · 普通写入双架构验收与 B 的交接
+
+**当前结果**　用 A 的验收程序 `37a2b45` 从 B 的固定提交 `cf1935d` 导出生产源码并重新构建。RISC-V 和 LoongArch 的普通写入都返回 4，`dup` 追加后同盘重启读到 `headtail!`。正式文件服务两边都收到夹具的读请求，四字节 `tail` 写入期间收到的目标 WRITE 均为 0。因此“正式文件服务已提交写入、回复丢失后恢复”仍待接入。[本轮两架构命令、结果和退出码](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/223319d0ceea91dda04d864ce675ddce20bdb535/tests/evidence/proj7-a-formal-write/regression/candidate-check.txt)
+
+**连续运行**　两个普通内核各完成 26 轮服务重启和普通写入，首末轮相隔 75 分钟。环境中断，原长测缺少末轮和原盘重启记录。另用新盘各做三轮，并从各自刚写过的盘重启，两架构均读回 `headtail!`。[逐轮时间、服务 PID、退出状态与补验串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/223319d0ceea91dda04d864ce675ddce20bdb535/tests/evidence/proj7-a-formal-write/same-boot/README.md)
+
+**接手条件**　B 提供正式根盘普通文件单块 WRITE 的提交 SHA，并注明收据存放位置和字段布局。A 先在 RISC-V 运行 `--candidate <SHA>`，在原服务提交后、回复前截取磁盘，按同一请求号核对数据与收据。随后验证监管器换代、原请求 STATUS/ACK、偏移 8 的别名写入和同盘重启，再在 LoongArch 复验。当前验收沿用内核块后端，C 可继续独立推进块服务。[候选复跑入口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/223319d0ceea91dda04d864ce675ddce20bdb535/tests/evidence/proj7-a-formal-write/README.md)
+
 ## 2026-12-03 · 已验证观测工具能识别真实服务换代
 
 A 在两架构各做 20 轮三核对照。每轮在正式 `SVC_FS` 即将回复四字节读取时让旧服务退出，监督进程批准重启，新服务重试同一 inode、同一偏移的读取；同轮另用全新磁盘观测普通写。40 轮都捕获了真实读取恢复，目标普通写均未派发给文件服务，普通内核重启后文件正确。串口和逐轮 PID 已推送；这 40 轮是读取故障对照。[双架构结果与逐轮 PID](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/03ea54d23249adb80bf1bc3ff262bcc00985725b/tests/evidence/proj7-a-formal-write/README.md)
