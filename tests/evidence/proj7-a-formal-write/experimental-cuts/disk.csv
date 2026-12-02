@@ -1,0 +1,7 @@
+arch,window,old_pid,writer_pid,op,request_id,offset,length,data,slot0_id,slot0_offset,slot0_length,slot0_result,slot1_id,slot1_offset,slot1_length,slot1_result
+riscv,before,8,9,17922,4294967298,4,4,head,4294967297,0,4,4,0,0,0,0
+riscv,commit,8,9,17922,4294967298,4,4,headtail,4294967298,4,4,4,0,0,0,0
+riscv,ack,8,9,17924,4294967298,4,4,headtail,4294967298,4,4,4,0,0,0,0
+loongarch,before,8,9,17922,4294967298,4,4,head,4294967297,0,4,4,0,0,0,0
+loongarch,commit,8,9,17922,4294967298,4,4,headtail,4294967298,4,4,4,0,0,0,0
+loongarch,ack,8,9,17924,4294967298,4,4,headtail,4294967298,4,4,4,0,0,0,0

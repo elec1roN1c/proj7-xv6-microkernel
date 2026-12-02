@@ -1,0 +1,37 @@
+[loongarch/before/park.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-cut-g09d3g8i/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run before
+journal-cut: window=before old=8 writer=9 op=17922 id=0x0000000100000002 off=4 len=4 PARKED
+[loongarch/commit/park.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-cut-g09d3g8i/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/commit/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run commit
+journal-cut: window=commit old=8 writer=9 op=17922 id=0x0000000100000002 off=4 len=4 PARKED
+
+[loongarch/ack/park.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-cut-g09d3g8i/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run ack
+journal-cut: window=ack old=8 writer=9 op=17924 id=0x0000000100000002 off=4 len=4 PARKED

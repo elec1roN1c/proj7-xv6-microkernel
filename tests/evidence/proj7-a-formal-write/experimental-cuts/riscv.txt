@@ -1,0 +1,36 @@
+[riscv/before/park.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-cut-gda_4f98/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run before
+journal-cut: window=before old=8 writer=9 op=17922 id=0x0000000100000002 off=4 len=4 PARKED
+[riscv/commit/park.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-cut-gda_4f98/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/commit/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run commit
+journal-cut: window=commit old=8 writer=9 op=17922 id=0x0000000100000002 off=4 len=4 PARKED
+[riscv/ack/park.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-cut-gda_4f98/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run ack
+journal-cut: window=ack old=8 writer=9 op=17924 id=0x0000000100000002 off=4 len=4 PARKED
