@@ -1,0 +1,91 @@
+Architecture: riscv
+Link inputs checked in the build log:
+kernel/kernel-journal-recovery: linked inputs kernel/syscall-journal-recovery.o, kernel/log-journal-recovery.o, kernel/journal-recovery.o
+kernel/kernel: linked inputs kernel/syscall.o, kernel/log.o
+
+[before/recovery.log]
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run before
+journalrecover: before write -> head!
+journalrecover: PASS
+$
+
+[before/reboot.log]
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check before
+journalrecover: PASS
+$
+
+[commit/recovery.log]
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv/commit/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run commit
+journalrecover: after commit -> headtail!
+journalrecover: PASS
+$
+
+[commit/reboot.log]
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv/commit/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check commit
+journalrecover: PASS
+$
+
+[ack/recovery.log]
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv/ack/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run ack
+journalrecover: lost ACK -> headtail!
+journalrecover: PASS
+$
+
+[ack/reboot.log]
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv/ack/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check ack
+journalrecover: PASS
+$

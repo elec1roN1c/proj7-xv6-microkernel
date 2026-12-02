@@ -42,6 +42,8 @@ python3 tests/journal/run.py loongarch tests/journal/logs/loongarch-recovery --s
 
 六个来宾用例都通过。每个用例用独立磁盘副本，重启后再核对文件内容和两个记录槽。写入前退出时，第一槽仍是 `head` 的记录。其余两个用例第一槽为 `tail` 的记录。第二槽保存后续 `!` 的记录。替换进程拒绝重新送达的 `WRITE(tail)`，并要求旧 ACK 在下一笔写之前处理。 [RISC-V](../tests/evidence/proj7-b-service-recovery/riscv.txt) · [LoongArch](../tests/evidence/proj7-b-service-recovery/loongarch.txt)
 
+在 `b-filesystem-read` 的后续验证中，运行器用实验内核执行三个服务退出窗口，再用普通内核启动同一块磁盘。重启后的 `journalrecover check` 通过普通文件接口和 `svcfs` 读取文件与两个持久收据槽。事务开始前退出时读到 `head!`，其余两个窗口读到 `headtail!`。双架构六例通过。串口记录附有每次启动使用的内核和磁盘路径。构建记录显示普通内核使用 `syscall.o` 和 `log.o`，独立测试入口随实验内核单独链接。 [RISC-V](../tests/evidence/proj7-b-recovery-verification/riscv.txt) · [LoongArch](../tests/evidence/proj7-b-recovery-verification/loongarch.txt)
+
 实验的用户态服务及磁盘镜像单独构建。读写、事务和块设备仍由基线内核实现，服务的更换由测试协调进程控制。未提交判定依赖实验已知的单请求顺序和上一条记录。通用缺失记录判定、ACK 记录回收、在用户态执行日志以及由监管器自动重启正式文件服务，属于下一步的服务实现。
 
 ### 正式服务剩余接口
@@ -59,3 +61,5 @@ python3 tests/journal/run.py loongarch tests/journal/logs/loongarch-recovery --s
 用户指令是“你看看可以接着做B，然后有什么成果和设计你直接同步在github就成”。实验约束为“文件数据和完成记录能否在同一个 xv6 日志事务里一起恢复”。实现复用了原有文件写入、日志和磁盘驱动，双架构实验中另外拆分事务，用混合值检验结果判定。
 
 后续提示词为“那你把他做完】”。本次以团队规划中的三个退出窗口为输入，增加隔离的代理恢复实验。Codex 生成测试程序、测试内核入口和说明，代码审查指出需校验请求顺序、为每个窗口使用独立镜像并保留目标回执。采纳后用三核 QEMU 在两种架构复验。人工实现与人工验收记录待实际发生后补充。
+
+根据继续完成 B 的请求，Codex 修改运行器以使用普通内核重启，运行双架构测试并整理串口和构建记录。

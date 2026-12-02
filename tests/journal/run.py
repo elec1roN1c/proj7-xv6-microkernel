@@ -146,19 +146,21 @@ def run_case(arch, normal_kernel, test_kernel, source_image, out, mode):
     print(f"{arch} {mode}: {expected!r}, replayed {replayed} blocks", flush=True)
 
 
-def run_service_recovery(arch, kernel, image, out, mode, outcome):
+def run_service_recovery(arch, test_kernel, normal_kernel, image, out, mode, outcome):
     case = out / mode
     case.mkdir()
     disk = case / "disk.img"
     shutil.copyfile(image, disk)
-    with Guest(arch, kernel, disk, case / "recovery.log", cpus=3) as guest:
+    with Guest(arch, test_kernel, disk, case / "recovery.log", cpus=3) as guest:
         guest.wait_for(b"\n$ ")
         command = f"journalrecover run {mode}"
         output = guest.shell(command)
         expected = f"{command}\njournalrecover: {outcome}\njournalrecover: PASS\n$ ".encode()
         if output != expected:
             raise RuntimeError(f"{arch}: service recovery failed: {output!r}; see {guest.serial}")
-    with Guest(arch, kernel, disk, case / "reboot.log", cpus=3) as guest:
+    # The check command only uses ordinary open/read/close and can run without
+    # the test syscall, against the unchanged disk from the fault experiment.
+    with Guest(arch, normal_kernel, disk, case / "reboot.log", cpus=3) as guest:
         guest.wait_for(b"\n$ ")
         command = f"journalrecover check {mode}"
         if guest.shell(command) != f"{command}\njournalrecover: PASS\n$ ".encode():
@@ -192,7 +194,8 @@ def main():
         subprocess.run([*make, "clean"], check=True)
         if args.service_recovery:
             subprocess.run([*make, "JOURNAL_RECOVERY_TEST=1",
-                            "kernel/kernel-journal-recovery", "fs-journal-recovery.img"], check=True)
+                            "kernel/kernel-journal-recovery", "kernel/kernel",
+                            "fs-journal-recovery.img"], check=True)
             rounds = args.rounds or 1
             for round_number in range(1, rounds + 1):
                 round_output = out
@@ -204,6 +207,7 @@ def main():
                                       ("commit", "after commit -> headtail!"),
                                       ("ack", "lost ACK -> headtail!")):
                     run_service_recovery(args.arch, src / "kernel/kernel-journal-recovery",
+                                         src / "kernel/kernel",
                                          src / "fs-journal-recovery.img", round_output, mode, outcome)
             return
         subprocess.run([*make, "kernel/kernel", "kernel/kernel-journal-test", "fs.img"], check=True)
