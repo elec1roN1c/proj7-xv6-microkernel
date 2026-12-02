@@ -1,0 +1,67 @@
+[ordinary/run]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-qz4lwigw/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/ordinary/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswcheck: begin pid=7 fs=5 ino=44
+fswcheck: end ret=4 fs=5
+fswcheck: run PASS
+$
+
+[ordinary/check]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-qz4lwigw/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/ordinary/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[observed/run]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-qz4lwigw/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=5 ino=44
+fswcheck: end ret=4 fs=5
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[observed/check]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-qz4lwigw/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[runner]
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: NOT REACHED: svcfs received the fixture read but no tail WRITE
