@@ -1,0 +1,12 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-sa_zpvcr/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/after/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo after > b-window
+$ cat b-data b-receipt
+head
+pending
+$

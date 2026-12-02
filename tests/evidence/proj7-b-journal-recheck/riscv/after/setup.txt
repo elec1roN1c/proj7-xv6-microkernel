@@ -1,0 +1,12 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-kda5c3a7/src/kernel/kernel -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/after/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo after > b-window
+$ cat b-data b-receipt
+head
+pending
+$

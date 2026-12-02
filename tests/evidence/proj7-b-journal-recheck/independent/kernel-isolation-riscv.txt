@@ -1,0 +1,5 @@
+riscv parent d8324026bcd9f0fc28326eb207ca9e1ce2759e754e8ea49a7f58a6ecaf23011a  /tmp/parent.bin
+riscv team d8324026bcd9f0fc28326eb207ca9e1ce2759e754e8ea49a7f58a6ecaf23011a  /tmp/team.bin
+000000008000c0d4 T journal_test_cut
+000000008000c112 T journal_test_run
+riscv: ordinary loadable bytes match before and after test build; probe symbols only in test kernel: PASS

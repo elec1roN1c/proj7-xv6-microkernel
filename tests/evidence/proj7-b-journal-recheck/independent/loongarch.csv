@@ -1,0 +1,10 @@
+arch,mode,stage,data_block,receipt_block,data,receipt,header_dst,tail_slots,written_slots
+loongarch,before,setup,1608,1609,head,pending,,,
+loongarch,before,cut,1608,1609,head,pending,,0,2
+loongarch,before,recover,1608,1609,head,pending,,0,2
+loongarch,after,setup,1608,1609,head,pending,,,
+loongarch,after,cut,1608,1609,head,pending,"1608,35,1609",0,2
+loongarch,after,recover,1608,1609,tail,written,,0,2
+loongarch,split,setup,1608,1609,head,pending,,,
+loongarch,split,cut,1608,1609,tail,pending,,,0
+loongarch,split,recover,1608,1609,tail,pending,,,0
