@@ -1,0 +1,60 @@
+[run]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-c8svj_4x/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=5 ino=44
+fswtrace: enter app=7 fs=5
+fswtrace: recv fs=5 app=7 op=17922 id=4294967298 off=4 len=4 result=0
+fswtrace: reply fs=5 app=7 op=-1 id=4294967298 off=4 len=4 result=0
+fswsnap: ready
+go
+fswtrace: leave app=7 fs=5 result=4
+fswcheck: end ret=4 fs=5
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[at-write]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-c8svj_4x/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/observed/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$
+
+[check]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-c8svj_4x/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[runner]
+Logs: /out/riscv
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: in-flight read, supervisor restart and same-disk reboot PASS
+fswcheck: FAIL: svcfs PID 5 rejected WRITE 0x100000002 (IPC_OP_ERROR); the app returned 4
+exit: 1

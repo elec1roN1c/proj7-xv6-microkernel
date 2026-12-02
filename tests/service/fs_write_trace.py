@@ -74,7 +74,10 @@ def check_trace(output):
     require(write.matches("recv", fs=old, op=WRITE, off=4, len=4),
             f"unexpected dispatch in target syscall: {write.fields}")
     rid = write.fields["id"]
-    require(rid >> 32 > 0 and rid & 0xffffffff and new != old, "invalid WRITE id or FS generation")
+    require(rid >> 32 > 0 and rid & 0xffffffff, f"invalid WRITE id {rid}")
+    if any(e.line > write.line and e.matches("reply", app=app, fs=old, id=rid, op=-1) for e in events):
+        raise ValueError(f"svcfs PID {old} rejected WRITE {rid:#x} (IPC_OP_ERROR); the app returned 4")
+    require(new != old, f"svcfs PID {old} received WRITE {rid:#x} without a service replacement")
     # The request id belongs to the open description. Count every use, including
     # a replay carrying a different sender, length, offset or return value.
     messages = [e for e in events if e.kind in ("recv", "cut", "reply") and e.fields["id"] == rid]

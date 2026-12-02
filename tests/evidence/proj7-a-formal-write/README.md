@@ -20,6 +20,20 @@
 
 A 另用 B 的 `cf1935d` 实验服务验证了检查收据的时机。旧服务尚未退出时停止 QEMU，两个架构的事务前窗口均保留上一条收据；提交后和 ACK 窗口均已保留本笔收据。六个窗口里用于后续 `!` 的第二槽均为空。重新从干净源码编译第二次，六行磁盘读数一致。[实验写服务原始盘面、请求号及复跑命令](experimental-cuts/README.md)
 
+## 反例 · 服务拒绝写入，普通应用仍成功
+
+为检查验收能否识别部分接入，单独在临时源码副本中向真实 `SVC_FS` 发送目标 WRITE。该版本的只读服务回复 `IPC_OP_ERROR` 后，特意继续执行原来的内核写入。两个架构的应用均返回 4、重启读回 `headtail!`，但串口同时记录了服务拒绝请求 `0x100000002`。验收器在两个架构均以退出码 1 报告该拒绝。这是专用于验证判定器的反例。[RISC-V 串口](rejected-write/riscv.txt) · [LoongArch 串口](rejected-write/loongarch.txt)
+
+复现时，在本分支根目录的项目开发容器中把固定源码和 A 的验收程序导出到临时目录，向该副本应用反例。下列命令会得到预期的退出码 1。
+
+```bash
+work=$(mktemp -d)
+git archive cf1935d774f7d2b80e30cf81960e8150ac46f8be src | tar -x -C "$work"
+git archive HEAD tests/service tests/journal | tar -x -C "$work"
+patch -d "$work" -p1 < tests/evidence/proj7-a-formal-write/rejected-write/control.diff
+python3 "$work/tests/service/run_fs_write.py" riscv "$work/out"
+```
+
 ## 复跑
 
 在 `fcf70ef` 从干净源码运行普通构建的 `make verify-all`，北京时间 01:00:34 至 01:21:10。兼容性回归 22/22，完整 `usertests` 两个架构各 69/69。普通镜像中没有 `fswcheck`，普通内核中没有观测包装符号。显式构建测试目标后，普通内核的可装载字节仍逐字节相同。[完整入口](regression/verify-all.txt) · [RISC-V 来宾](regression/riscv.txt) · [LoongArch 来宾](regression/loongarch.txt) · [构建隔离与环境记录](regression/build-isolation.txt)

@@ -72,6 +72,7 @@ def main():
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True)
+    print(f"Logs: {out}", flush=True)
     with tempfile.TemporaryDirectory(prefix="proj7-fswrite-") as tmp:
         repo = HERE.parents[1]
         src = Path(tmp) / "src"
@@ -109,4 +110,7 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except ValueError as err:
+        sys.exit(f"fswcheck: FAIL: {err}")

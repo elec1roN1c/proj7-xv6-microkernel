@@ -59,6 +59,12 @@ class WriteTraceTests(unittest.TestCase):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 check_trace("\n".join(plain[:3] + [wrong] + plain[3:]))
 
+    def test_rejected_write_with_kernel_fallback_gets_a_distinct_error(self):
+        fallback = [fixture_read("recv", OLD), begin(OLD), ENTER, TAIL, ipc("reply", -1),
+                    f"fswtrace: leave app={APP} fs={OLD} result=4", end(OLD)]
+        with self.assertRaisesRegex(ValueError, "rejected WRITE 0x100000002"):
+            check_trace("\n".join(fallback))
+
     def test_ambiguous_or_inconsistent_recovery_is_rejected(self):
         changes = [
             (CUT, [CUT, ipc("recv", WRITE, fs=NEW, off=8)]),
