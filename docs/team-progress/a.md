@@ -8,7 +8,9 @@ A 在两架构各做 20 轮三核对照。每轮在正式 `SVC_FS` 即将回复�
 
 **实验收据**　在 B 的实验服务里，A 直接记录旧进程收到的请求号 `0x100000002`，并在旧进程退出前停止 QEMU。事务前磁盘保留 `head` 和上一条收据；提交后和 ACK 两窗已经有 `headtail` 和本笔收据。此时六份盘的第二槽都为空。两次干净构建的六行读数一致。[原始请求号、盘面与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/4b40c90bd133642dec50aa1092a596c48cd4f29d/tests/evidence/proj7-a-formal-write/experimental-cuts/README.md)
 
-**下一步**　A 在集成窗口核对正式写候选、普通构建的回归和同一启动中的多次服务恢复。B 可从其正式写分支取 A 的测试目录运行用例。首次联调需同时看到目标 WRITE、原请求号的 STATUS、ACK、监管器批准以及同盘重启结果。C 的用户态块服务可并行开发。
+**普通构建回归**　独立运行 `make verify-all`，22/22 通过，双架构完整 `usertests` 各 69/69。默认镜像和内核均未引入 A 的测试程序或观测符号。[回归与构建隔离记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/0e74f9c6a9262f6335a4cfc002c94514242ea7ea/tests/evidence/proj7-a-formal-write/regression)
+
+**下一步**　A 继续同一启动的服务恢复长测。B 给出正式写候选 SHA 后，A 在自己的分支使用 `--candidate <SHA>` 验收；此入口在两个架构都已验证，只从候选导出生产源码，不需要切换 B 的分支。首次联调应同时看到目标 WRITE、原请求号的 STATUS、ACK、监管器批准以及故障点的盘面。C 的块服务可并行开发。[候选复跑命令与当前块后端](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/8132100269103bb20fe9a12692804bdd34210349/tests/evidence/proj7-a-formal-write/README.md)
 
 ## 2026-12-03 · 已能区分普通写成功和正式文件服务收到写入
 
