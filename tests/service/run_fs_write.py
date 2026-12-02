@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 HERE = Path(__file__).resolve().parent
@@ -66,13 +67,26 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("output", type=Path, help="new directory for disks, serial and build logs")
+    parser.add_argument("--candidate", metavar="COMMIT",
+                        help="take only the production src/ tree from this local Git revision")
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix="proj7-fswrite-") as tmp:
+        repo = HERE.parents[1]
         src = Path(tmp) / "src"
-        shutil.copytree(HERE.parents[1] / "src", src, symlinks=True,
-                        ignore=shutil.ignore_patterns("*.img", "*.o", "*.d", "*.sym", "*.asm", ".arch-*"))
+        if args.candidate is not None:
+            sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
+                                           args.candidate + "^{commit}"], cwd=repo, text=True).strip()
+            archive = Path(tmp) / "source.tar"
+            subprocess.run(["git", "archive", "--output", str(archive), sha, "--", "src"], cwd=repo, check=True)
+            with tarfile.open(archive) as files:
+                files.extractall(tmp, filter="data")
+            (out / "candidate.txt").write_text(sha + "\n")
+            print(f"Production src/: {sha}", flush=True)
+        else:
+            shutil.copytree(repo / "src", src, symlinks=True,
+                            ignore=shutil.ignore_patterns("*.img", "*.o", "*.d", "*.sym", "*.asm", ".arch-*"))
         make = ["make", "-C", str(src), "-f", "Makefile", "-f", str(HERE / "fswrite.mk"), f"ARCH={args.arch}"]
         with (out / "build.log").open("wb") as log:
             for targets in (["clean"], ["-j4", "kernel/kernel", "kernel/kernel-fswreadtrace",

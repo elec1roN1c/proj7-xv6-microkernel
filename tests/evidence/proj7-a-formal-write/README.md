@@ -22,12 +22,23 @@ A 另用 B 的 `cf1935d` 实验服务验证了检查收据的时机。旧服务�
 
 ## 复跑
 
-在本分支的仓库根目录、项目开发容器内执行。输出目录须为新目录，包含构建日志、两份磁盘及每次启动的串口。首次运行使用项目基线镜像、QEMU 8.2.2、三核和 `cache=directsync`。
+在本分支的仓库根目录、项目开发容器内执行。输出目录须为新目录，包含构建日志、普通用例与两个观测用例的磁盘、停点快照及每次启动的串口。首次运行使用项目基线镜像、QEMU 8.2.2、三核和 `cache=directsync`。
 
 ```bash
 python3 tests/service/run_fs_write.py riscv /tmp/fswrite-rv
 python3 tests/service/run_fs_write.py loongarch /tmp/fswrite-la
 ```
+
+验收 B 的新候选时，在能访问本仓库 Git 历史的本分支运行以下命令，将 `ref` 换为 B 给出的提交。运行器把该提交的 `src/` 导出到临时目录，A 的验收程序留在当前分支，完整候选 SHA 写入输出目录的 `candidate.txt`。这条路径已经在两个架构运行过，也在带有未提交源码修改的检出上核对过提交隔离。
+
+```bash
+git fetch origin
+ref=cf1935d774f7d2b80e30cf81960e8150ac46f8be
+python3 tests/service/run_fs_write.py riscv "/tmp/fswrite-$ref-rv" --candidate "$ref"
+python3 tests/service/run_fs_write.py loongarch "/tmp/fswrite-$ref-la" --candidate "$ref"
+```
+
+该用例采用当前约定的根盘读接口 `SVC_FS_READ_INODE` 和写恢复协议 `SVC_FILE_WRITE/STATUS/ACK`。如果后续实现更换消息布局，先按 B 的实际接口更新观测和断言。当前实验后端使用内核缓存和 virtio，根设备号为 1，文件系统块为 1024 字节，一个根盘块对应两个 512 字节扇区。底层等待设备完成队列回报；本报告的持久性结论来自指定 QEMU 缓存模式下的重启读盘。正式块接口的完成、错误和复位语义由 B、C 对接。[本次内核块读入口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/cf1935d774f7d2b80e30cf81960e8150ac46f8be/src/kernel/block.c) · [virtio 提交与完成](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/cf1935d774f7d2b80e30cf81960e8150ac46f8be/src/kernel/virtio_disk.c)
 
 普通内核用于核对应用行为。两个测试内核分别注入读故障和观测写请求。对目标应用的 `tail` 写，仅在文件服务准备回复成功时终止该服务一次。输出会记录请求号、原服务、新服务和监管器批准换代的事件。判定要求新服务对原请求返回 STATUS、处理 ACK，通过同一打开身份从偏移 8 执行别名写入；旧 WRITE 重发会导致验收失败。宿主同时检查同盘重启读回。服务准备回复成功的时刻能用于模拟丢回复；文件和正式收据是否已经同事务落盘，还要根据 B 的收据格式核对磁盘。[观测代码](../../service/fswtrace.c) · [运行入口](../../service/run_fs_write.py) · [串口判定](../../service/fs_write_trace.py)
 
