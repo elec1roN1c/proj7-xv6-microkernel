@@ -2,6 +2,10 @@
 
 ## 2026-12-03 · 普通写入双架构验收与 B 的交接
 
+**试合并回归已收尾**　12 月 3 日 07:54（北京时间），主线 `9e0b990` 与 A 分支 `37a2b45` 的本地试合并跑完 `make verify-all`，命令和容器均以 0 退出。回归矩阵 22/22，RISC-V 和 LoongArch 完整 `usertests` 各 69/69。被测生产源码与 B 的 `cf1935d` 相同。[最终输出、双架构完整日志与核验命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/3f912df5e692c29bb77d62ac320b079217d9223b/tests/evidence/proj7-a-formal-write/integration-replay/README.md)
+
+**队友可复核的材料**　十份故障窗口磁盘已逐份解压核对大小和 SHA-256，并已上传验收分支。另已补齐三轮服务换代、普通写入和同盘重启的脚本，按文档命令从干净检出在两个架构复跑通过。[磁盘与校验清单](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/3f912df5e692c29bb77d62ac320b079217d9223b/tests/evidence/proj7-a-formal-write/snapshots) · [短测复跑方法](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/3f912df5e692c29bb77d62ac320b079217d9223b/tests/evidence/proj7-a-formal-write/same-boot/README.md)
+
 **当前结果**　用 A 的验收程序 `37a2b45` 从 B 的固定提交 `cf1935d` 导出生产源码并重新构建。RISC-V 和 LoongArch 的普通写入都返回 4，`dup` 追加后同盘重启读到 `headtail!`。正式文件服务两边都收到夹具的读请求，四字节 `tail` 写入期间收到的目标 WRITE 均为 0。因此“正式文件服务已提交写入、回复丢失后恢复”仍待接入。[本轮两架构命令、结果和退出码](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/223319d0ceea91dda04d864ce675ddce20bdb535/tests/evidence/proj7-a-formal-write/regression/candidate-check.txt)
 
 **连续运行**　两个普通内核各完成 26 轮服务重启和普通写入，首末轮相隔 75 分钟。环境中断，原长测缺少末轮和原盘重启记录。另用新盘各做三轮，并从各自刚写过的盘重启，两架构均读回 `headtail!`。[逐轮时间、服务 PID、退出状态与补验串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/223319d0ceea91dda04d864ce675ddce20bdb535/tests/evidence/proj7-a-formal-write/same-boot/README.md)
