@@ -10,6 +10,7 @@
 #include "syscall.h"
 
 extern char svcprobe_start[], svcprobe_end[], svcsuper_start[], svcsuper_end[];
+extern char svcconsole_start[], svcconsole_end[];
 #ifndef SVC_PROBE_BOOT_REQUIRED
 #define SVC_PROBE_BOOT_REQUIRED 0
 #endif
@@ -31,6 +32,9 @@ static struct service services[] = {
     CALL(ipc_recv) | CALL(ipc_reply) },
   { SVC_SUPERVISOR, "svcsuper", svcsuper_start, svcsuper_end, 0,
     CALL(svc_event) | CALL(svc_restart) | CALL(uptime) | CALL(pause) | CALL(svc_waitexit)
+  },
+  { SVC_CONSOLE, "svcconsole", svcconsole_start, svcconsole_end, 1,
+    CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) | CALL(console_putc)
   },
 };
 static struct spinlock service_lock;
@@ -159,6 +163,19 @@ svc_boot(void)
   }
 }
 
+static int
+ready_pid(struct service *s)
+{
+  int pid = -1;
+  if(s->state == READY){
+    acquire(&s->process->lock);
+    if(!s->process->killed)
+      pid = s->process->pid;
+    release(&s->process->lock);
+  }
+  return pid;
+}
+
 int
 svc_lookup(int role)
 {
@@ -166,12 +183,22 @@ svc_lookup(int role)
   if(!s)
     return -1;
   acquire(&service_lock);
-  int pid = -1;
-  if(s->state == READY){
-    acquire(&s->process->lock);
-    if(!s->process->killed)
-      pid = s->process->pid;
-    release(&s->process->lock);
+  int pid = ready_pid(s);
+  release(&service_lock);
+  return pid;
+}
+
+int
+svc_wait_ready(int role)
+{
+  struct service *s = forrole(role);
+  if(!s)
+    return -1;
+  acquire(&service_lock);
+  int pid;
+  while((pid = ready_pid(s)) < 0){
+    if(sleepkillable(services, &service_lock) < 0)
+      break;
   }
   release(&service_lock);
   return pid;

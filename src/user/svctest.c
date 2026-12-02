@@ -15,15 +15,32 @@ check(int ok, const char *what)
 }
 
 static int
-find_new_probe(int old)
+find_service(int role, int old)
 {
   for(int i = 0; i < 50; i++){
-    int pid = svc_lookup(SVC_PROBE);
+    int pid = svc_lookup(role);
     if(pid > 0 && pid != old)
       return pid;
     pause(1);
   }
   return -1;
+}
+
+static void
+check_console(void)
+{
+  const char before[] = "svctest: console before restart\n";
+  const char after[] = "svctest: console after restart: "
+                       "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\n";
+  int pid = svc_lookup(SVC_CONSOLE);
+  check(pid > 0, "console service ready");
+  check(console_putc('!') < 0, "ordinary process bypassed console service");
+  check(write(1, before, sizeof(before) - 1) == sizeof(before) - 1,
+        "console write before restart");
+  check(kill(pid) == 0, "console service exit");
+  check(write(1, after, sizeof(after) - 1) == sizeof(after) - 1,
+        "console write after restart");
+  check(find_service(SVC_CONSOLE, pid) > 0, "console service replacement");
 }
 
 static uint64
@@ -54,6 +71,7 @@ heartbeat(int command, int reply)
 int
 main(void)
 {
+  check_console();
   int commands[2], replies[2];
   check(pipe(commands) == 0 && pipe(replies) == 0, "heartbeat pipes");
   int child = fork();
@@ -80,7 +98,7 @@ main(void)
   int replacement = svc_lookup(SVC_SUPERVISOR);
   check(replacement > 0 && replacement != supervisor, "supervisor fallback");
   printf("svctest: supervisor restarted\n");
-  int server = find_new_probe(-1);
+  int server = find_service(SVC_PROBE, -1);
   check(server > 0 && server != child && server != getpid(), "initial service PID");
   uint64 count = echo(server, 0x100000001ULL);
   check(count > 0 && echo(server, 0x100000002ULL) == count + 1, "live service state");
@@ -99,7 +117,7 @@ main(void)
     char challenge = i, ack;
     check(write(commands[1], &challenge, 1) == 1, "send heartbeat challenge");
     check(read(replies[0], &ack, 1) == 1 && ack == challenge, "heartbeat after fault");
-    server = find_new_probe(old);
+    server = find_service(SVC_PROBE, old);
     check(server > 0 && server != child && server != getpid(), "replacement service PID");
     check(echo(server, 0x200000000ULL + i) == 1, "replacement initial state");
     check(echo(server, 0x300000000ULL + i) == 2, "replacement subsequent state");

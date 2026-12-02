@@ -116,6 +116,7 @@ extern uint64 sys_svc_key(void);
 extern uint64 sys_svc_restart(void);
 extern uint64 sys_svc_event(void);
 extern uint64 sys_svc_ready(void);
+extern uint64 sys_console_putc(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -156,6 +157,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_svc_restart] sys_svc_restart,
 [SYS_svc_event]   sys_svc_event,
 [SYS_svc_ready]   sys_svc_ready,
+[SYS_console_putc] sys_console_putc,
 };
 
 void
