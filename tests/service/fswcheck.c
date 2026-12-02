@@ -28,13 +28,14 @@ ready_fs(void)
 }
 
 static void
-check_file(void)
+check_file(const char *expected)
 {
-  char bytes[9];
+  char bytes[10];
   int fd = open(path, O_RDONLY);
   check(fd >= 0, "reopen /a-write");
-  check(read(fd, bytes, sizeof(bytes)) == sizeof(bytes), "final length");
-  check(memcmp(bytes, "headtail!", sizeof(bytes)) == 0, "final contents");
+  int n = strlen(expected);
+  check(read(fd, bytes, sizeof(bytes)) == n, "file length at checkpoint");
+  check(memcmp(bytes, expected, n) == 0, "file contents at checkpoint");
   check(read(fd, bytes, 1) == 0, "final EOF");
   close(fd);
 }
@@ -68,19 +69,23 @@ run(void)
   check(write(alias, "!", 1) == 1, "append via shared offset");
   close(alias);
   close(fd);
-  check_file();
+  check_file("headtail!");
 }
 
 int
 main(int argc, char **argv)
 {
-  check(argc == 2, "usage: fswcheck run|check");
+  check(argc == 2, "usage: fswcheck run|check|at-read|at-write");
   if(strcmp(argv[1], "run") == 0)
     run();
   else if(strcmp(argv[1], "check") == 0)
-    check_file();
+    check_file("headtail!");
+  else if(strcmp(argv[1], "at-read") == 0)
+    check_file("head");
+  else if(strcmp(argv[1], "at-write") == 0)
+    check_file("headtail");
   else
-    check(0, "usage: fswcheck run|check");
+    check(0, "unknown check mode");
   printf("fswcheck: %s PASS\n", argv[1]);
   exit(0);
 }

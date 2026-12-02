@@ -20,11 +20,26 @@ extern uint64 __real_sys_write(void);
 extern uint64 __real_sys_ipc_recv(void);
 extern uint64 __real_sys_ipc_reply(void);
 extern uint64 __real_sys_svc_restart(void);
+extern int consoleread(int user_dst, uint64 dst, int n);
 
 static int active_app;
+static int snapshot_due;
 // Only the registered, single-threaded SVC_FS reads or writes these fields.
 static uint64 received_token, received_id;
 static int cut_once;
+
+static void
+wait_for_snapshot(void)
+{
+  // A cut in svcfs and the return to the writer share one host checkpoint.
+  if(!__atomic_exchange_n(&snapshot_due, 0, __ATOMIC_ACQ_REL))
+    return;
+  char command[3];
+  printf("fswsnap: ready\n");
+  if(consoleread(0, (uint64)command, sizeof(command)) != sizeof(command) ||
+     memcmp(command, "go\n", sizeof(command)) != 0)
+    panic("fswsnap: expected go followed by newline");
+}
 
 #ifdef FSW_READ_CONTROL
 static uint read_ino;
@@ -45,6 +60,7 @@ __wrap_sys_read(void)
                                   __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
     return __real_sys_read();
   __atomic_store_n(&read_ino, p->ofile[fd]->ip->inum, __ATOMIC_RELEASE);
+  __atomic_store_n(&snapshot_due, 1, __ATOMIC_RELEASE);
   uint64 result = __real_sys_read();
   __atomic_store_n(&active_app, 0, __ATOMIC_RELEASE);
   return result;
@@ -73,7 +89,9 @@ __wrap_sys_write(void)
                                    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
     return __real_sys_write();
   printf("fswtrace: enter app=%d fs=%d\n", p->pid, svc_lookup(SVC_FS));
+  __atomic_store_n(&snapshot_due, 1, __ATOMIC_RELEASE);
   uint64 result = __real_sys_write();
+  wait_for_snapshot();
   printf("fswtrace: leave app=%d fs=%d result=%ld\n", p->pid, svc_lookup(SVC_FS), (long)result);
   __atomic_store_n(&active_app, 0, __ATOMIC_RELEASE);
   return result;
@@ -155,6 +173,7 @@ __wrap_sys_ipc_reply(void)
   if(cut){
     cut_once = 1;
     trace(label, &msg);
+    wait_for_snapshot();
     kexit(1);
     return -1;
   }

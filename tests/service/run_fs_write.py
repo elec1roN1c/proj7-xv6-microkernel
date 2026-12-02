@@ -1,8 +1,10 @@
 """Check an ordinary root-file write across a lost reply from the registered svcfs."""
 
 import argparse
+import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -12,14 +14,47 @@ sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
 from fs_write_trace import check_read_control, check_trace
 
-def exercise(arch, kernel, normal, fixture, out):
+
+def run_with_snapshot(guest, disk, snapshot):
+    start = len(guest.output)
+    guest.proc.stdin.write(b"fswcheck run\n")
+    guest.proc.stdin.flush()
+    guest.wait_for(b"fswsnap: ready", start)
+    # The fixture is parked before the app can append '!'. Stop the other
+    # virtual CPUs as well while copying the raw directsync disk.
+    guest.proc.send_signal(signal.SIGSTOP)
+    try:
+        _, status = os.waitpid(guest.proc.pid, os.WUNTRACED)
+        if not os.WIFSTOPPED(status):
+            raise RuntimeError(f"QEMU exited at the snapshot; see {guest.serial}")
+        shutil.copyfile(disk, snapshot)
+    finally:
+        guest.proc.send_signal(signal.SIGCONT)
+    guest.proc.stdin.write(b"go\n")
+    guest.proc.stdin.flush()
+    guest.wait_for(b"\n$ ", start)
+    return bytes(guest.output[start:])
+
+
+def exercise(arch, kernel, normal, fixture, out, at_window=None):
     out.mkdir()
     disk = out / "disk.img"
     shutil.copyfile(fixture, disk)
-    for stage, image in (("run", kernel), ("check", normal)):
+    boots = [("run", kernel), ("check", normal)]
+    if at_window:
+        boots.append((at_window, normal))
+    for stage, image in boots:
+        if stage == at_window:
+            # Boot a writable copy so the original cut-time journal and receipts survive replay.
+            disk = out / "window-reboot.img"
+            shutil.copyfile(out / "at-window.img", disk)
         with Guest(arch, image, disk, out / f"{stage}.log", cpus=3) as guest:
             guest.wait_for(b"\n$ ")
-            output = guest.shell(f"fswcheck {stage}").decode().replace("\r", "")
+            if stage == "run" and at_window:
+                raw = run_with_snapshot(guest, disk, out / "at-window.img")
+            else:
+                raw = guest.shell(f"fswcheck {stage}")
+            output = raw.decode().replace("\r", "")
             if "fswcheck: FAIL" in output or output.splitlines().count(f"fswcheck: {stage} PASS") != 1:
                 raise ValueError(f"{stage} failed; see {guest.serial}")
             if stage == "run":
@@ -47,10 +82,11 @@ def main():
         fixture = src / "fs.img"
         exercise(args.arch, normal, normal, fixture, out / "ordinary")
         print(f"{args.arch}: ordinary write/dup and same-disk reboot PASS", flush=True)
-        control = exercise(args.arch, src / "kernel/kernel-fswreadtrace", normal, fixture, out / "read-control")
+        control = exercise(args.arch, src / "kernel/kernel-fswreadtrace", normal, fixture,
+                           out / "read-control", "at-read")
         check_read_control(control)
         print(f"{args.arch}: in-flight read, supervisor restart and same-disk reboot PASS", flush=True)
-        live = exercise(args.arch, src / "kernel/kernel-fswtrace", normal, fixture, out / "observed")
+        live = exercise(args.arch, src / "kernel/kernel-fswtrace", normal, fixture, out / "observed", "at-write")
         if not check_trace(live):
             print(f"{args.arch}: NOT REACHED: svcfs received the fixture read but no tail WRITE")
             return 2

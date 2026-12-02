@@ -1,0 +1,221 @@
+[riscv/read-control]
+at-window.img sha256=172393c8e903fd275233898cd9bb07a1e94b34c22f5826cbb95ec7cd86a1c614 inode=44 contents=head
+disk.img inode=44 contents=headtail!
+
+[riscv/read-control/run.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-wb_wy_v0/src/kernel/kernel-fswreadtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: cut-read fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswsnap: ready
+go
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=8 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=8 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=8 ino=44
+fswcheck: end ret=4 fs=8
+fswcheck: run PASS
+$
+
+[riscv/read-control/at-read.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-wb_wy_v0/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/read-control/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-read
+fswcheck: at-read PASS
+$
+
+[riscv/read-control/check.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-wb_wy_v0/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[riscv/observed]
+at-window.img sha256=397d02fe9ce4f2fca2af51359f089fc80a9e44858b578e8abd76d35db7d26d80 inode=44 contents=headtail
+disk.img inode=44 contents=headtail!
+
+[riscv/observed/run.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-wb_wy_v0/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=5 ino=44
+fswtrace: enter app=7 fs=5
+fswsnap: ready
+go
+fswtrace: leave app=7 fs=5 result=4
+fswcheck: end ret=4 fs=5
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[riscv/observed/at-write.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-wb_wy_v0/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/observed/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$
+
+[riscv/observed/check.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-wb_wy_v0/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/out/riscv/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[loongarch/read-control]
+at-window.img sha256=c8b13f89cdd927eff0792dce617734460c81cfa8a3a6f1df68f42294c33c5bbe inode=44 contents=head
+disk.img inode=44 contents=headtail!
+
+[loongarch/read-control/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-q82jejbc/src/kernel/kernel-fswreadtrace -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: cut-read fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswsnap: ready
+go
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=8 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=8 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=8 ino=44
+fswcheck: end ret=4 fs=8
+fswcheck: run PASS
+$
+
+[loongarch/read-control/at-read.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-q82jejbc/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/read-control/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-read
+fswcheck: at-read PASS
+$
+
+[loongarch/read-control/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-q82jejbc/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[loongarch/observed]
+at-window.img sha256=8f9a15aaecaed00a1d11f30650bd029ec737741fa12bd0885d2d595ab405ee6e inode=44 contents=headtail
+disk.img inode=44 contents=headtail!
+
+[loongarch/observed/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-q82jejbc/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=5 ino=44
+fswtrace: enter app=7 fs=5
+fswsnap: ready
+go
+fswtrace: leave app=7 fs=5 result=4
+fswcheck: end ret=4 fs=5
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[loongarch/observed/at-write.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-q82jejbc/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/observed/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$
+
+[loongarch/observed/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-q82jejbc/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
