@@ -1,0 +1,18 @@
+suite 37a2b45a36f995a91ced24afabd7ac7c8d0d3a3d
+src cf1935d774f7d2b80e30cf81960e8150ac46f8be
+
+$ python3 tests/service/run_fs_write.py riscv /out/riscv --candidate cf1935d774f7d2b80e30cf81960e8150ac46f8be
+Logs: /out/riscv
+Production src/: cf1935d774f7d2b80e30cf81960e8150ac46f8be
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: in-flight read, supervisor restart and same-disk reboot PASS
+riscv: NOT REACHED: svcfs received the fixture read but no tail WRITE
+exit 2
+
+$ python3 tests/service/run_fs_write.py loongarch /out/loongarch --candidate cf1935d774f7d2b80e30cf81960e8150ac46f8be
+Logs: /out/loongarch
+Production src/: cf1935d774f7d2b80e30cf81960e8150ac46f8be
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: in-flight read, supervisor restart and same-disk reboot PASS
+loongarch: NOT REACHED: svcfs received the fixture read but no tail WRITE
+exit 2

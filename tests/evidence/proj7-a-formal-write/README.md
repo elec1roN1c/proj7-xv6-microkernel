@@ -38,6 +38,10 @@ python3 "$work/tests/service/run_fs_write.py" riscv "$work/out"
 
 别名追加也需要独立核对。替换服务应收到同一打开身份的新 WRITE，在偏移 8 写入 `!`，并对这笔请求成功回复 1 字节。宿主会拒绝缺失、失败、重复、身份错误或先于接收的回复。两架构均已用真实服务进程验证，在原调用已返回后仍能捕捉这对消息。[别名收发串口与复跑方法](alias-reply/README.md)
 
+## 连续运行
+
+两种架构各在同一普通内核启动中观察了 75 分钟、26 轮服务重启和普通文件写入。每轮的结果和服务 PID 已归档，记录中也标明了长测中断的位置。[逐轮结果与核验范围](same-boot/README.md)
+
 ## 复跑
 
 在 `fcf70ef` 从干净源码运行普通构建的 `make verify-all`，北京时间 01:00:34 至 01:21:10。兼容性回归 22/22，完整 `usertests` 两个架构各 69/69。普通镜像中没有 `fswcheck`，普通内核中没有观测包装符号。显式构建测试目标后，普通内核的可装载字节仍逐字节相同。[完整入口](regression/verify-all.txt) · [RISC-V 来宾](regression/riscv.txt) · [LoongArch 来宾](regression/loongarch.txt) · [构建隔离与环境记录](regression/build-isolation.txt)

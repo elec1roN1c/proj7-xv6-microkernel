@@ -1,0 +1,80 @@
+[rounds.csv]
+round,start_cst,end_cst,qemu_pid,service_pid,app_pid,heartbeats,tail_bytes
+1,2026-12-03T06:56:36.654+08:00,2026-12-03T06:56:40.923+08:00,737,9,17,5,4
+2,2026-12-03T06:56:40.923+08:00,2026-12-03T06:56:44.445+08:00,737,20,28,5,4
+3,2026-12-03T06:56:44.445+08:00,2026-12-03T06:56:47.966+08:00,737,31,39,5,4
+
+[continuity.serial]
+qemu-system-loongarch64 -machine virt -kernel /tmp/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ svctest
+svctest: console before restart
+svctest: console after restart: 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+svctest: filesystem read recovered
+svctest: supervisor restarted
+svctest: restart 1 old=2 new=12 heartbeat=1 via=exit
+svctest: restart 2 old=12 new=13 heartbeat=2 via=exit
+svctest: restart 3 old=13 new=14 heartbeat=3 via=exit
+svctest: restart 4 old=14 new=15 heartbeat=4 via=exit
+svctest: restart 5 old=15 new=16 heartbeat=5 via=kill
+svctest: PASS
+$ fswcheck run
+fswcheck: begin pid=17 fs=9 ino=44
+fswcheck: end ret=4 fs=9
+fswcheck: run PASS
+$ svctest
+svctest: console before restart
+svctest: console after restart: 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+svctest: filesystem read recovered
+svctest: supervisor restarted
+svctest: restart 1 old=16 new=23 heartbeat=1 via=exit
+svctest: restart 2 old=23 new=24 heartbeat=2 via=exit
+svctest: restart 3 old=24 new=25 heartbeat=3 via=exit
+svctest: restart 4 old=25 new=26 heartbeat=4 via=exit
+svctest: restart 5 old=26 new=27 heartbeat=5 via=kill
+svctest: PASS
+$ fswcheck run
+fswcheck: begin pid=28 fs=20 ino=44
+fswcheck: end ret=4 fs=20
+fswcheck: run PASS
+$ svctest
+svctest: console before restart
+svctest: console after restart: 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+svctest: filesystem read recovered
+svctest: supervisor restarted
+svctest: restart 1 old=27 new=34 heartbeat=1 via=exit
+svctest: restart 2 old=34 new=35 heartbeat=2 via=exit
+svctest: restart 3 old=35 new=36 heartbeat=3 via=exit
+svctest: restart 4 old=36 new=37 heartbeat=4 via=exit
+svctest: restart 5 old=37 new=38 heartbeat=5 via=kill
+svctest: PASS
+$ fswcheck run
+fswcheck: begin pid=39 fs=31 ino=44
+fswcheck: end ret=4 fs=31
+fswcheck: run PASS
+$
+
+[reboot.serial]
+qemu-system-loongarch64 -machine virt -kernel /tmp/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[complete.txt]
+check_time=2026-12-03T06:56:48.155+08:00
+same-disk reboot=PASS
