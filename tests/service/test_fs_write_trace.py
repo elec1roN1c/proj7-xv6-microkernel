@@ -36,9 +36,10 @@ CONFIRMED = ipc("reply", STATUS, fs=NEW, result=4)
 RECEIVED_ACK = ipc("recv", ACK, fs=NEW, result=4)
 ACKED = ipc("reply", ACK, fs=NEW, result=4)
 ALIAS = ipc("recv", WRITE, fs=NEW, rid=RID+1, off=8, n=1)
+ALIAS_WRITTEN = ipc("reply", WRITE, fs=NEW, rid=RID+1, off=8, n=1, result=1)
 
 RECOVERY = [fixture_read("recv", OLD), begin(OLD), ENTER, TAIL, CUT, QUERY, SUPERVISE, CONFIRMED,
-            RECEIVED_ACK, ACKED, LEAVE, end(NEW), ALIAS]
+            RECEIVED_ACK, ACKED, LEAVE, end(NEW), ALIAS, ALIAS_WRITTEN]
 CONTROL = [fixture_read("recv", OLD), fixture_read("cut-read", OLD), fixture_read("recv", NEW),
            SUPERVISE, begin(NEW), fixture_read("reply", NEW), end(NEW)]
 
@@ -87,6 +88,23 @@ class WriteTraceTests(unittest.TestCase):
         late.insert(late.index(QUERY), LEAVE)
         with self.assertRaises(ValueError):
             check_trace("\n".join(late))
+
+    def test_alias_needs_its_successful_write_reply(self):
+        bad = [
+            [], [ipc("reply", WRITE, fs=NEW, rid=RID+1, off=8, n=1, result=-1)],
+            [ipc("reply", WRITE, fs=OLD, rid=RID+1, off=8, n=1, result=1)],
+            [ipc("reply", WRITE, fs=NEW, app=21, rid=RID+1, off=8, n=1, result=1)],
+            [ipc("reply", WRITE, fs=NEW, rid=RID+2, off=8, n=1, result=1)],
+            [ALIAS_WRITTEN, ALIAS_WRITTEN],
+        ]
+        for replies in bad:
+            with self.subTest(replies=replies), self.assertRaisesRegex(ValueError, "alias WRITE"):
+                check_trace("\n".join(RECOVERY[:-1] + replies))
+        with self.assertRaisesRegex(ValueError, "alias WRITE"):
+            check_trace("\n".join(RECOVERY[:-2] + [ALIAS_WRITTEN, ALIAS]))
+        # Independent traffic may be logged while the replying service is scheduled out.
+        other = ipc("reply", WRITE, fs=NEW, app=27, rid=(2 << 32)+3, off=8, n=1, result=1)
+        self.assertTrue(check_trace("\n".join(RECOVERY[:-1] + [other, ALIAS_WRITTEN])))
 
     def test_read_control_requires_supervised_retry_of_the_same_read(self):
         self.assertTrue(check_read_control("\n".join(CONTROL)))

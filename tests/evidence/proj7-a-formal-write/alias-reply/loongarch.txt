@@ -1,0 +1,26 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/alias-reply-rgysflz3/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/out/loongarch/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=5 ino=44
+fswtrace: enter app=7 fs=5
+fswsnap: ready
+go
+fswtrace: leave app=7 fs=5 result=4
+fswcheck: end ret=4 fs=5
+fswtrace: restart supervisor=3 role=4
+alias-only control: old=5 new=8 app=7 common=legacy-kernel-write
+fswtrace: recv fs=8 app=7 op=17922 id=4294967299 off=8 len=1 result=0
+fswtrace: reply fs=8 app=7 op=17922 id=4294967299 off=8 len=1 result=1
+fswtrace: recv fs=8 app=7 op=1 id=44 off=0 len=9 result=0
+fswtrace: reply fs=8 app=7 op=1 id=44 off=0 len=9 result=0
+fswcheck: run PASS
+$

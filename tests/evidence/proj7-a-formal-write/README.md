@@ -30,9 +30,13 @@ A 另用 B 的 `cf1935d` 实验服务验证了检查收据的时机。旧服务�
 work=$(mktemp -d)
 git archive cf1935d774f7d2b80e30cf81960e8150ac46f8be src | tar -x -C "$work"
 git archive HEAD tests/service tests/journal | tar -x -C "$work"
-patch -d "$work" -p1 < tests/evidence/proj7-a-formal-write/rejected-write/control.diff
+git -C "$work" apply --unidiff-zero < tests/evidence/proj7-a-formal-write/rejected-write/control.diff
 python3 "$work/tests/service/run_fs_write.py" riscv "$work/out"
 ```
+
+## 别名写入的回复
+
+别名追加也需要独立核对。替换服务应收到同一打开身份的新 WRITE，在偏移 8 写入 `!`，并对这笔请求成功回复 1 字节。宿主会拒绝缺失、失败、重复、身份错误或先于接收的回复。两架构均已用真实服务进程验证，在原调用已返回后仍能捕捉这对消息。[别名收发串口与复跑方法](alias-reply/README.md)
 
 ## 复跑
 

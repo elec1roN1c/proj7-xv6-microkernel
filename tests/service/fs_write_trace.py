@@ -96,6 +96,11 @@ def check_trace(output):
     alias = one([e for e in events if e.matches("recv", app=app, op=WRITE, off=8, len=1)], "alias WRITE")
     require(alias.line > end.line and alias.line > messages[-1].line and alias.fields["fs"] == new and
             alias.fields["id"] > rid and alias.fields["id"] >> 32 == rid >> 32, "invalid alias WRITE")
+    alias_io = [e for e in events if e.kind in ("recv", "reply") and
+                e.fields["id"] == alias.fields["id"] and e.fields["op"] == WRITE]
+    require(len(alias_io) == 2 and alias_io[0] == alias and
+            alias_io[1].matches("reply", fs=new, app=app, off=8, len=1, result=1),
+            "alias WRITE requires a single matching one-byte reply from the replacement")
     requests = [e for e in events if enter.line < e.line <= alias.line and e.matches("recv", app=app)]
     require(requests == [write, status, ack, alias], "unexpected request from the tested caller")
     return True
