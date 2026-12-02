@@ -11,6 +11,7 @@
 #define SVC_PROBE_ECHO  1
 #define SVC_PROBE_EXIT  2
 #define SVC_CONSOLE_WRITE 1
+#define SVC_FS_READ_INODE 1 // args: inode number, byte offset, length (within one block)
 
 #define SVC_CONSOLE_CHUNK 64
 

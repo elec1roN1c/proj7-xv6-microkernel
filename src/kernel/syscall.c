@@ -121,6 +121,7 @@ extern uint64 sys_svc_ready(void);
 extern uint64 sys_journal_write_test(void);
 #endif
 extern uint64 sys_console_putc(void);
+extern uint64 sys_fs_read_block(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -165,6 +166,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_journal_write_test] sys_journal_write_test,
 #endif
 [SYS_console_putc] sys_console_putc,
+[SYS_fs_read_block] sys_fs_read_block,
 };
 
 void

@@ -8,6 +8,8 @@ A 已接入独立服务启动、用户态监管、IPC 附件和文件描述符�
 
 B 已在两种 QEMU 架构验证 xv6 根盘数据与完成记录的同事务恢复。复现命令、串口记录和文件服务接入点见[文件系统日志实验](docs/proj7-b-journal.md)。
 
+根盘普通文件的 `read()` 已经由 `svcfs` 解析 xv6 磁盘 inode 和间接块。迁移范围与复现命令见[用户态根盘读取](docs/proj7-b-read.md)。
+
 普通控制台输出已接入受监管的用户态发送服务。应用仍使用标准 `write`，[控制台发送路径与复验](docs/proj7-service-lifecycle.md#控制台发送服务)记录了重启行为。
 
 A、B、C 合并后的验证结果、复现方法与赛题剩余项见[集成验收记录](docs/proj7-integration.md)。

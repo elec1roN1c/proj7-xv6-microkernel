@@ -11,6 +11,7 @@
 
 extern char svcprobe_start[], svcprobe_end[], svcsuper_start[], svcsuper_end[];
 extern char svcconsole_start[], svcconsole_end[];
+extern char svcfs_start[], svcfs_end[];
 #ifndef SVC_PROBE_BOOT_REQUIRED
 #define SVC_PROBE_BOOT_REQUIRED 0
 #endif
@@ -35,6 +36,9 @@ static struct service services[] = {
   },
   { SVC_CONSOLE, "svcconsole", svcconsole_start, svcconsole_end, 1,
     CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) | CALL(console_putc)
+  },
+  { SVC_FS, "svcfs", svcfs_start, svcfs_end, 1,
+    CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) | CALL(fs_read_block)
   },
 };
 static struct spinlock service_lock;

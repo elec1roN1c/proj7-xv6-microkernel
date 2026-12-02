@@ -64,3 +64,4 @@ entry("svc_restart");
 entry("svc_event");
 entry("svc_ready");
 entry("console_putc");
+entry("fs_read_block");

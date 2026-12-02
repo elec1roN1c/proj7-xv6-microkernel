@@ -36,3 +36,4 @@
 #define SYS_svc_key     35
 #define SYS_svc_ready   36
 #define SYS_console_putc 37
+#define SYS_fs_read_block 38

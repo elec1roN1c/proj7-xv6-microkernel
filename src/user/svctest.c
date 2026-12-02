@@ -1,5 +1,8 @@
 #include "kernel/types.h"
+#include "kernel/fcntl.h"
+#include "kernel/fs.h"
 #include "kernel/ipc.h"
+#include "kernel/stat.h"
 #include "kernel/svc.h"
 #include "user/user.h"
 
@@ -53,6 +56,56 @@ echo(int server, uint64 nonce)
   return msg.args[2];
 }
 
+static void
+check_filesystem(void)
+{
+  static const char path[] = "svcfs-read";
+  char block[BSIZE];
+  int server = find_service(SVC_FS, -1);
+  check(server > 0, "filesystem service ready");
+  check(fs_read_block(1, block) < 0, "ordinary process bypassed filesystem service");
+  unlink(path);
+  int fd = open(path, O_CREATE | O_RDWR);
+  check(fd >= 0, "create file for service read");
+  for(int i = 0; i <= NDIRECT; i++){
+    memset(block, 'a' + i, sizeof(block));
+    check(write(fd, block, sizeof(block)) == sizeof(block), "write fixture block");
+  }
+  struct stat st;
+  check(fstat(fd, &st) == 0 && st.type == T_FILE && st.size > 0,
+        "stat file for service read");
+  struct ipc_msg forged = { .token = IPC_TOKEN_KERNEL, .op = SVC_FS_READ_INODE,
+                            .args = { st.ino, 0, 1 } };
+  block[0] = '!';
+  check(ipc_xfer(server, &forged, block, 1, IPC_FROM_SERVER) == 0 &&
+        forged.op == IPC_OP_ERROR && block[0] == '!',
+        "filesystem service accepted direct user request");
+  close(fd);
+  fd = open(path, O_RDONLY);
+  int alias = dup(fd);
+  check(fd >= 0 && alias >= 0 && unlink(path) == 0, "keep an unlinked file open");
+  for(int i = 0; i < NDIRECT; i++){
+    int size = i == NDIRECT - 1 ? BSIZE / 2 : BSIZE;
+    check(read(fd, block, size) == size, "read direct block");
+    for(int j = 0; j < size; j++)
+      check(block[j] == 'a' + i, "direct block contents");
+  }
+  check(kill(server) == 0, "terminate filesystem service");
+  check(read(alias, block, sizeof(block)) == sizeof(block), "resume read at shared offset");
+  for(int j = 0; j < BSIZE / 2; j++){
+    check(block[j] == 'a' + NDIRECT - 1, "end of direct block contents");
+    check(block[j + BSIZE / 2] == 'a' + NDIRECT, "start of indirect block contents");
+  }
+  check(find_service(SVC_FS, server) > 0, "filesystem service replacement");
+  check(read(fd, block, BSIZE) == BSIZE / 2, "resume at shared offset after block boundary");
+  for(int j = 0; j < BSIZE / 2; j++)
+    check(block[j] == 'a' + NDIRECT, "indirect block contents");
+  check(read(fd, block, 1) == 0, "shared end of file");
+  close(alias);
+  close(fd);
+  printf("svctest: filesystem read recovered\n");
+}
+
 // A separate process makes progress on demand; no buffered beat can be
 // mistaken for an acknowledgement to a challenge sent after the failure.
 static void
@@ -72,6 +125,7 @@ int
 main(void)
 {
   check_console();
+  check_filesystem();
   int commands[2], replies[2];
   check(pipe(commands) == 0 && pipe(replies) == 0, "heartbeat pipes");
   int child = fork();
