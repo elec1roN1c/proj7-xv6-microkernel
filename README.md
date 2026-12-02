@@ -2,6 +2,10 @@
 
 2026 年全国大学生计算机系统能力大赛操作系统设计赛 · 中西部与华南区域赛 · 功能挑战赛道。三人分工、恢复实验及 12 月 27 日前的验收节点见[团队实施方案](docs/proj7-plan.md)。
 
+**队员进度**　[A · 内核、IPC 与联调](docs/team-progress/a.md) ｜ [B · 文件系统与恢复](docs/team-progress/b.md) ｜ [C · 驱动与验证](docs/team-progress/c.md)
+
+每人在 `main` 维护自己的进度页。验收通过、接口变更或需要队友配合时，把新记录放在页首，写清完成了什么（附功能分支的提交或日志）、下一步怎样算通过，以及需要谁提供什么。这样功能分支合并前，队友也能找到最新交接。
+
 本仓库从北航 HandsoMeOS 提交 [`41290d3`](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/commit/41290d31543e3e092c146d0bfd266f3ea16b30ce) 起步，保留该提交及其祖先历史。基线已支持 RISC-V、LoongArch、xv6 文件系统、ext2 和 FAT32。团队将在这个版本上把文件系统与设备驱动移到用户态，验证服务故障后的恢复行为。[北航原 README](README.buaa.md) · [原始设计](docs/design.md) · [许可证与来源](docs/contest/compliance.md)
 
 A 已接入独立服务启动、用户态监管、IPC 附件和文件描述符代理。B、C 的可调用接口与启动样例见[内核与 IPC 验收说明](docs/proj7-a.md)和[服务装载与就绪条件](docs/proj7-service-lifecycle.md)。

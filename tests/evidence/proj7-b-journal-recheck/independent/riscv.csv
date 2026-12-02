@@ -1,0 +1,10 @@
+arch,mode,stage,data_block,receipt_block,data,receipt,header_dst,tail_slots,written_slots
+riscv,before,setup,1463,1464,head,pending,,,
+riscv,before,cut,1463,1464,head,pending,,0,2
+riscv,before,recover,1463,1464,head,pending,,0,2
+riscv,after,setup,1463,1464,head,pending,,,
+riscv,after,cut,1463,1464,head,pending,"1463,35,1464",0,2
+riscv,after,recover,1463,1464,tail,written,,0,2
+riscv,split,setup,1463,1464,head,pending,,,
+riscv,split,cut,1463,1464,tail,pending,,,0
+riscv,split,recover,1463,1464,tail,pending,,,0

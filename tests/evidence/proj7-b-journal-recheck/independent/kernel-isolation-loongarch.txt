@@ -1,0 +1,5 @@
+loongarch parent 0bde65404b1956e1c25e41f74d924f698c68826cc72861d05fd90bce77885c50  /tmp/parent.bin
+loongarch team 0bde65404b1956e1c25e41f74d924f698c68826cc72861d05fd90bce77885c50  /tmp/team.bin
+9000000000210924 T journal_test_cut
+900000000021096c T journal_test_run
+loongarch: ordinary loadable bytes match before and after test build; probe symbols only in test kernel: PASS
