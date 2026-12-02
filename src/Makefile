@@ -159,6 +159,18 @@ endif
 
 LDFLAGS = -z max-page-size=4096
 
+JOURNAL_TEST_OBJS = $(filter-out $K/proc.o $K/log.o,$(OBJS)) \
+  $K/proc-journal-test.o $K/log-journal-test.o $K/journal-probe.o
+
+$K/kernel-journal-test: $(JOURNAL_TEST_OBJS) $(KERNEL_LD)
+	$(LD) $(LDFLAGS) -T $(KERNEL_LD) -o $@ $(JOURNAL_TEST_OBJS)
+
+$K/%-journal-test.o: $K/%.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -DPROJ7_JOURNAL_TEST -c $< -o $@
+
+$K/journal-probe.o: ../tests/journal/probe.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $K/kernel: $(OBJS) $(KERNEL_LD)
 	$(LD) $(LDFLAGS) -T $(KERNEL_LD) -o $K/kernel $(OBJS) 
 	$(OBJDUMP) -S $K/kernel > $K/kernel.asm
@@ -290,7 +302,7 @@ clean:
 	rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
 	*/*.o */*/*.o */*/*/*.o */*.d */*/*.d */*/*/*.d \
 	*/*.asm */*/*.asm */*/*/*.asm */*.sym */*/*.sym */*/*/*.sym \
-	$K/kernel fs.img \
+	$K/kernel $K/kernel-journal-test fs.img \
 	.arch-* \
 	$(EXT2IMG) \
 	$(FAT32IMG) \

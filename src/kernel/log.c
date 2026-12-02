@@ -196,7 +196,14 @@ commit()
 {
   if (log.lh.n > 0) {
     write_log();     // Write modified blocks from cache to log
+#ifdef PROJ7_JOURNAL_TEST
+    extern void journal_test_cut(char);
+    journal_test_cut('b');
+#endif
     write_head();    // Write header to disk -- the real commit
+#ifdef PROJ7_JOURNAL_TEST
+    journal_test_cut('a');
+#endif
     install_trans(0); // Now install writes to home locations
     log.lh.n = 0;
     write_head();    // Erase the transaction from the log

@@ -533,6 +533,10 @@ forkret(void)
     // be run from main().
     svc_wait_boot();
     fsinit(ROOTDEV);
+#ifdef PROJ7_JOURNAL_TEST
+    extern void journal_test_run(void);
+    journal_test_run();
+#endif
 
     p->cwd = namei("/");
 
