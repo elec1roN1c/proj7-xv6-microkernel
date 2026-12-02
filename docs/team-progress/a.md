@@ -1,5 +1,11 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-03 · 已能区分普通写成功和正式文件服务收到写入
+
+A 在 `a-fs-write-acceptance` 上提交了普通文件的 `write/dup` 用例和文件服务观测代码。以 `cf1935d` 为基准，两种架构共八次启动，普通写返回 4，别名追加后重启读到 `headtail!`。两边都捕获了正式 `SVC_FS` 对同一 inode 的读请求，目标 WRITE 送达数为 0。由此将普通文件行为记为通过，正式写恢复记为待接入。[实测串口、退出码与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/fcf70ef670b7271bc0e3f3e88ff52bf7a5b5b308/tests/evidence/proj7-a-formal-write/README.md)
+
+**下一步**　A 用已经接通的正式读取路径验证观测内核能确实触发在途服务退出、监管换代和重试。B 提交正式单块写入口后，A 再在同一提交运行写恢复检查。现有验收可以使用基线内核块缓存，当前无需等待 C 的用户态块驱动。
+
 ## 2026-12-03 · 双架构六例独立复验通过
 
 已审阅并合并 B 的进度文档。随后从固定提交 `cf1935d` 重新编译并复跑三个写入故障窗口，RISC-V 和 LoongArch 均为 3/3。实验内核触发故障后，每例都用普通内核重启同一份磁盘。宿主独立解析六份镜像，核对了文件和两条收据。提交前退出得到 `head!`，别名写入偏移为 4；提交后未回复 WRITE 或 ACK 时得到 `headtail!`，偏移为 8。本轮验证的是实验写入和正式服务读回。下一项要验证普通应用经正式 `SVC_FS` 写入后由监管器恢复。[PR #2](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/2) · [六例结果、独立读盘和复跑方法](../../tests/evidence/proj7-a-cf1935d-recovery/README.md)
