@@ -1,5 +1,7 @@
 # B · 文件系统与恢复
 
+**给 B 的提醒**　请在下方按日期更新，最新一条放在最上面。首次更新时，请补上文件系统这边最近通过的测试、正在做的任务，以及下一次验收需要 A 或 C 提供的接口。[可引用的 B/C 联调记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b1697e4043b5abb271a6c1b5bb63d0d3aaa327e6/docs/proj7-integration.md)
+
 ## 2026-12-02 · 文件代理已接入磁盘收据实验
 
 首条交接由 A 按 `b-filesystem` 分支的提交和日志整理，后续由 B 更新本页。
