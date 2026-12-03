@@ -1,0 +1,43 @@
+[negative control host challenges]
+2992680991
+2009574889
+
+[live QEMU serial]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-jqg3jmy7/src/kernel/kernel-fswreadtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/result/riscv/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: cut-read fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswsnap: ready
+pb260b01f
+fswiso: challenge fs=5 probe=2 nonce=2992680991
+fswiso: answer fs=5 probe=2 nonce=2992680991 count=1
+p77c7ade9
+fswiso: challenge fs=5 probe=2 nonce=2009574889
+
+[host output]
+Logs: /result/riscv
+Traceback (most recent call last):
+  File "/input/tests/service/run_fs_write.py", line 135, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/input/tests/service/run_fs_write.py", line 119, in main
+    exercise(args.arch, src / "kernel/kernel-fswreadtrace", normal, fixture,
+  File "/input/tests/service/run_fs_write.py", line 69, in exercise
+    raw = run_with_snapshot(guest, disk, out / "at-window.img", probe_read)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/input/tests/service/run_fs_write.py", line 33, in run_with_snapshot
+    guest.wait_for(match, cursor)
+  File "/input/tests/journal/run.py", line 60, in wait_for
+    raise RuntimeError(f"timed out waiting for {marker!r}; see {self.serial}")
+RuntimeError: timed out waiting for b' nonce=2009574889 count='; see /result/riscv/read-control/run.log
+
+[exit]
+1
