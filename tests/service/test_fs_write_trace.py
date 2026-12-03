@@ -2,7 +2,7 @@
 
 import unittest
 
-from fs_write_trace import ACK, READ_INODE, STATUS, WRITE, check_read_control, check_trace
+from fs_write_trace import ACK, READ_INODE, STATUS, WRITE, check_read_control, check_read_isolation, check_trace
 
 
 APP, OLD, NEW, INODE = 7, 5, 9, 44
@@ -42,6 +42,16 @@ RECOVERY = [fixture_read("recv", OLD), begin(OLD), ENTER, TAIL, CUT, QUERY, SUPE
             RECEIVED_ACK, ACKED, LEAVE, end(NEW), ALIAS, ALIAS_WRITTEN]
 CONTROL = [fixture_read("recv", OLD), fixture_read("cut-read", OLD), fixture_read("recv", NEW),
            SUPERVISE, begin(NEW), fixture_read("reply", NEW), end(NEW)]
+
+NONCES = (123, 4294967295)
+READY = "fswsnap: ready"
+FIRST = f"fswiso: challenge fs={OLD} probe=4 nonce={NONCES[0]}"
+ANSWER1 = f"fswiso: answer fs={OLD} probe=4 nonce={NONCES[0]} count=37"
+SECOND = f"fswiso: challenge fs={OLD} probe=4 nonce={NONCES[1]}"
+ANSWER2 = f"fswiso: answer fs={OLD} probe=4 nonce={NONCES[1]} count=38"
+RELEASE = f"fswiso: release fs={OLD}"
+WINDOW = [READY, FIRST, ANSWER1, SECOND, ANSWER2, RELEASE]
+ISOLATION = CONTROL[:2] + WINDOW + CONTROL[2:]
 
 
 class WriteTraceTests(unittest.TestCase):
@@ -115,6 +125,37 @@ class WriteTraceTests(unittest.TestCase):
                 check_read_control("\n".join(x if x != retry else wrong for x in CONTROL))
         with self.assertRaises(ValueError):
             check_read_control("\n".join(x for x in CONTROL if x != SUPERVISE))
+
+    def test_probe_is_live_while_the_same_read_is_parked(self):
+        self.assertTrue(check_read_isolation("\n".join(ISOLATION), NONCES))
+        # The new server can receive the retry before its supervisor prints approval.
+        alt = ISOLATION.copy()
+        alt.remove(SUPERVISE)
+        alt.insert(alt.index(RELEASE) + 1, SUPERVISE)
+        self.assertTrue(check_read_isolation("\n".join(alt), NONCES))
+
+    def test_probe_evidence_outside_the_read_window_is_rejected(self):
+        for lines in (WINDOW + CONTROL, CONTROL + WINDOW,
+                      CONTROL[:2] + [FIRST, ANSWER1, READY, SECOND, ANSWER2, RELEASE] + CONTROL[2:],
+                      CONTROL[:2] + [READY, FIRST, ANSWER1, SECOND, RELEASE, ANSWER2] + CONTROL[2:],
+                      CONTROL[:2] + WINDOW[:-1] + [CONTROL[2], RELEASE] + CONTROL[3:]):
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                check_read_isolation("\n".join(lines), NONCES)
+
+    def test_missing_replayed_or_wrong_probe_answer_is_rejected(self):
+        for replacement in ([], [ANSWER2, ANSWER2], [ANSWER1],
+                            [ANSWER2.replace("count=38", "count=37")],
+                            [ANSWER2.replace("probe=4", "probe=14")],
+                            [ANSWER2.replace(f"fs={OLD}", f"fs={NEW}")]):
+            index = ISOLATION.index(ANSWER2)
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                check_read_isolation("\n".join(ISOLATION[:index] + replacement + ISOLATION[index+1:]), NONCES)
+        for pid in (0, APP, OLD, NEW, 3):
+            with self.subTest(pid=pid), self.assertRaises(ValueError):
+                check_read_isolation("\n".join(ISOLATION).replace("probe=4", f"probe={pid}"), NONCES)
+        for nonces in (NONCES[::-1], (123, 123)):
+            with self.subTest(nonces=nonces), self.assertRaises(ValueError):
+                check_read_isolation("\n".join(ISOLATION), nonces)
 
 
 if __name__ == "__main__":

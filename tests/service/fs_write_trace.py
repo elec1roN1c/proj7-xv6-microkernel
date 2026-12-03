@@ -25,21 +25,26 @@ class Event(NamedTuple):
         return self.kind == kind and all(self.fields.get(k) == v for k, v in fields.items())
 
 
+def parse_event(line, i):
+    _, kind, *args = line.split()
+    fields = {}
+    for arg in args:
+        k, v = arg.split("=")
+        require(k not in fields, f"duplicate {k} at line {i+1}")
+        fields[k] = int(v)
+    return Event(i, kind, fields)
+
+
 def parse(output):
     events = []
     for i, line in enumerate(output.splitlines()):
         if line.startswith(("fswtrace: ", "fswcheck: begin ", "fswcheck: end ")):
-            _, kind, *args = line.split()
-            fields = {}
-            for arg in args:
-                k, v = arg.split("=")
-                require(k not in fields, f"duplicate {k} at line {i+1}")
-                fields[k] = int(v)
+            event = parse_event(line, i)
             keys = {"begin": ("pid", "fs", "ino"), "end": ("ret", "fs"),
                     "enter": ("app", "fs"), "leave": ("app", "fs", "result"),
-                    "restart": ("supervisor", "role")}.get(kind, ("app", "fs", "op", "id", "off", "len", "result"))
-            require(all(k in fields for k in keys), f"incomplete trace at line {i+1}")
-            events.append(Event(i, kind, fields))
+                    "restart": ("supervisor", "role")}.get(event.kind, ("app", "fs", "op", "id", "off", "len", "result"))
+            require(all(k in event.fields for k in keys), f"incomplete trace at line {i+1}")
+            events.append(event)
     begin = one([e for e in events if e.kind == "begin"], "guest begin")
     end = one([e for e in events if e.kind == "end"], "guest end")
     require(begin.line < end.line and end.fields["ret"] == 4, "incorrect guest write result or order")
@@ -52,6 +57,7 @@ def check_restart(events, cut, app, old, new):
     r = one([e for e in events if e.matches("restart", role=4)], "FS supervisor approval")
     require(r.line > cut.line and r.fields["supervisor"] > 0 and
             r.fields["supervisor"] not in (app, old, new), "invalid supervisor approval")
+    return r
 
 
 def check_trace(output):
@@ -106,7 +112,7 @@ def check_trace(output):
     return True
 
 
-def check_read_control(output):
+def verified_read_events(output):
     events, begin, end = parse(output)
     app, new, inode = begin.fields["pid"], begin.fields["fs"], begin.fields["ino"]
     target = dict(app=app, op=READ_INODE, id=inode, off=0, len=4)
@@ -123,5 +129,39 @@ def check_read_control(output):
     replies = [e for e in events if e.matches("reply", **target)]
     reply = one(replies, "completed fixture read")
     require(reply.fields["fs"] == new and reply.line > retry.line, "wrong source of successful read reply")
-    check_restart(events, cut, app, old, new)
+    restart = check_restart(events, cut, app, old, new)
+    return cut, retry, restart
+
+
+def check_read_control(output):
+    verified_read_events(output)
+    return True
+
+
+def check_read_isolation(output, nonces):
+    """Verify two host challenges during the same parked root-file read."""
+    cut, retry, restart = verified_read_events(output)
+    require(len(nonces) == 2 and nonces[0] != nonces[1] and
+            all(0 <= n <= 0xffffffff for n in nonces), "expected two distinct uint32 nonces")
+    gate = []
+    for i, line in enumerate(output.splitlines()):
+        if line == "fswsnap: ready":
+            gate.append(Event(i, "ready", {}))
+        elif line.startswith("fswiso:"):
+            gate.append(parse_event(line, i))
+    require([event.kind for event in gate] == ["ready", "challenge", "answer", "challenge", "answer", "release"],
+            "expected exactly two ordered challenge/answer pairs between ready and release")
+    ready, first, answer1, second, answer2, release = gate
+    old = cut.fields["fs"]
+    require(cut.line < ready.line and release.line < min(retry.line, restart.line) and release.matches("release", fs=old),
+            "isolation window is outside the parked read")
+    probe = first.fields.get("probe", 0)
+    require(probe > 0 and probe not in (old, retry.fields["fs"], cut.fields["app"], restart.fields["supervisor"]),
+            "probe must be independent of the caller, both file servers and the supervisor")
+    for challenge, answer, nonce in ((first, answer1, nonces[0]), (second, answer2, nonces[1])):
+        identity = dict(fs=old, probe=probe, nonce=nonce)
+        require(challenge.matches("challenge", **identity) and answer.matches("answer", **identity),
+                "challenge/answer identity or nonce mismatch")
+    count = answer1.fields.get("count", 0)
+    require(count > 0 and answer2.fields.get("count") == count + 1, "probe reply counter did not advance by one")
     return True

@@ -28,17 +28,61 @@ static int snapshot_due;
 static uint64 received_token, received_id;
 static int cut_once;
 
+#ifdef FSW_READ_CONTROL
+static void
+probe_at_read_cut(char *hex)
+{
+  uint nonce = 0;
+  for(int i = 0; i < 8; i++){
+    char c = hex[i];
+    if(c >= '0' && c <= '9')
+      nonce = (nonce << 4) | (c - '0');
+    else if(c >= 'a' && c <= 'f')
+      nonce = (nonce << 4) | (c - 'a' + 10);
+    else
+      panic("fswiso: invalid nonce");
+  }
+
+  int fs = myproc()->pid;
+  int probe = svc_lookup(SVC_PROBE);
+  if(probe <= 0 || probe == fs)
+    panic("fswiso: no independent probe");
+  struct ipc_msg msg = { .op = SVC_PROBE_ECHO, .args = {nonce} };
+  printf("fswiso: challenge fs=%d probe=%d nonce=%u\n", fs, probe, nonce);
+  if(kipc_call(probe, &msg) < 0 || msg.op != SVC_PROBE_ECHO ||
+     msg.sender != probe || msg.args[0] != nonce || msg.args[1] != (uint64)fs ||
+     !msg.args[2] || msg.args[3] != 0xdecafbadULL + msg.args[2] - 1)
+    panic("fswiso: invalid probe reply");
+  printf("fswiso: answer fs=%d probe=%d nonce=%u count=%lu\n",
+         fs, probe, nonce, msg.args[2]);
+}
+#endif
+
 static void
 wait_for_snapshot(void)
 {
   // A cut in svcfs and the return to the writer share one host checkpoint.
   if(!__atomic_exchange_n(&snapshot_due, 0, __ATOMIC_ACQ_REL))
     return;
-  char command[3];
   printf("fswsnap: ready\n");
+#ifdef FSW_READ_CONTROL
+  char command[10];  // p + eight hex digits + newline, or go + newline.
+  for(;;){
+    int n = consoleread(0, (uint64)command, sizeof(command));
+    if(n == 3 && memcmp(command, "go\n", 3) == 0){
+      printf("fswiso: release fs=%d\n", myproc()->pid);
+      return;
+    }
+    if(n != sizeof(command) || command[0] != 'p' || command[9] != '\n')
+      panic("fswiso: invalid read-cut command");
+    probe_at_read_cut(command + 1);
+  }
+#else
+  char command[3];
   if(consoleread(0, (uint64)command, sizeof(command)) != sizeof(command) ||
      memcmp(command, "go\n", sizeof(command)) != 0)
     panic("fswsnap: expected go followed by newline");
+#endif
 }
 
 #ifdef FSW_READ_CONTROL
