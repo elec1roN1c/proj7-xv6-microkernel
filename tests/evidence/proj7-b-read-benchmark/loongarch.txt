@@ -1,0 +1,179 @@
+=== 01-vfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=12
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=8
+$
+
+=== 01-svcfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=28
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=16
+$
+
+=== 02-svcfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=26
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=15
+$
+
+=== 02-vfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=12
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=8
+$
+
+=== 03-vfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=11
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=8
+$
+
+=== 03-svcfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=26
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=15
+$
+
+=== 04-svcfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=29
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=16
+$
+
+=== 04-vfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=12
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=8
+$
+
+=== 05-vfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=11
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=8
+$
+
+=== 05-svcfs.log ===
+qemu-system-loongarch64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=26
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=16
+$

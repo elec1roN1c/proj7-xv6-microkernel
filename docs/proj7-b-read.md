@@ -24,6 +24,8 @@ unshare --user --map-root-user --pid --fork --mount-proc make verify-all
 
 兼容性回归通过 22/22，RISC-V 和 LoongArch 的完整 `usertests` 各通过 69/69，控制台在途故障在两边复跑通过。全量回归与专项测试的生产源码一致。审查后调整的 `svctest` 用例和在途脚本已分别在两种架构跑过。 [全量输出](../tests/evidence/proj7-b-read/verify-all.txt) · [RISC-V 测试清单](../tests/evidence/proj7-b-read/riscv-usertests.txt) · [LoongArch 测试清单](../tests/evidence/proj7-b-read/loongarch-usertests.txt)
 
+同配置下的热缓存顺序读耗时、五对原始样本和复跑命令见 [根盘读取性能对照](proj7-b-read-benchmark.md)。
+
 ## 剩余文件服务接口
 
 目前 `open`、路径解析、目录、`exec`、写入、日志恢复和挂载仍由内核执行。ext2 与 FAT32 的读写继续走原 VFS 后端。持续故障时，读调用会等到替换服务就绪或调用进程被终止，恢复超时待设计。
