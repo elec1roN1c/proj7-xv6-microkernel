@@ -1,5 +1,13 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-03 · 等待根盘读取期间，独立用户进程仍能响应
+
+**已完成**　A 在固定生产源码 `cf1935d` 上增加了读取隔离验收。RISC-V 和 LoongArch 均观察到相同顺序：应用 PID 7 仍在等待四字节读取，旧文件服务 PID 5 的回复被扣住，独立用户态探针 PID 2 对宿主新发的两个随机数逐次应答，计数从 1 增至 2。放行后监管器拉起 PID 8，替换服务接手同一 inode、偏移和长度的读取。随后从最终盘和故障点盘副本重启，分别读到 `headtail!` 和 `head`。[双架构原始串口与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/6cbf40cadaf27b5329c9c9295786858eaf3f15f3/tests/evidence/proj7-a-formal-write/read-isolation/README.md)
+
+**反例**　在临时测试副本让探针漏掉第二次回复，两架构都等到超时，退出 1，旧文件服务仍未放行。另对两份成功串口各做五次提前、延后或重放应答的改动，十个反例全部被拒绝。[RISC-V 超时现场](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/6cbf40cadaf27b5329c9c9295786858eaf3f15f3/tests/evidence/proj7-a-formal-write/read-isolation/riscv-silent.txt) · [LoongArch 超时现场](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/6cbf40cadaf27b5329c9c9295786858eaf3f15f3/tests/evidence/proj7-a-formal-write/read-isolation/loongarch-silent.txt)
+
+**下一步**　完整验收再次确认两架构的目标普通文件 WRITE 送达数均为 0。本轮证据覆盖读回复被扣住的窗口。B 提供正式单块写入的提交和持久收据布局后，A 将先在 RISC-V 的“写事务已提交、回复尚未送达”窗口验证独立进程响应，并核对原请求收据、恢复后的共享偏移和同盘重启结果。
+
 ## 2026-12-03 · 普通写入双架构验收与 B 的交接
 
 **试合并回归已收尾**　12 月 3 日 07:54（北京时间），主线 `9e0b990` 与 A 分支 `37a2b45` 的本地试合并跑完 `make verify-all`，命令和容器均以 0 退出。回归矩阵 22/22，RISC-V 和 LoongArch 完整 `usertests` 各 69/69。被测生产源码与 B 的 `cf1935d` 相同。[最终输出、双架构完整日志与核验命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/3f912df5e692c29bb77d62ac320b079217d9223b/tests/evidence/proj7-a-formal-write/integration-replay/README.md)
