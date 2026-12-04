@@ -1,5 +1,11 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-04 · 写回复放行前核盘
+
+A 把停点磁盘的重启检查提前到原应用仍在等待写回复时。在 RISC-V 和 LoongArch 各用普通内核启动快照副本。测试服务收到偏移 4 的四字节 `tail`，准备对请求 `4294967298` 回复成功 4 字节，但副本重启只读到 `head`。两个架构都在放行旧服务前以退出码 1 检出数据不符。普通写、别名追加和同盘重启对照均通过。复跑补丁、串口及两份已校验的压缩原盘已归档。[测例和原始证据](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/fffc91681139d9f7a5633e1cfa1cca9a5523dd21/tests/evidence/proj7-a-formal-write/premature-reply/README.md)
+
+**当前状态与下一步**　同轮用 B 的原始提交 `1314167` 在两架构复跑，正式文件服务均未收到目标 WRITE，退出码为 2。待 B 提供正式单块写入提交、收据位置和字段后，A 先在 RISC-V 截住成功回复，核对停点副本的 `headtail`、EOF 和原盘同一请求号的收据。随后让旧服务退出，核对替换服务的 STATUS/ACK，以及 `dup` 在偏移 8 追加后同盘重启能否读回 `headtail!`。通过后在 LoongArch 复验。C 可继续并行推进块读取。
+
 ## 2026-12-04 · 根盘读基准独立复现，双客户端读恢复通过
 
 从 `1314167` 的干净检出顺序运行两种架构，每架构五对，40 个样本均与来宾串口对应。按 512 B、1024 B 顺序，用户态文件服务相对内核直读的配对耗时中位数在 RISC-V 为 2.11、1.75 倍，LoongArch 为 2.28、2.00 倍。两种架构都复现了 1024 B 的相对开销较低。此结果适用于本次单进程、热缓存顺序读取。A 与 B 使用的宿主 CPU 和 RISC-V GCC 版本不同。[独立计时、两套环境与逐轮记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/815b10114e60249b0ca040d25d6f6324a22b1d12/tests/evidence/proj7-a-read-benchmark-recheck/README.md)
