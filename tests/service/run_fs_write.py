@@ -17,7 +17,15 @@ from journal.run import Guest
 from fs_write_trace import check_read_isolation, check_trace
 
 
-def run_with_snapshot(guest, disk, snapshot, probe_read=False):
+def check_guest_result(raw, stage, serial):
+    output = raw.decode().replace("\r", "")
+    if "fswcheck: FAIL" in output or output.splitlines().count(f"fswcheck: {stage} PASS") != 1:
+        raise ValueError(f"{stage} failed; see {serial}")
+    return output
+
+
+def run_with_snapshot(guest, disk, arch, normal, stage, probe_read=False):
+    snapshot = disk.parent / "at-window.img"
     start = len(guest.output)
     guest.proc.stdin.write(b"fswcheck run\n")
     guest.proc.stdin.flush()
@@ -42,6 +50,14 @@ def run_with_snapshot(guest, disk, snapshot, probe_read=False):
         shutil.copyfile(disk, snapshot)
     finally:
         guest.proc.send_signal(signal.SIGCONT)
+    # Keep the original caller parked. A bad or hung recovery cannot obscure
+    # whether this snapshot already recovers the bytes claimed by the service.
+    replay_disk = disk.parent / "window-reboot.img"
+    shutil.copyfile(snapshot, replay_disk)
+    with Guest(arch, normal, replay_disk, disk.parent / f"{stage}.log", cpus=3) as replay:
+        replay.wait_for(b"\n$ ")
+        raw = replay.shell(f"fswcheck {stage}")
+        check_guest_result(raw, stage, replay.serial)
     guest.proc.stdin.write(b"go\n")
     guest.proc.stdin.flush()
     guest.wait_for(b"\n$ ", start)
@@ -55,23 +71,14 @@ def exercise(arch, kernel, normal, fixture, out, at_window=None, probe_read=Fals
     out.mkdir()
     disk = out / "disk.img"
     shutil.copyfile(fixture, disk)
-    boots = [("run", kernel), ("check", normal)]
-    if at_window:
-        boots.append((at_window, normal))
-    for stage, image in boots:
-        if stage == at_window:
-            # Boot a writable copy so the original cut-time journal and receipts survive replay.
-            disk = out / "window-reboot.img"
-            shutil.copyfile(out / "at-window.img", disk)
+    for stage, image in (("run", kernel), ("check", normal)):
         with Guest(arch, image, disk, out / f"{stage}.log", cpus=3) as guest:
             guest.wait_for(b"\n$ ")
             if stage == "run" and at_window:
-                raw = run_with_snapshot(guest, disk, out / "at-window.img", probe_read)
+                raw = run_with_snapshot(guest, disk, arch, normal, at_window, probe_read)
             else:
                 raw = guest.shell(f"fswcheck {stage}")
-            output = raw.decode().replace("\r", "")
-            if "fswcheck: FAIL" in output or output.splitlines().count(f"fswcheck: {stage} PASS") != 1:
-                raise ValueError(f"{stage} failed; see {guest.serial}")
+            output = check_guest_result(raw, stage, guest.serial)
             if stage == "run":
                 live = output
     return live

@@ -1,0 +1,90 @@
+[base] exit=2
+Logs: /tmp/trial
+Production src/: 1314167b01c09b8a266067aae64c6af5747d1de0
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: NOT REACHED: svcfs received the fixture read but no tail WRITE
+
+[original guest]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-are2qsx4/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/trial/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=5 ino=44
+fswtrace: enter app=7 fs=5
+fswsnap: ready
+go
+fswtrace: leave app=7 fs=5 result=4
+fswcheck: end ret=4 fs=5
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[snapshot clone]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-are2qsx4/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/trial/observed/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$
+
+[raw snapshot sha256]
+1eb51f0997ceced37c80be2ae47f3a1f6e9ad7f964602cf6d4c7f0dfdfb0e4ff  /tmp/trial/observed/at-window.img
+
+[variant] exit=1
+Logs: /tmp/trial
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+fswcheck: FAIL: at-write failed; see /tmp/trial/observed/at-write.log
+
+[original guest]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-mx0betrt/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/trial/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswtrace: reply fs=5 app=7 op=1 id=44 off=0 len=4 result=0
+fswcheck: begin pid=7 fs=5 ino=44
+fswtrace: enter app=7 fs=5
+fswtrace: recv fs=5 app=7 op=17922 id=4294967298 off=4 len=4 result=0
+fswtrace: cut fs=5 app=7 op=17922 id=4294967298 off=4 len=4 result=4
+fswsnap: ready
+
+[snapshot clone]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-mx0betrt/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/trial/observed/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: checkpoint expected=headtail bytes=4 actual=head
+fswcheck: FAIL file mismatch at checkpoint
+$
+
+[raw snapshot sha256]
+9a6cb66a185b015e4ae994c20063387c5583710511b1bfd1f5d40bed78e0a6bf  at-window.img

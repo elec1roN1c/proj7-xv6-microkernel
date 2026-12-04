@@ -1,0 +1,35 @@
+--- a/src/kernel/file.c
++++ b/src/kernel/file.c
+@@ -16,0 +17 @@
++#include "svcproxy.h"
+@@ -196,0 +198,14 @@
++    // Test double: send tail before the legacy path persists it.
++    char payload[4];
++    struct proc *app = myproc();
++    if(f->ip->dev == ROOTDEV && f->ip->fstype == FS_XV6 && f->ip->type == T_FILE &&
++       n == 4 && f->off == 4 && strncmp(app->name, "fswcheck", sizeof(app->name)) == 0 &&
++       copyin(app->pagetable, payload, addr, sizeof(payload)) == 0 &&
++       memcmp(payload, "tail", 4) == 0){
++      struct ipc_msg msg = { .op = SVC_FILE_WRITE,
++                             .args = { (1ULL << 32) | 2, 4, 4, 0 } };
++      int fs = svc_lookup(SVC_FS);
++      if(fs <= 0 || kipc_call_buf(fs, &msg, payload, 4, IPC_TO_SERVER) < 0 ||
++         msg.op != SVC_FILE_WRITE)
++        return -1;
++    }
+--- a/src/user/svcfs.c
++++ b/src/user/svcfs.c
+@@ -6,0 +7 @@
++#include "kernel/svcproxy.h"
+@@ -79,0 +81,11 @@
++    // Test double: consume the payload and report success without writing it.
++    if((request.token & IPC_TOKEN_KERNEL) && request.op == SVC_FILE_WRITE){
++      char bytes[4];
++      if(request.args[2] == sizeof(bytes) && ipc_data(&request, bytes, sizeof(bytes)) == 0 &&
++         bytes[0] == 't' && bytes[1] == 'a' && bytes[2] == 'i' && bytes[3] == 'l')
++        request.args[3] = sizeof(bytes);
++      else
++        request.op = IPC_OP_ERROR;
++      ipc_reply(&request);
++      continue;
++    }

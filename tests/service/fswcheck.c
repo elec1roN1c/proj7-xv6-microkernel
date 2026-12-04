@@ -30,12 +30,17 @@ ready_fs(void)
 static void
 check_file(const char *expected)
 {
-  char bytes[10];
+  char bytes[11];
   int fd = open(path, O_RDONLY);
   check(fd >= 0, "reopen /a-write");
   int n = strlen(expected);
-  check(read(fd, bytes, sizeof(bytes)) == n, "file length at checkpoint");
-  check(memcmp(bytes, expected, n) == 0, "file contents at checkpoint");
+  int got = read(fd, bytes, sizeof(bytes) - 1);
+  check(got >= 0, "read checkpoint");
+  if(got != n || memcmp(bytes, expected, n) != 0){
+    bytes[got] = 0;
+    printf("fswcheck: checkpoint expected=%s bytes=%d actual=%s\n", expected, got, bytes);
+    check(0, "file mismatch at checkpoint");
+  }
   check(read(fd, bytes, 1) == 0, "final EOF");
   close(fd);
 }
