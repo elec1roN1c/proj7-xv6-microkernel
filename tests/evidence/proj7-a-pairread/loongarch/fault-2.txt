@@ -1,0 +1,27 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-ol48sbp0/src/kernel/kernel-pairread -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-ol48sbp0/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ pairread reverse
+pairtrace: recv fs=5 app=8 ino=45 off=0 len=4
+pairtrace: delivered fs=5 app=8 ino=45 off=0 len=4
+pairtrace: queued fs=5 app=9 ino=44 off=0 len=4
+pairtrace: cut fs=5 app=8 ino=45 off=0 len=4
+pairtrace: restart supervisor=3 role=4
+pairtrace: recv fs=10 app=8 ino=45 off=0 len=4
+pairtrace: reply fs=10 app=8 ino=45 off=0 len=4
+pairtrace: recv fs=10 app=9 ino=44 off=0 len=4
+pairtrace: reply fs=10 app=9 ino=44 off=0 len=4
+pairtrace: recv fs=10 app=8 ino=45 off=4 len=4
+pairtrace: reply fs=10 app=8 ino=45 off=4 len=4
+pairtrace: recv fs=10 app=9 ino=44 off=4 len=4
+pairtrace: reply fs=10 app=9 ino=44 off=4 len=4
+pairread: verified pid=9 ino=44 head=A123 tail=a456 eof=0
+pairread: verified pid=8 ino=45 head=B123 tail=b456 eof=0
+pairread: PASS
+$
