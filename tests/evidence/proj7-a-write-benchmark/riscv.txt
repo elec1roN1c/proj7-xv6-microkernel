@@ -1,0 +1,299 @@
+[round-1-1.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 1
+writebench: clients=1 writes=256 bytes=1024 ticks=9
+$
+
+[round-1-1.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 1
+writebench: verified clients=1
+$
+
+[round-1-2.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 2
+writebench: clients=2 writes=256 bytes=1024 ticks=10
+$
+
+[round-1-2.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 2
+writebench: verified clients=2
+$
+
+[round-2-2.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 2
+writebench: clients=2 writes=256 bytes=1024 ticks=9
+$
+
+[round-2-2.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 2
+writebench: verified clients=2
+$
+
+[round-2-1.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 1
+writebench: clients=1 writes=256 bytes=1024 ticks=9
+$
+
+[round-2-1.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 1
+writebench: verified clients=1
+$
+
+[round-3-1.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 1
+writebench: clients=1 writes=256 bytes=1024 ticks=9
+$
+
+[round-3-1.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 1
+writebench: verified clients=1
+$
+
+[round-3-2.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 2
+writebench: clients=2 writes=256 bytes=1024 ticks=11
+$
+
+[round-3-2.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 2
+writebench: verified clients=2
+$
+
+[round-4-2.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 2
+writebench: clients=2 writes=256 bytes=1024 ticks=9
+$
+
+[round-4-2.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 2
+writebench: verified clients=2
+$
+
+[round-4-1.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 1
+writebench: clients=1 writes=256 bytes=1024 ticks=9
+$
+
+[round-4-1.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 1
+writebench: verified clients=1
+$
+
+[round-5-1.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 1
+writebench: clients=1 writes=256 bytes=1024 ticks=9
+$
+
+[round-5-1.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 1
+writebench: verified clients=1
+$
+
+[round-5-2.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench prepare
+writebench: prepared
+$ writebench run 2
+writebench: clients=2 writes=256 bytes=1024 ticks=9
+$
+
+[round-5-2.reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-writebench-92dua6r7/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-writebench-92dua6r7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ writebench check 2
+writebench: verified clients=2
+$
