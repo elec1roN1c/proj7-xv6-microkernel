@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../kernel/param.h"
 
 #define FAT32_BPS          512
-#define FAT32_BLOCKS       65536
 #define FAT32_TOTAL_SEC    (FAT32_BLOCKS * 2)
 #define FAT32_RSVD_SEC     32
 #define FAT32_NUM_FATS     2

@@ -346,8 +346,8 @@ svc_exit(struct proc *p)
   // Stop lookup before retiring the endpoint. Keep the slot parked until
   // user policy approves a worker restart; only the supervisor self-recovers.
   setkilled(p);
-  dev_release(p);
   ipcclose(p);
+  dev_release(p);
   acquire(&service_lock);
   if(s->role != SVC_SUPERVISOR){
     s->state = DEAD;

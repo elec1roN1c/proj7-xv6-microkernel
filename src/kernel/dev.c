@@ -76,19 +76,33 @@ unmapdev(pagetable_t pt, uint64 va, uint64 size)
     uvmunmap(pt, va, size / PGSIZE, 0);
 }
 
+static uint32
+resetstatus(struct devslot *s)
+{
+#ifdef ARCH_LOONGARCH
+  (void)s;
+  return virtio_pci_get_status();
+#else
+  return *(volatile uint32*)(s->mmio_pa + VIRTIO_MMIO_STATUS);
+#endif
+}
+
 static void
 resetdevice(struct devslot *s)
 {
 #ifdef ARCH_LOONGARCH
-  (void)s;
-  virtio_pci_reset();
+  virtio_pci_set_status(0);
 #else
-  volatile uint32 *status =
-    (volatile uint32*)(s->mmio_pa + VIRTIO_MMIO_STATUS);
-  *status = 0;
-  for(int i = 0; i < 1000000 && *status != 0; i++)
-    ;
+  *(volatile uint32*)(s->mmio_pa + VIRTIO_MMIO_STATUS) = 0;
 #endif
+  for(int i = 0; i < 1000000; i++)
+    if(resetstatus(s) == 0)
+      return;
+
+  // Keep the DMA pages with the old generation until the device releases them.
+  printf("dev: reset delayed, retaining DMA for device %d\n", s->dev);
+  while(resetstatus(s) != 0)
+    sleep(&ticks, &s->lock);
 }
 
 static void
@@ -147,7 +161,7 @@ dev_init(void)
   dev_ready = 1;
 }
 
-// Called from svc_exit before the endpoint is retired.  The device must
+// Called from svc_exit after the endpoint is retired.  The device must
 // stop touching the old queues before a replacement generation maps
 // them again.
 void
@@ -160,6 +174,10 @@ dev_release(struct proc *p)
       release(&s->lock);
       continue;
     }
+    if(!s->masked){
+      hal_irq_mask(s->irq, 1);
+      s->masked = 1;
+    }
     resetdevice(s);
     for(int j = 0; j < s->dma_pages; j++)
       if(s->dma[j])
@@ -167,12 +185,6 @@ dev_release(struct proc *p)
     s->events = 0;
     s->inflight = 0;
     s->owned_pid = 0;
-    // Keep the line masked until the replacement drains its first
-    // completion and acknowledges it.
-    if(!s->masked){
-      hal_irq_mask(s->irq, 1);
-      s->masked = 1;
-    }
     unmapdev(p->pagetable, s->mmio_va, s->mmio_size);
     unmapdev(p->pagetable, s->dma_va, s->dma_pages * PGSIZE);
     s->mapped = 0;

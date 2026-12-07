@@ -256,14 +256,6 @@ virtio_pci_notify_mult(void)
   return notify_off_multiplier;
 }
 
-void
-virtio_pci_reset(void)
-{
-  common_cfg->device_status = 0;
-  for(int i = 0; i < 1000000 && common_cfg->device_status != 0; i++)
-    ;
-}
-
 uint8
 virtio_pci_get_status(void)
 {

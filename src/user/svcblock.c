@@ -301,17 +301,8 @@ initdev(void)
 }
 
 static int
-blockio(int write, uint64 dev, uint64 blockno)
+blockio(int write, uint64 block)
 {
-  uint64 block = blockno;
-
-  if(dev == EXT2DEV)
-    block += FSSIZE;
-  else if(dev == FAT32DEV)
-    block += FAT32START;
-  else if(dev != ROOTDEV)
-    return -1;
-
   struct virtio_blk_req *h = req();
   uint8 *st = (uint8*)(h + 1);
   volatile struct virtq_desc *d = desc();
@@ -382,6 +373,17 @@ handle(struct ipc_msg *m)
   }
 
   int write = m->op == SVC_BLOCK_WRITE;
+  if(write && !(m->token & IPC_TOKEN_KERNEL))
+    return -1;
+
+  uint64 dev = m->args[0], block = m->args[1];
+  if(dev == EXT2DEV && block < EXT2SIZE){
+    block += FSSIZE;
+  } else if(dev == FAT32DEV && block < FAT32_BLOCKS){
+    block += FAT32START;
+  } else if(dev != ROOTDEV || block >= FSSIZE){
+    return -1;
+  }
   if(write){
     if(ipc_data(m, bounce, BSIZE) < 0){
       logmsg("svcblock: write data\n");
@@ -391,7 +393,7 @@ handle(struct ipc_msg *m)
       data()[i] = bounce[i];
   }
 
-  int rc = blockio(write, m->args[0], m->args[1]);
+  int rc = blockio(write, block);
   if(rc < 0){
     logmsg(rc == -2 ? "svcblock: transport\n" : "svcblock: device\n");
     return -1;
@@ -424,9 +426,11 @@ main(void)
     struct ipc_msg m;
     if(ipc_recv(&m) < 0)
       exit(1);
-    if(handle(&m) < 0)
+    if(handle(&m) < 0){
       m.op = IPC_OP_ERROR;
-    if(ipc_reply(&m) < 0)
-      exit(1);
+      m.args[0] = -1;
+    }
+    // A caller may have cancelled after delivery. Its reply is then stale.
+    ipc_reply(&m);
   }
 }

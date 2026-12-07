@@ -22,4 +22,4 @@ for arch in riscv loongarch; do
 done
 ```
 
-本轮覆盖普通文件读取和上述定向回归。正式写入、同请求号收据和写入回复丢失后的恢复需在 B 提供写入候选后单独验收。完整 `make verify-all` 尚待在该集成版本执行。
+本轮覆盖普通文件读取和上述定向回归。两架构的完整 `make verify-all` 已通过。[固定集成提交的完整回归](full-regression/README.md)。正式写入、同请求号收据和写入回复丢失后的恢复需在 B 提供写入候选后单独验收。
