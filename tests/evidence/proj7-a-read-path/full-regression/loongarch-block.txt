@@ -1,0 +1,26 @@
+make[1]: Entering directory '/work/src'
+qemu-system-loongarch64 -machine virt -kernel kernel/kernel -m 1G -smp 3 -nographic -no-reboot -net none -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ blkprobe
+blkprobe: service=5 capacity=0 sectors
+blkprobe: xv6 magic=0x10203040 size=2000
+blkprobe: ext2 magic=0xEF53
+blkprobe: fat32 sig=0xAA55
+blkprobe: PASS
+$ blkfault
+blkfault: old=5 magic=0x10203040
+svc: svcblock: mapped
+svc: svcblock: ready
+blkfault: new=10 magic=0x10203040
+blkfault: PASS
+$
