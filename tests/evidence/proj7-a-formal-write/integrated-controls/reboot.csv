@@ -1,0 +1,7 @@
+arch,mode,data,key,slot0_id,slot0_offset,slot0_length,slot0_result,slot1_id,slot1_offset,slot1_length,slot1_result
+riscv,before,head!,1,4294967297,0,4,4,4294967299,4,1,1
+riscv,commit,headtail!,1,4294967298,4,4,4,4294967299,8,1,1
+riscv,ack,headtail!,1,4294967298,4,4,4,4294967299,8,1,1
+loongarch,before,head!,1,4294967297,0,4,4,4294967299,4,1,1
+loongarch,commit,headtail!,1,4294967298,4,4,4,4294967299,8,1,1
+loongarch,ack,headtail!,1,4294967298,4,4,4,4294967299,8,1,1

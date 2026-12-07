@@ -1,0 +1,478 @@
+[journal driver]
+loongarch before: b'head\npending', replayed 0 blocks
+loongarch after: b'tail\nwritten', replayed 3 blocks
+loongarch split: b'tail\npending', replayed 0 blocks
+journal-test: PASS (loongarch); split transactions produced a mixed state
+
+[recovery driver]
+journalrecover: PASS (loongarch before)
+journalrecover: PASS (loongarch commit)
+journalrecover: PASS (loongarch ack)
+
+[journal/after/cut.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/after/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+journal-test: after header
+
+[journal/after/recover.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/after/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+recovering tail 0 dst 1666
+recovering tail 1 dst 35
+recovering tail 2 dst 1667
+init: starting sh
+$ cat b-data b-receipt
+tail
+written
+$
+
+[journal/after/setup.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/after/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo after > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+[journal/before/cut.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+journal-test: before header
+
+[journal/before/recover.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ cat b-data b-receipt
+head
+pending
+$
+
+[journal/before/setup.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo before > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+[journal/split/cut.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/split/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+journal-test: before header
+
+[journal/split/recover.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/split/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ cat b-data b-receipt
+tail
+pending
+$
+
+[journal/split/setup.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-xzoago27/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-journal/split/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo split > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+[recovery/ack/reboot.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-b24c3z4c/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-recovery/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check ack
+journalrecover: PASS
+$
+
+[recovery/ack/recovery.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-b24c3z4c/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-recovery/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run ack
+journalrecover: lost ACK -> headtail!
+journalrecover: PASS
+$
+
+[recovery/before/reboot.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-b24c3z4c/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-recovery/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check before
+journalrecover: PASS
+$
+
+[recovery/before/recovery.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-b24c3z4c/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-recovery/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run before
+journalrecover: before write -> head!
+journalrecover: PASS
+$
+
+[recovery/commit/reboot.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-b24c3z4c/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-recovery/commit/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check commit
+journalrecover: PASS
+$
+
+[recovery/commit/recovery.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-journal-b24c3z4c/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/work/results/loongarch-recovery/commit/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run commit
+journalrecover: after commit -> headtail!
+journalrecover: PASS
+$
+
+[park/ack/park.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-cut-rgqv6yqx/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-park/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run ack
+journal-cut: window=ack old=9 writer=10 op=17924 id=0x0000000100000002 off=4 len=4 PARKED
+
+[park/before/park.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-cut-rgqv6yqx/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-park/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run before
+journal-cut: window=before old=9 writer=10 op=17922 id=0x0000000100000002 off=4 len=4 PARKED
+
+[park/commit/park.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-cut-rgqv6yqx/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-park/commit/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run commit
+journal-cut: window=commit old=9 writer=10 op=17922 id=0x0000000100000002 off=4 len=4 PARKED
+
+[write/observed/at-write.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-yq790qlu/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write/observed/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$
+
+[write/observed/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-yq790qlu/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[write/observed/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-yq790qlu/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=6 ino=46
+fswtrace: enter app=8 fs=6
+fswsnap: ready
+go
+fswtrace: leave app=8 fs=6 result=4
+fswcheck: end ret=4 fs=6
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=9 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[write/ordinary/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-yq790qlu/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write/ordinary/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[write/ordinary/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-yq790qlu/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write/ordinary/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswcheck: begin pid=8 fs=6 ino=46
+fswcheck: end ret=4 fs=6
+fswcheck: run PASS
+$
+
+[write/read-control/at-read.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-yq790qlu/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write/read-control/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-read
+fswcheck: at-read PASS
+$
+
+[write/read-control/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-yq790qlu/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[write/read-control/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-yq790qlu/src/kernel/kernel-fswreadtrace -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: cut-read fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswsnap: ready
+pdc3be1cc
+fswiso: challenge fs=6 probe=2 nonce=3694911948
+fswiso: answer fs=6 probe=2 nonce=3694911948 count=1
+pf35d3b9b
+fswiso: challenge fs=6 probe=2 nonce=4082973595
+fswiso: answer fs=6 probe=2 nonce=4082973595 count=2
+go
+fswiso: release fs=6
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=9 ino=46
+fswcheck: end ret=4 fs=9
+fswcheck: run PASS
+$
+
+[formal write driver (exit 2)]
+Logs: /tmp/proj7-main-write-controls-P2UKtE/results/loongarch-write
+Production src/: 2e2c893cbec2dfad6bd070f50402adcf175fa262
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: NOT REACHED: svcfs received the fixture read but no tail WRITE

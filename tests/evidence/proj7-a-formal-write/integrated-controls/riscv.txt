@@ -1,0 +1,478 @@
+[journal driver]
+riscv before: b'head\npending', replayed 0 blocks
+riscv after: b'tail\nwritten', replayed 3 blocks
+riscv split: b'tail\npending', replayed 0 blocks
+journal-test: PASS (riscv); split transactions produced a mixed state
+
+[recovery driver]
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+
+[journal/after/cut.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/after/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+journal-test: after header
+
+[journal/after/recover.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/after/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+recovering tail 0 dst 1494
+recovering tail 1 dst 35
+recovering tail 2 dst 1495
+init: starting sh
+$ cat b-data b-receipt
+tail
+written
+$
+
+[journal/after/setup.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/after/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo after > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+[journal/before/cut.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+journal-test: before header
+
+[journal/before/recover.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ cat b-data b-receipt
+head
+pending
+$
+
+[journal/before/setup.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo before > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+[journal/split/cut.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/split/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+journal-test: before header
+
+[journal/split/recover.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/split/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ cat b-data b-receipt
+tail
+pending
+$
+
+[journal/split/setup.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-xsgbwzoi/src/kernel/kernel -smp 1 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-journal/split/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo split > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+[recovery/ack/reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-2r2bau5o/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-recovery/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check ack
+journalrecover: PASS
+$
+
+[recovery/ack/recovery.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-2r2bau5o/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-recovery/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run ack
+journalrecover: lost ACK -> headtail!
+journalrecover: PASS
+$
+
+[recovery/before/reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-2r2bau5o/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-recovery/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check before
+journalrecover: PASS
+$
+
+[recovery/before/recovery.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-2r2bau5o/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-recovery/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run before
+journalrecover: before write -> head!
+journalrecover: PASS
+$
+
+[recovery/commit/reboot.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-2r2bau5o/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-recovery/commit/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover check commit
+journalrecover: PASS
+$
+
+[recovery/commit/recovery.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-journal-2r2bau5o/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/work/results/riscv-recovery/commit/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run commit
+journalrecover: after commit -> headtail!
+journalrecover: PASS
+$
+
+[park/ack/park.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-cut-kuf7hvpw/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-park/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run ack
+journal-cut: window=ack old=9 writer=10 op=17924 id=0x0000000100000002 off=4 len=4 PARKED
+
+[park/before/park.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-cut-kuf7hvpw/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-park/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run before
+journal-cut: window=before old=9 writer=10 op=17922 id=0x0000000100000002 off=4 len=4 PARKED
+
+[park/commit/park.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-cut-kuf7hvpw/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-park/commit/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ journalrecover run commit
+journal-cut: window=commit old=9 writer=10 op=17922 id=0x0000000100000002 off=4 len=4 PARKED
+
+[write/observed/at-write.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-a_ckl84l/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-write/observed/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$
+
+[write/observed/check.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-a_ckl84l/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-write/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[write/observed/run.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-a_ckl84l/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-write/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=6 ino=46
+fswtrace: enter app=8 fs=6
+fswsnap: ready
+go
+fswtrace: leave app=8 fs=6 result=4
+fswcheck: end ret=4 fs=6
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=9 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[write/ordinary/check.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-a_ckl84l/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-write/ordinary/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[write/ordinary/run.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-a_ckl84l/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-write/ordinary/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswcheck: begin pid=8 fs=6 ino=46
+fswcheck: end ret=4 fs=6
+fswcheck: run PASS
+$
+
+[write/read-control/at-read.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-a_ckl84l/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-write/read-control/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-read
+fswcheck: at-read PASS
+$
+
+[write/read-control/check.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-a_ckl84l/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-write/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[write/read-control/run.log]
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-fswrite-a_ckl84l/src/kernel/kernel-fswreadtrace -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-main-write-controls-P2UKtE/results/riscv-write/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: cut-read fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswsnap: ready
+p2d57c095
+fswiso: challenge fs=6 probe=2 nonce=760725653
+fswiso: answer fs=6 probe=2 nonce=760725653 count=1
+p68087a82
+fswiso: challenge fs=6 probe=2 nonce=1745386114
+fswiso: answer fs=6 probe=2 nonce=1745386114 count=2
+go
+fswiso: release fs=6
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=9 ino=46
+fswcheck: end ret=4 fs=9
+fswcheck: run PASS
+$
+
+[formal write driver (exit 2)]
+Logs: /tmp/proj7-main-write-controls-P2UKtE/results/riscv-write
+Production src/: 2e2c893cbec2dfad6bd070f50402adcf175fa262
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: NOT REACHED: svcfs received the fixture read but no tail WRITE
