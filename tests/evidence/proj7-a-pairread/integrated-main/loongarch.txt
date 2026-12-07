@@ -1,0 +1,114 @@
+[ordinary]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-p0lbsn1n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-p0lbsn1n/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairread
+pairread: verified pid=9 ino=46 head=A123 tail=a456 eof=0
+pairread: verified pid=10 ino=47 head=B123 tail=b456 eof=0
+pairread: PASS
+$
+
+[fault-1]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-p0lbsn1n/src/kernel/kernel-pairread -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-p0lbsn1n/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairread
+pairtrace: recv fs=6 app=9 ino=46 off=0 len=4
+pairtrace: delivered fs=6 app=9 ino=46 off=0 len=4
+pairtrace: queued fs=6 app=10 ino=47 off=0 len=4
+pairtrace: cut fs=6 app=9 ino=46 off=0 len=4
+pairtrace: restart supervisor=3 role=4
+pairtrace: recv fs=11 app=9 ino=46 off=0 len=4
+pairtrace: reply fs=11 app=9 ino=46 off=0 len=4
+pairtrace: recv fs=11 app=10 ino=47 off=0 len=4
+pairtrace: reply fs=11 app=10 ino=47 off=0 len=4
+pairtrace: recv fs=11 app=9 ino=46 off=4 len=4
+pairtrace: reply fs=11 app=9 ino=46 off=4 len=4
+pairtrace: recv fs=11 app=10 ino=47 off=4 len=4
+pairtrace: reply fs=11 app=10 ino=47 off=4 len=4
+pairread: verified pid=9 ino=46 head=A123 tail=a456 eof=0
+pairread: verified pid=10 ino=47 head=B123 tail=b456 eof=0
+pairread: PASS
+$
+
+[fault-2]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-p0lbsn1n/src/kernel/kernel-pairread -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-p0lbsn1n/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairread reverse
+pairtrace: recv fs=6 app=9 ino=47 off=0 len=4
+pairtrace: delivered fs=6 app=9 ino=47 off=0 len=4
+pairtrace: queued fs=6 app=10 ino=46 off=0 len=4
+pairtrace: cut fs=6 app=9 ino=47 off=0 len=4
+pairtrace: restart supervisor=3 role=4
+pairtrace: recv fs=11 app=9 ino=47 off=0 len=4
+pairtrace: reply fs=11 app=9 ino=47 off=0 len=4
+pairtrace: recv fs=11 app=10 ino=46 off=0 len=4
+pairtrace: reply fs=11 app=10 ino=46 off=0 len=4
+pairtrace: recv fs=11 app=9 ino=47 off=4 len=4
+pairtrace: reply fs=11 app=9 ino=47 off=4 len=4
+pairtrace: recv fs=11 app=10 ino=46 off=4 len=4
+pairtrace: reply fs=11 app=10 ino=46 off=4 len=4
+pairread: verified pid=10 ino=46 head=A123 tail=a456 eof=0
+pairread: verified pid=9 ino=47 head=B123 tail=b456 eof=0
+pairread: PASS
+$
+
+[fault-3]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-p0lbsn1n/src/kernel/kernel-pairread -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-p0lbsn1n/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairread
+pairtrace: recv fs=6 app=9 ino=46 off=0 len=4
+pairtrace: delivered fs=6 app=9 ino=46 off=0 len=4
+pairtrace: queued fs=6 app=10 ino=47 off=0 len=4
+pairtrace: cut fs=6 app=9 ino=46 off=0 len=4
+pairtrace: restart supervisor=3 role=4
+pairtrace: recv fs=11 app=9 ino=46 off=0 len=4
+pairtrace: reply fs=11 app=9 ino=46 off=0 len=4
+pairtrace: recv fs=11 app=10 ino=47 off=0 len=4
+pairtrace: reply fs=11 app=10 ino=47 off=0 len=4
+pairtrace: recv fs=11 app=9 ino=46 off=4 len=4
+pairtrace: reply fs=11 app=9 ino=46 off=4 len=4
+pairtrace: recv fs=11 app=10 ino=47 off=4 len=4
+pairtrace: reply fs=11 app=10 ino=47 off=4 len=4
+pairread: verified pid=9 ino=46 head=A123 tail=a456 eof=0
+pairread: verified pid=10 ino=47 head=B123 tail=b456 eof=0
+pairread: PASS
+$
