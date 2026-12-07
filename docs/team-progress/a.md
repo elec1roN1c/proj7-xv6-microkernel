@@ -1,5 +1,13 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-07 · PR #3 修复完成，读取基线已合入 main
+
+PR #3 已合并为 `9ae702e`。块服务在接收写载荷前检查内核来源、按逻辑设备长度校验块号，并在调用方撤销后继续服务。设备回复复位成功之前，内核保留旧 DMA 队列。快速轮询超时后改为按时钟节拍等待；永久无响应时块 I/O 将等待设备。[PR 与复审记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/3)
+
+A 已核对合并提交的生产源码与被测 `ba0c66c` 一致。两种架构的普通文件冷读与热读、IPC 取消测试和延迟复位后换代均通过；写权限、边界与失效回复使用真实服务循环及内存替身另行核验。完整回归用时 22 分 33 秒，兼容性矩阵 22/22，两种架构的块服务测试通过，完整三核 `usertests` 各 69/69。[复跑方法、串口和完整输出](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/43693771e38acec8dbc4c1367bc2544455379414/tests/evidence/proj7-pr3-fixes/README.md)
+
+**下一步**　B 从新的主线基线开发普通文件的正式单块写入，交付 SHA、持久收据位置和字段。A 可先用已有双客户端读恢复用例复验该基线；写入候选到达后优先在 RISC-V 核对提交后、回复前退出时的原请求收据、数据、共享偏移与同盘重启，再复验 LoongArch。C 可并行验证块请求在途时的服务换代。
+
 ## 2026-12-07 · 双服务读取集成通过完整回归
 
 A 从 `11f4e27` 导出干净源码，在基线容器中运行 `make verify-all`，北京时间 16:52:18 至 17:14:38，退出码 0。兼容性矩阵 22/22，双架构的块服务探测与空闲重启均通过，完整 `usertests` 在 RISC-V 与 LoongArch 上各 69/69。已上传完整命令输出和四份来宾串口。[本轮验收记录与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/57ae4d156c6d0823f62a7a5b576b3f0002dcd042/tests/evidence/proj7-a-read-path/full-regression/README.md)
