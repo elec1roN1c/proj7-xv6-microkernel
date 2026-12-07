@@ -1,0 +1,54 @@
+[block_svc]
+qemu-system-loongarch64 -machine virt -kernel kernel/kernel -m 1G -smp 3 -nographic -no-reboot -net none -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ blkprobe
+blkprobe: service=5 capacity=0 sectors
+blkprobe: xv6 magic=0x10203040 size=2000
+blkprobe: ext2 magic=0xEF53
+blkprobe: fat32 sig=0xAA55
+blkprobe: PASS
+$ blkfault
+blkfault: old=5 magic=0x10203040
+svc: svcblock: mapped
+svc: svcblock: ready
+blkfault: new=10 magic=0x10203040
+blkfault: PASS
+$
+[service]
+qemu-system-loongarch64 -machine virt -kernel kernel/kernel -m 1G -smp 3 -nographic -no-reboot -net none -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ svctest
+svctest: console before restart
+svctest: console after restart: 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+svctest: filesystem read recovered
+svctest: supervisor restarted
+svctest: restart 1 old=2 new=13 heartbeat=1 via=exit
+svctest: restart 2 old=13 new=14 heartbeat=2 via=exit
+svctest: restart 3 old=14 new=15 heartbeat=3 via=exit
+svctest: restart 4 old=15 new=16 heartbeat=4 via=exit
+svctest: restart 5 old=16 new=17 heartbeat=5 via=kill
+svctest: PASS
+$ svcfiledemo
+svcfiledemo: /README client=18 server=19 bytes=2425
+svcfiledemo: PASS
+$

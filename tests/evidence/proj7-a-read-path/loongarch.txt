@@ -1,0 +1,23 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/readpath-0wiv9nzr/src/kernel/kernel-readpath -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/readpath-0wiv9nzr/test.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ cat chainproof
+readpath: begin app=8 fs=6 ino=44 off=0 len=62
+readpath: block fs=6 sender=5 dev=1 block=1 count=1 len=1024
+readpath: block fs=6 sender=5 dev=1 block=1666 count=1 len=1024
+readpath: end app=8 sender=6
+proj7 read path: cold and warm reads return these same bytes.
+$ cat chainproof
+readpath: begin app=9 fs=6 ino=44 off=0 len=62
+readpath: end app=9 sender=6
+proj7 read path: cold and warm reads return these same bytes.
+$
