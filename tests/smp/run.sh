@@ -33,6 +33,7 @@ python3 "$ROOT_DIR/tests/runner/run_qemu_case.py" \
   --cpus "$TEST_CPUS" \
   --prompt-wait \
   --step-wait 0.01 \
+  --cmd-timeout 600 \
   --final-wait 300 \
   --expect "mount: ext2 on /mnt dev 2" \
   --expect "mount: fat32 on /fat dev 3" \

@@ -35,13 +35,23 @@ echo "[full_usertests] building $ARCH kernel and fs.img"
 echo "[full_usertests] running complete usertests on $ARCH (CPUS=3, no -q)"
 (
   cd "$XV6_DIR" || exit 1
-  ( sleep 8; printf 'usertests\n'; sleep 780 ) | timeout 800 make ARCH="$ARCH" CPUS=3 qemu
+  (
+    # Wait for the shell before typing: a fixed delay loses the
+    # command when the guest boots slowly under a container.
+    for i in $(seq 1 120); do
+      grep -q "init: starting sh" "$LOG" 2>/dev/null && break
+      sleep 0.5
+    done
+    sleep 0.5
+    printf 'usertests\n'
+    sleep 1180
+  ) | timeout 1200 make ARCH="$ARCH" CPUS=3 qemu
 ) > "$LOG" 2>&1 &
 runpid=$!
 
 # The guest verdict appears long before the stdin pipe closes; watch
 # the log and stop QEMU as soon as the outcome is known.
-for i in $(seq 1 150); do
+for i in $(seq 1 260); do
   if grep -Eq "ALL TESTS PASSED|SOME TESTS FAILED|panic:" "$LOG" 2>/dev/null; then
     break
   fi

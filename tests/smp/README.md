@@ -17,7 +17,14 @@
 
 - expect：两种挂载成功串；`bigfile: ok`（keep/full/verify 全序列）；`stressfs starting` ×2；`UMOUNT_STRESS_OK`；`SMP_DONE`。
 - reject：`panic:`、`kerneltrap`、`mount: failed`、`bigfile: FAIL`、`umountstress: FAIL`、`cannot`。
-- runner 使用 `--cpus 3 --prompt-wait --step-wait 0.01`；后台写入间仅保留 10 ms 以维持重叠，前台命令后再用静默+提示符双判定防止输入越位。
+- runner 使用 `--cpus 3 --prompt-wait --step-wait 0.01 --cmd-timeout 600`；后台写入间仅保留 10 ms 以维持重叠，前台命令后再用静默+提示符双判定防止输入越位。
+
+## 运行时间
+
+用户态块服务构建（`SVC_BLOCK`）下，三个并发 1 MiB FAT32 写约需 300 秒：
+`bigfile` 每次 512 B、FAT32 簇 512 B，约 5.6 万次 1 KiB 块请求。单命令超时
+因此设为 600 秒。这是 IPC 隔离的已知代价；基线内核驱动在同一负载下远快，
+但正确性断言相同。性能对照单独报告，不把该超时当作无开销。
 
 ## 关联
 

@@ -21,5 +21,9 @@
 - 完整版 `usertests`：在快速版之外增加 6 项慢测试和内存泄漏检查，双架构均输出 `ALL TESTS PASSED`。
 - `e2fsck -fn`：对 ext2 镜像执行五阶段离线只读检查，归档证据为零错误。
 - `vfsbench`：用于最终源码性能复测；历史误标的 LoongArch 数据不得引用。
+- `block_svc`（proj7 C）：双架构用户态 `SVC_BLOCK` 直接读三后端超级块；
+  空闲杀死服务、监管器换代后重读同一块。RISC-V 走 virtio-mmio，LoongArch
+  走 virtio-pci；内核 VFS 的块 I/O 经由该服务。入口
+  `bash tests/block_svc/run.sh {riscv|loongarch}`。
 
 测试结论的边界：`remount_io` 证明同会话内正常卸载/重挂载后的数据完整性（跨 QEMU 会话的持久性由 `persist` 承担）；它不等价于断电崩溃一致性。`mount_storm` 记录 ticks 便于复现，但不设置跨宿主机的绝对性能阈值。

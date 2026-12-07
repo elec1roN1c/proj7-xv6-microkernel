@@ -27,7 +27,8 @@ tests/
 |-- smp/                         CPUS=3 文件 I/O 并发压测
 |-- mount_lifecycle/             挂载状态机、嵌套拓扑与失败回滚
 |-- remount_io/                  双后端 1 MiB 多轮重挂载校验
-`-- mount_storm/                 CPUS=3 双后端挂卸载风暴
+|-- mount_storm/                 CPUS=3 双后端挂卸载风暴
+`-- block_svc/                   proj7 C：用户态块服务功能与重启验收
 ```
 
 每个测试点目录为统一四件套：`README.md`、`*.cmds.sh`（喂给 xv6 shell 的命令）、`run.sh`（expect/reject 断言）、`logs/`（运行产物，不入库）。
@@ -45,6 +46,9 @@ tests/
 - `mount_lifecycle`：非法卸载、后端失败回滚、挂载点删除保护、嵌套挂载 busy、下层目录恢复和跨挂载点重挂载。
 - `remount_io`：ext2/FAT32 各写入 1 MiB，三轮卸载/重挂载后逐字节复验，并检查每轮下层目录恢复。
 - `mount_storm`：CPUS=3 下，ext2/FAT32 各由 2 个 lookup worker 与 2 个拓扑 worker 执行 256 轮竞争。
+- `block_svc`（proj7 C，补充验证，不计入继承的 11 点矩阵）：用户态
+  `SVC_BLOCK` 直接读三后端超级块，并在空闲时杀死块服务、等待监管器
+  换代后重读同一块。重点验证 MMIO/DMA 映射、IPC 块协议和重启复位。
 
 ## 运行
 
@@ -59,6 +63,8 @@ make loongarch_<name> && make run
 
 ```sh
 bash tests/run_all.sh          # 11 测试点 × 2 架构 = 22 项回归
+bash tests/block_svc/run.sh riscv      # proj7 C 驱动专项
+bash tests/block_svc/run.sh loongarch
 bash tests/full_usertests.sh riscv
 bash tests/full_usertests.sh loongarch
 make verify-all                # 环境检查 + 全部上述内容
@@ -70,6 +76,8 @@ make verify-all                # 环境检查 + 全部上述内容
 
 ```sh
 bash tests/run_all.sh                      # 22/22 双架构
+bash tests/block_svc/run.sh riscv          # proj7 用户态块服务
+bash tests/block_svc/run.sh loongarch
 bash tests/full_usertests.sh riscv         # 完整 usertests（无 -q）
 bash tests/full_usertests.sh loongarch
 ```
