@@ -41,3 +41,4 @@
 #define SYS_dev_wait    40
 #define SYS_dev_ack     41
 #define SYS_svc_log     42
+#define SYS_fs_read_block 43

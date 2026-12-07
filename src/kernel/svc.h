@@ -25,4 +25,6 @@
 // proven device error.  A dead service is reported by IPC failure,
 // which the caller must treat as "write result unknown", not failed.
 
+#define SVC_FS_READ_INODE 1 // args: inode number, byte offset, length (within one block)
+
 #endif

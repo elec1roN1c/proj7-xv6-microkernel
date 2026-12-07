@@ -69,3 +69,4 @@ entry("dev_kick");
 entry("dev_wait");
 entry("dev_ack");
 entry("svc_log");
+entry("fs_read_block");

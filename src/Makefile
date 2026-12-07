@@ -161,6 +161,41 @@ endif
 
 LDFLAGS = -z max-page-size=4096
 
+JOURNAL_TEST_OBJS = $(filter-out $K/proc.o $K/log.o,$(OBJS)) \
+  $K/proc-journal-test.o $K/log-journal-test.o $K/journal-probe.o
+
+$K/kernel-journal-test: $(JOURNAL_TEST_OBJS) $(KERNEL_LD)
+	$(LD) $(LDFLAGS) -T $(KERNEL_LD) -o $@ $(JOURNAL_TEST_OBJS)
+
+$K/%-journal-test.o: $K/%.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -DPROJ7_JOURNAL_TEST -c $< -o $@
+
+$K/journal-probe.o: ../tests/journal/probe.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+ifeq ($(JOURNAL_RECOVERY_TEST),1)
+JOURNAL_RECOVERY_OBJS = $(filter-out $K/syscall.o $K/log.o,$(OBJS)) \
+  $K/syscall-journal-recovery.o $K/log-journal-recovery.o $K/journal-recovery.o
+
+$K/kernel-journal-recovery: $(JOURNAL_RECOVERY_OBJS) $(KERNEL_LD)
+	$(LD) $(LDFLAGS) -T $(KERNEL_LD) -o $@ $(JOURNAL_RECOVERY_OBJS)
+
+$K/%-journal-recovery.o: $K/%.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -DPROJ7_JOURNAL_RECOVERY_TEST -c $< -o $@
+
+$K/journal-recovery.o: ../tests/journal/recovery_kernel.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$U/journalrecover.o: ../tests/journal/recovery.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$U/_journalrecover: private LDFLAGS += --strip-debug
+
+fs-journal-recovery.img: fs.img $U/_journalrecover
+	mkfs/mkfs $@ README hello.c tests/cmds.sh tests/hello.c tests/test1 tests/test2 tests/hello $(UPROGS) $U/_journalrecover
+	cat $(EXT2IMG) $(FAT32IMG) >> $@
+endif
+
 $K/kernel: $(OBJS) $(KERNEL_LD)
 	$(LD) $(LDFLAGS) -T $(KERNEL_LD) -o $K/kernel $(OBJS) 
 	$(OBJDUMP) -S $K/kernel > $K/kernel.asm
@@ -192,8 +227,8 @@ $U/usys.o : $U/usys.S
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
 # User-service ELFs are embedded in kernel .rodata. They have no disk dependency.
-SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf $U/_svcblock.elf
-$U/svcprobe.o $U/svcsuper.o $U/svcconsole.o $U/svcblock.o: $(ARCH_STAMP)
+SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf $U/_svcblock.elf $U/_svcfs.elf
+$U/svcprobe.o $U/svcsuper.o $U/svcconsole.o $U/svcblock.o $U/svcfs.o: $(ARCH_STAMP)
 $U/_%.elf: $U/%.o $U/usys.o $U/service.ld
 	$(LD) $(LDFLAGS) -s --build-id=none -T $U/service.ld -o $@ $< $U/usys.o
 
@@ -294,14 +329,14 @@ clean:
 	rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
 	*/*.o */*/*.o */*/*/*.o */*.d */*/*.d */*/*/*.d \
 	*/*.asm */*/*.asm */*/*/*.asm */*.sym */*/*.sym */*/*/*.sym \
-	$K/kernel fs.img \
+	$K/kernel $K/kernel-journal-test $K/kernel-journal-recovery fs.img fs-journal-recovery.img \
 	.arch-* \
 	$(EXT2IMG) \
 	$(FAT32IMG) \
 	mkfs/mkfs mkfs/mkfat32 .gdbinit \
 	tests/test1 tests/test2 tests/hello \
         $U/usys.S $(SERVICE_ELFS) \
-	$(UPROGS)
+	$(UPROGS) $U/_journalrecover
 
 # try to generate a unique GDB port
 GDBPORT = $(shell expr `id -u` % 5000 + 25000)

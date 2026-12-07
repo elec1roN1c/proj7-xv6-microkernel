@@ -14,6 +14,7 @@ extern char svcconsole_start[], svcconsole_end[];
 #ifdef USER_BLOCK
 extern char svcblock_start[], svcblock_end[];
 #endif
+extern char svcfs_start[], svcfs_end[];
 #ifndef SVC_PROBE_BOOT_REQUIRED
 #define SVC_PROBE_BOOT_REQUIRED 0
 #endif
@@ -46,6 +47,9 @@ static struct service services[] = {
     CALL(svc_ready) | CALL(svc_log)
   },
 #endif
+  { SVC_FS, "svcfs", svcfs_start, svcfs_end, 1,
+    CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) | CALL(fs_read_block)
+  },
 };
 static struct spinlock service_lock;
 static unsigned next_event;

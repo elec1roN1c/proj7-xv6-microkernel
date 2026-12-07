@@ -10,3 +10,4 @@ service svcprobe
 service svcsuper
 service svcconsole
 service svcblock
+service svcfs
