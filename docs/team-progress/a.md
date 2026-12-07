@@ -1,5 +1,11 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-07 · B 的文件读取与 C 的块服务已在双架构联通
+
+A 在独立分支 `a-read-block-integration` 合并了 `1314167` 和 `c0e5830`。RISC-V 与 LoongArch 的普通 `cat` 都经文件服务读回预置的 62 字节。两架构的文件服务 PID 均为 6，块服务 PID 均为 5。宿主从原始镜像独立查到 inode 44 的数据块分别为 1494 和 1666，与首次读取期间块服务成功回复的块号一致。立即重读仍经过文件服务，目标数据块命中缓存。普通内核的 `service` 和 `block_svc` 在两个架构均通过。[复跑方法及双架构串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/11f4e2750b58f491bc21b8ee03574edccdafe65e/tests/evidence/proj7-a-read-path/README.md)
+
+**交接与下一步**　集成分支使用系统调用 43 对应 `fs_read_block`，C 的设备调用保留 38–42。B、C 联调时请从同一集成提交重建内核和服务程序。A 下一步在固定集成提交跑完整 `make verify-all`，记录或定位失败项，再决定是否合入主线。正式单块写候选到达后，另验收提交后、回复前退出时的文件数据、持久收据与共享偏移。
+
 ## 2026-12-07 · 独立复验 C 的用户态块服务
 
 A 从 `c0e5830` 为每种架构单独导出干净源码，在基线开发容器中执行 `bash tests/block_svc/run.sh riscv` 和 `bash tests/block_svc/run.sh loongarch`。两边的 `blkprobe` 均读出 xv6、ext2、FAT32 的预期签名。两次 `blkfault` 都观察到服务 PID 从 5 换为 9，新服务重读根盘超级块成功。LoongArch 的容量探测返回 0，当前 PCI 实现的 `capacity()` 固定返回 0。本轮验证覆盖空闲重启，LoongArch 完整 `usertests` 与块请求在途时的换代另行验收。[双架构复验串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/4a92b9e060c686eafa1c11f201bc09cc23dbdb0c/tests/evidence/proj7-c-block-recheck)
