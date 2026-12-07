@@ -1,5 +1,11 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-07 · 独立复验 C 的用户态块服务
+
+A 从 `c0e5830` 为每种架构单独导出干净源码，在基线开发容器中执行 `bash tests/block_svc/run.sh riscv` 和 `bash tests/block_svc/run.sh loongarch`。两边的 `blkprobe` 均读出 xv6、ext2、FAT32 的预期签名。两次 `blkfault` 都观察到服务 PID 从 5 换为 9，新服务重读根盘超级块成功。LoongArch 的容量探测返回 0，当前 PCI 实现的 `capacity()` 固定返回 0。本轮验证覆盖空闲重启，LoongArch 完整 `usertests` 与块请求在途时的换代另行验收。[双架构复验串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/4a92b9e060c686eafa1c11f201bc09cc23dbdb0c/tests/evidence/proj7-c-block-recheck)
+
+**下一步**　B 的正式单块写候选尚待交付。A 可先在独立集成分支对接 B 已交付的文件读取与 C 的块服务。`git merge-tree` 检查 B 的 `1314167` 与 C 的 `c0e5830` 已报出 12 个冲突文件，优先核对服务号、系统调用号和启动顺序，再验证普通文件读取在同次启动中经过两个用户态服务。
+
 ## 2026-12-04 · 单客户端与双客户端的根盘小写入基线
 
 A 在固定提交 `1314167` 的普通内核上测量了块内四字节覆写。每个样本总量固定为 256 次。单客户端写一个文件，双客户端同时起跑并各写独立文件。两种架构、两种负载各五轮，5120 次写入均返回 4。每个样本在同一磁盘上重新启动，逐字核对两个文件的已写数据、未触及区域和 EOF，20 次全部通过。[固定提交、原始 CSV、串口与复跑方法](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/0d3f689a40bb43f0a5f724c08b5ce128b5f1f63a/tests/evidence/proj7-a-write-benchmark/README.md)
