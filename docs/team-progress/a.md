@@ -1,5 +1,11 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-07 · 双服务读取集成通过完整回归
+
+A 从 `11f4e27` 导出干净源码，在基线容器中运行 `make verify-all`，北京时间 16:52:18 至 17:14:38，退出码 0。兼容性矩阵 22/22，双架构的块服务探测与空闲重启均通过，完整 `usertests` 在 RISC-V 与 LoongArch 上各 69/69。已上传完整命令输出和四份来宾串口。[本轮验收记录与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/57ae4d156c6d0823f62a7a5b576b3f0002dcd042/tests/evidence/proj7-a-read-path/full-regression/README.md)
+
+**下一步**　建议将 `a-read-block-integration` 提交主线审阅，作为 B、C 共用的读取联调基线。写恢复待 B 提交正式单块写和收据布局后单独验收，首测 RISC-V 的“事务已提交、成功回复尚未送达”窗口。
+
 ## 2026-12-07 · B 的文件读取与 C 的块服务已在双架构联通
 
 A 在独立分支 `a-read-block-integration` 合并了 `1314167` 和 `c0e5830`。RISC-V 与 LoongArch 的普通 `cat` 都经文件服务读回预置的 62 字节。两架构的文件服务 PID 均为 6，块服务 PID 均为 5。宿主从原始镜像独立查到 inode 44 的数据块分别为 1494 和 1666，与首次读取期间块服务成功回复的块号一致。立即重读仍经过文件服务，目标数据块命中缓存。普通内核的 `service` 和 `block_svc` 在两个架构均通过。[复跑方法及双架构串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/11f4e2750b58f491bc21b8ee03574edccdafe65e/tests/evidence/proj7-a-read-path/README.md)
