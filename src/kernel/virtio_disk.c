@@ -18,8 +18,6 @@
 
 #ifdef ARCH_LOONGARCH
 void virtio_pci_init(void);
-uint8 virtio_pci_get_status(void);
-void virtio_pci_set_status(uint8);
 uint64 virtio_pci_get_features(void);
 void virtio_pci_set_features(uint64);
 void virtio_pci_select_queue(uint16);

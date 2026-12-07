@@ -261,6 +261,8 @@ initdev(void)
   dev_set_status(0);
   for(int i = 0; i < 1000000 && dev_status() != 0; i++)
     ;
+  if(dev_status() != 0)
+    fail("svcblock: reset did not complete\n");
 
   status |= VIRTIO_CONFIG_S_ACKNOWLEDGE;
   dev_set_status(status);
