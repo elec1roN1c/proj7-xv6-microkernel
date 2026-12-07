@@ -40,13 +40,37 @@ hal_irq_complete(int irq)
 }
 
 void
+hal_irq_mask(int irq, int mask)
+{
+  // dev.c passes the IRQ number; APIC/EXTIOI use a bitmask.
+  uint64 bit = 1UL << irq;
+  if(mask){
+    apic_mask(bit);
+    extioi_mask(bit);
+  } else {
+    extioi_unmask(bit);
+    apic_unmask(bit);
+  }
+}
+
+void
 hal_disk_init(void)
 {
+#ifdef USER_BLOCK
+  // Discover the PCI device and assign BARs; SVC_BLOCK performs the
+  // virtio queue initialization itself.
+  virtio_pci_init();
+#else
   virtio_disk_init();
+#endif
 }
 
 void
 hal_disk_rw(struct buf *b, int write)
 {
+#ifdef USER_BLOCK
+  block_rpc(b, write);
+#else
   virtio_disk_rw(b, write);
+#endif
 }

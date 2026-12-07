@@ -117,6 +117,11 @@ extern uint64 sys_svc_restart(void);
 extern uint64 sys_svc_event(void);
 extern uint64 sys_svc_ready(void);
 extern uint64 sys_console_putc(void);
+extern uint64 sys_dev_map(void);
+extern uint64 sys_dev_kick(void);
+extern uint64 sys_dev_wait(void);
+extern uint64 sys_dev_ack(void);
+extern uint64 sys_svc_log(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -158,6 +163,11 @@ static uint64 (*syscalls[])(void) = {
 [SYS_svc_event]   sys_svc_event,
 [SYS_svc_ready]   sys_svc_ready,
 [SYS_console_putc] sys_console_putc,
+[SYS_dev_map]  sys_dev_map,
+[SYS_dev_kick] sys_dev_kick,
+[SYS_dev_wait] sys_dev_wait,
+[SYS_dev_ack]  sys_dev_ack,
+[SYS_svc_log]  sys_svc_log,
 };
 
 void

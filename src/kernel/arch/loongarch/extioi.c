@@ -32,3 +32,15 @@ void extioi_complete(uint64 irq)
 {
     iocsr_writeq(irq, LOONGARCH_IOCSR_EXTIOI_ISR_BASE);
 }
+
+void extioi_mask(uint64 irq)
+{
+    uint64 en = iocsr_readq(LOONGARCH_IOCSR_EXTIOI_EN_BASE);
+    iocsr_writeq(en & ~irq, LOONGARCH_IOCSR_EXTIOI_EN_BASE);
+}
+
+void extioi_unmask(uint64 irq)
+{
+    uint64 en = iocsr_readq(LOONGARCH_IOCSR_EXTIOI_EN_BASE);
+    iocsr_writeq(en | irq, LOONGARCH_IOCSR_EXTIOI_EN_BASE);
+}

@@ -64,3 +64,8 @@ entry("svc_restart");
 entry("svc_event");
 entry("svc_ready");
 entry("console_putc");
+entry("dev_map");
+entry("dev_kick");
+entry("dev_wait");
+entry("dev_ack");
+entry("svc_log");

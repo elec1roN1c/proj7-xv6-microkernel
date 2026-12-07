@@ -11,6 +11,9 @@
 
 extern char svcprobe_start[], svcprobe_end[], svcsuper_start[], svcsuper_end[];
 extern char svcconsole_start[], svcconsole_end[];
+#ifdef USER_BLOCK
+extern char svcblock_start[], svcblock_end[];
+#endif
 #ifndef SVC_PROBE_BOOT_REQUIRED
 #define SVC_PROBE_BOOT_REQUIRED 0
 #endif
@@ -36,6 +39,13 @@ static struct service services[] = {
   { SVC_CONSOLE, "svcconsole", svcconsole_start, svcconsole_end, 1,
     CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) | CALL(console_putc)
   },
+#ifdef USER_BLOCK
+  { SVC_BLOCK, "svcblock", svcblock_start, svcblock_end, 1,
+    CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) |
+    CALL(dev_map) | CALL(dev_kick) | CALL(dev_wait) | CALL(dev_ack) |
+    CALL(svc_ready) | CALL(svc_log)
+  },
+#endif
 };
 static struct spinlock service_lock;
 static unsigned next_event;
@@ -177,6 +187,13 @@ ready_pid(struct service *s)
 }
 
 int
+svc_role(struct proc *p)
+{
+  struct service *s = forproc(p);
+  return s ? s->role : -1;
+}
+
+int
 svc_lookup(int role)
 {
   struct service *s = forrole(role);
@@ -200,6 +217,22 @@ svc_wait_ready(int role)
     if(sleepkillable(services, &service_lock) < 0)
       break;
   }
+  release(&service_lock);
+  return pid;
+}
+
+// Kernel-originated I/O may run during exit cleanup.  It waits for the
+// replacement generation without honoring the caller's killed flag.
+int
+svc_wait_ready_kernel(int role)
+{
+  struct service *s = forrole(role);
+  if(!s)
+    return -1;
+  acquire(&service_lock);
+  int pid;
+  while((pid = ready_pid(s)) < 0)
+    sleep(services, &service_lock);
   release(&service_lock);
   return pid;
 }
@@ -261,6 +294,26 @@ sys_svc_event(void)
   }
 }
 
+// Debug output for embedded services, which have no descriptors or
+// user library.  The copy is bounded and the kernel console path keeps
+// the same serialization as printf().
+uint64
+sys_svc_log(void)
+{
+  char buf[128];
+  uint64 addr;
+  int n;
+  argaddr(0, &addr);
+  argint(1, &n);
+  if(svc_role(myproc()) < 0 || n <= 0 || n > (int)sizeof(buf) - 1)
+    return -1;
+  if(copyin(myproc()->pagetable, buf, addr, n) < 0)
+    return -1;
+  buf[n] = 0;
+  printf("svc: %s", buf);
+  return 0;
+}
+
 uint64
 sys_svc_restart(void)
 {
@@ -289,6 +342,7 @@ svc_exit(struct proc *p)
   // Stop lookup before retiring the endpoint. Keep the slot parked until
   // user policy approves a worker restart; only the supervisor self-recovers.
   setkilled(p);
+  dev_release(p);
   ipcclose(p);
   acquire(&service_lock);
   if(s->role != SVC_SUPERVISOR){

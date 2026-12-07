@@ -30,13 +30,35 @@ void            hal_intr_init(void);
 void            hal_intr_inithart(void);
 int             hal_irq_claim(void);
 void            hal_irq_complete(int);
+void            hal_irq_mask(int, int);
+
+// blkproxy.c
+int             block_rpc(struct buf*, int);
+
+// dev.c
+void            dev_init(void);
+void            dev_release(struct proc*);
+int             dev_ever_owned(int);
+void            dev_irq_post(int);
+void            dev_watchdog(void);
 
 // LoongArch platform helpers.
 void            apicinit(void);
 void            apic_complete(uint64);
+void            apic_mask(uint64);
+void            apic_unmask(uint64);
 uint64          extioi_claim(void);
 void            extioi_complete(uint64);
+void            extioi_mask(uint64);
+void            extioi_unmask(uint64);
 void            extioiinit(void);
+void            virtio_pci_init(void);
+void            virtio_pci_reset(void);
+void            virtio_pci_window(uint64*, uint64*);
+uint64          virtio_pci_common_pa(void);
+uint32          virtio_pci_notify_mult(void);
+void            virtio_pci_notify(uint16);
+void            virtio_pci_intr_ack(void);
 
 // console.c
 void            consoleinit(void);
@@ -122,6 +144,8 @@ void            svc_exit(struct proc *);
 int             svc_allows(struct proc *, int);
 int             svc_lookup(int);
 int             svc_wait_ready(int);
+int             svc_wait_ready_kernel(int);
+int             svc_role(struct proc *);
 
 // kalloc.c
 void*           kalloc(void);
@@ -225,7 +249,7 @@ int             uartgetc(void);
 void            kvminit(void);
 void            kvminithart(void);
 void            kvmmap(pagetable_t, uint64, uint64, uint64, int);
-int             mappages(pagetable_t, uint64, uint64, uint64, int);
+int             mappages(pagetable_t, uint64, uint64, uint64, uint64);
 pagetable_t     uvmcreate(void);
 uint64          uvmalloc(pagetable_t, uint64, uint64, int);
 uint64          uvmdealloc(pagetable_t, uint64, uint64);
@@ -246,6 +270,8 @@ void            plicinit(void);
 void            plicinithart(void);
 int             plic_claim(void);
 void            plic_complete(int);
+void            plic_mask(int);
+void            plic_unmask(int);
 
 // virtio_disk.c
 void            virtio_disk_init(void);

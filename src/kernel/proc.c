@@ -342,7 +342,9 @@ kexit(int status)
     panic("init exiting");
 
   svc_exit(p);
-  ipcclose(p);
+  // File cleanup and the cwd iput may still need block I/O.  Keep the
+  // endpoint alive until they finish; callers waiting on this process
+  // are released by ipcclose below with an undelivered result.
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){
     if(p->ofile[fd]){
@@ -356,6 +358,7 @@ kexit(int status)
   iput(p->cwd);
   end_op();
   p->cwd = 0;
+  ipcclose(p);
 
   acquire(&wait_lock);
 

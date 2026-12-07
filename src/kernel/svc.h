@@ -12,6 +12,17 @@
 #define SVC_PROBE_EXIT  2
 #define SVC_CONSOLE_WRITE 1
 
+#define SVC_BLOCK_READ  1
+#define SVC_BLOCK_WRITE 2
+#define SVC_BLOCK_PROBE 3
+
 #define SVC_CONSOLE_CHUNK 64
+
+// Block requests carry one 1024-byte block per message.  args:
+// [0] logical device (ROOTDEV/EXT2DEV/FAT32DEV), [1] block number,
+// [2] count (currently exactly 1), [3] caller request id.
+// A reply sets args[0] to 0 on success and a negative value on a
+// proven device error.  A dead service is reported by IPC failure,
+// which the caller must treat as "write result unknown", not failed.
 
 #endif

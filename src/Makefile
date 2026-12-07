@@ -16,6 +16,8 @@ COMMON_OBJS = \
   $K/sysproc.o \
   $K/ipc.o \
   $K/svcproxy.o \
+  $K/dev.o \
+  $K/blkproxy.o \
   $K/bio.o \
   $K/block.o \
   $K/fs.o \
@@ -44,7 +46,7 @@ ARCH_OBJS = \
   $K/virtio_disk.o
 KERNEL_LD = $K/kernel.ld
 USER_LD = $U/user.ld
-ARCH_CFLAGS = -DARCH_RISCV -mcmodel=medany
+ARCH_CFLAGS = -DARCH_RISCV -DUSER_BLOCK -mcmodel=medany
 ARCH_ASFLAGS =
 QEMU = qemu-system-riscv64
 else ifeq ($(ARCH),loongarch)
@@ -66,7 +68,7 @@ ARCH_OBJS = \
   $K/virtio_disk.o
 KERNEL_LD = $K/arch/loongarch/kernel.ld
 USER_LD = $K/arch/loongarch/user.ld
-ARCH_CFLAGS = -DARCH_LOONGARCH -I$K -I$K/arch/loongarch -march=loongarch64 -mabi=lp64s
+ARCH_CFLAGS = -DARCH_LOONGARCH -DUSER_BLOCK -I$K -I$K/arch/loongarch -march=loongarch64 -mabi=lp64s
 ARCH_ASFLAGS = -DARCH_LOONGARCH -I$K -I$K/arch/loongarch -march=loongarch64 -mabi=lp64s
 QEMU = qemu-system-loongarch64
 else
@@ -176,7 +178,7 @@ $(ULIB): $(ARCH_STAMP)
 
 # The baseline root partition is also used by usertests' disk-capacity cases.
 # Keep DWARF in the host .o files, outside these four guest test executables.
-$U/_ipctest $U/_svctest $U/_proxytest $U/_svcfiledemo: private LDFLAGS += --strip-debug
+$U/_ipctest $U/_svctest $U/_proxytest $U/_svcfiledemo $U/_blkprobe $U/_blkfault: private LDFLAGS += --strip-debug
 
 _%: %.o $(ULIB) $(USER_LD)
 	$(LD) $(LDFLAGS) -T $(USER_LD) -o $@ $< $(ULIB)
@@ -190,8 +192,8 @@ $U/usys.o : $U/usys.S
 	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
 # User-service ELFs are embedded in kernel .rodata. They have no disk dependency.
-SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf
-$U/svcprobe.o $U/svcsuper.o $U/svcconsole.o: $(ARCH_STAMP)
+SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf $U/_svcblock.elf
+$U/svcprobe.o $U/svcsuper.o $U/svcconsole.o $U/svcblock.o: $(ARCH_STAMP)
 $U/_%.elf: $U/%.o $U/usys.o $U/service.ld
 	$(LD) $(LDFLAGS) -s --build-id=none -T $U/service.ld -o $@ $< $U/usys.o
 
@@ -219,6 +221,8 @@ mkfs/mkfat32: mkfs/mkfat32.c
 UPROGS=\
 	$U/_svctest\
 	$U/_svcfiledemo\
+	$U/_blkprobe\
+	$U/_blkfault\
 	$U/_cat\
 	$U/_echo\
 	$U/_forktest\
