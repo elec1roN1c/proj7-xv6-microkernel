@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "dev.h"
 
 struct spinlock tickslock;
 uint ticks;
@@ -191,6 +192,12 @@ devintr()
       hal_irq_complete(1UL << UART0_IRQ);
       uartintr();
     } else if(irq & (1UL << VIRTIO0_IRQ)){
+#ifdef USER_BLOCK
+      // The user service owns the device; the kernel driver is not
+      // initialized in this build.
+      dev_irq_post(DEV_BLOCK);
+      hal_irq_complete(1UL << VIRTIO0_IRQ);
+#else
       // With legacy INTx signalling, a completion that arrives while
       // the previous one is being acknowledged can be swallowed by
       // the APIC/EXTIOI chain (the line never drops, so nothing new
@@ -201,6 +208,7 @@ devintr()
         virtio_disk_intr();
         hal_irq_complete(1UL << VIRTIO0_IRQ);
       } while(virtio_disk_pending());
+#endif
     } else if(irq){
        printf("unexpected interrupt irq=0x%lx\n", irq);
        hal_irq_complete(irq);
@@ -211,8 +219,14 @@ devintr()
     if(cpuid() == 0){
       clockintr();
       // Backstop for lost virtio completion interrupts: the timer
-      // does not depend on the external interrupt chain.
+      // does not depend on the external interrupt chain.  With a user
+      // service the kernel only posts a poll event; it never reads the
+      // queue.
+#ifdef USER_BLOCK
+      dev_watchdog();
+#else
       virtio_disk_watchdog();
+#endif
     }
 
     w_csr_ticlr(r_csr_ticlr() | CSR_TICLR_CLR);

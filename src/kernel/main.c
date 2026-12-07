@@ -30,6 +30,9 @@ main()
     fileinit();      // file table
     vfsinit();       // virtual file system
     hal_disk_init(); // emulated hard disk
+#ifdef USER_BLOCK
+    dev_init();      // user-mode device windows and DMA arenas
+#endif
     userinit();      // first user process
     __sync_synchronize();
     started = 1;

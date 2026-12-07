@@ -2,6 +2,7 @@
 
 struct stat;
 struct ipc_msg;
+struct dev_info;
 
 // system calls
 int fork(void);
@@ -40,6 +41,13 @@ uint64 svc_key(int);
 int svc_restart(int);
 int svc_event(void);
 int svc_ready(void);
+int console_putc(int);
+int dev_map(int, struct dev_info*);
+int dev_kick(int);
+int dev_wait(int);
+int dev_ack(int, int);
+int svc_log(const char*, int);
+int fs_read_block(uint, void*);
 
 // ulib.c
 int stat(const char*, struct stat*);

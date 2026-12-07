@@ -1,0 +1,74 @@
+[Policy (host model)]
+PASS: write authority, region limits, sector mapping and stale reply
+
+[Cold and warm reads]
+qemu-system-riscv64 -machine virt -kernel /tmp/readpath-6jwasw31/src/kernel/kernel-readpath -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/readpath-6jwasw31/test.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ cat chainproof
+readpath: begin app=8 fs=6 ino=44 off=0 len=62
+readpath: block fs=6 sender=5 dev=1 block=1 count=1 len=1024
+readpath: block fs=6 sender=5 dev=1 block=1494 count=1 len=1024
+readpath: end app=8 sender=6
+proj7 read path: cold and warm reads return these same bytes.
+$ cat chainproof
+readpath: begin app=9 fs=6 ino=44 off=0 len=62
+readpath: end app=9 sender=6
+proj7 read path: cold and warm reads return these same bytes.
+$
+
+[Delayed reset]
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ blkprobe
+blkprobe: service=5 capacity=143264 sectors
+blkprobe: xv6 magic=0x10203040 size=2000
+blkprobe: ext2 magic=0xEF53
+blkprobe: fat32 sig=0xAA55
+blkprobe: PASS
+$ blkfault
+blkfault: old=5 magic=0x10203040
+dev: reset delayed, retaining DMA for device 0
+reset-test: resuming hardware status reads
+svc: svcblock: mapped
+svc: svcblock: ready
+blkfault: new=10 magic=0x10203040
+blkfault: PASS
+$
+
+[IPC cancellation suite]
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ ipctest
+ipctest: user transfer 1024 bytes
+ipctest: PASS
+$

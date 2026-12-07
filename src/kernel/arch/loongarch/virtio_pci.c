@@ -49,6 +49,7 @@ static uint32 notify_off_multiplier;
 
 static uint busno, devno, funcno;
 static uint64 bar_addr[6];
+static uint64 bar_size[6];
 static uint64 next_mmio = PCI_MMIO_BASE & ~DMWIN_MASK;
 
 static uint64
@@ -140,6 +141,7 @@ alloc_bars(uint bus, uint dev, uint func)
       pci_write32(bus, dev, func, off, (uint32)addr);
       pci_write32(bus, dev, func, off + 4, (uint32)(addr >> 32));
       bar_addr[i] = addr | DMWIN_MASK;
+      bar_size[i] = size;
       i++;
     } else {
       mask = low & ~0xf;
@@ -147,6 +149,7 @@ alloc_bars(uint bus, uint dev, uint func)
       addr = alloc_mmio(size);
       pci_write32(bus, dev, func, off, (uint32)addr);
       bar_addr[i] = addr | DMWIN_MASK;
+      bar_size[i] = size;
     }
   }
 }
@@ -214,6 +217,43 @@ virtio_pci_init(void)
 
   pci_write16(busno, devno, funcno, PCI_COMMAND,
               PCI_COMMAND_IO | PCI_COMMAND_MEMORY | PCI_COMMAND_MASTER);
+}
+
+// Physical window spanning every BAR assigned to the virtio device.
+// The user service maps this whole window once.
+void
+virtio_pci_window(uint64 *pa, uint64 *size)
+{
+  uint64 lo = ~0ULL, hi = 0;
+
+  for(int i = 0; i < 6; i++){
+    if(!bar_addr[i] || !bar_size[i])
+      continue;
+    uint64 base = bar_addr[i] & ~DMWIN_MASK;
+    if(base < lo)
+      lo = base;
+    if(base + bar_size[i] > hi)
+      hi = base + bar_size[i];
+  }
+  if(lo == ~0ULL || hi <= lo){
+    *pa = 0;
+    *size = 0;
+    return;
+  }
+  *pa = lo;
+  *size = hi - lo;
+}
+
+uint64
+virtio_pci_common_pa(void)
+{
+  return (uint64)common_cfg & ~DMWIN_MASK;
+}
+
+uint32
+virtio_pci_notify_mult(void)
+{
+  return notify_off_multiplier;
 }
 
 uint8

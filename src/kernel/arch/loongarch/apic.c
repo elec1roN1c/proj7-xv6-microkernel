@@ -31,3 +31,17 @@ apic_complete(uint64 irq)
 {
   *(volatile uint64*)(LS7A_INT_CLEAR_REG) = (irq);
 }
+
+void
+apic_mask(uint64 irq)
+{
+  uint64 m = *(volatile uint64*)(LS7A_INT_MASK_REG);
+  *(volatile uint64*)(LS7A_INT_MASK_REG) = m | irq;
+}
+
+void
+apic_unmask(uint64 irq)
+{
+  uint64 m = *(volatile uint64*)(LS7A_INT_MASK_REG);
+  *(volatile uint64*)(LS7A_INT_MASK_REG) = m & ~irq;
+}

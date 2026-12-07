@@ -34,13 +34,30 @@ hal_irq_complete(int irq)
 }
 
 void
+hal_irq_mask(int irq, int mask)
+{
+  if(mask)
+    plic_mask(irq);
+  else
+    plic_unmask(irq);
+}
+
+void
 hal_disk_init(void)
 {
+#ifdef USER_BLOCK
+  // SVC_BLOCK owns the device and performs its own virtio-mmio init.
+#else
   virtio_disk_init();
+#endif
 }
 
 void
 hal_disk_rw(struct buf *b, int write)
 {
+#ifdef USER_BLOCK
+  block_rpc(b, write);
+#else
   virtio_disk_rw(b, write);
+#endif
 }

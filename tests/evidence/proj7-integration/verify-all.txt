@@ -1,0 +1,71 @@
+== host build/test tools ==
+[OK]      make                         make
+[OK]      host gcc                     gcc
+[OK]      python3                      python3
+[OK]      mkfs.ext2                    mkfs.ext2
+[OK]      debugfs                      debugfs
+== RISC-V toolchain ==
+[OK]      riscv gcc                    riscv64-unknown-elf-gcc
+[OK]      riscv objdump                riscv64-unknown-elf-objdump
+== LoongArch64 toolchain ==
+[OK]      loongarch gcc                loongarch64-linux-gnu-gcc-14
+[OK]      loongarch objdump            loongarch64-linux-gnu-objdump
+== QEMU ==
+[OK]      qemu riscv64                 qemu-system-riscv64
+[OK]      qemu loongarch64             qemu-system-loongarch64
+
+environment OK
+===== test_baseline : 2026-12-02T15:06:41+08:00 =====
+test_baseline            PASS
+===== public_vfs : 2026-12-02T15:07:36+08:00 =====
+public_vfs               PASS
+===== ext2 : 2026-12-02T15:07:50+08:00 =====
+ext2                     PASS
+===== fat32 : 2026-12-02T15:08:18+08:00 =====
+fat32                    PASS
+===== error : 2026-12-02T15:08:47+08:00 =====
+error                    PASS
+===== semantics : 2026-12-02T15:09:13+08:00 =====
+semantics                PASS
+===== persist : 2026-12-02T15:09:57+08:00 =====
+persist                  PASS
+===== smp : 2026-12-02T15:10:31+08:00 =====
+smp                      PASS
+===== mount_lifecycle : 2026-12-02T15:11:45+08:00 =====
+mount_lifecycle          PASS
+===== remount_io : 2026-12-02T15:12:34+08:00 =====
+remount_io               PASS
+===== mount_storm : 2026-12-02T15:13:38+08:00 =====
+mount_storm              PASS
+===== loongarch_baseline : 2026-12-02T15:14:07+08:00 =====
+loongarch_baseline       PASS
+===== loongarch_public_vfs : 2026-12-02T15:15:11+08:00 =====
+loongarch_public_vfs     PASS
+===== loongarch_ext2 : 2026-12-02T15:15:26+08:00 =====
+loongarch_ext2           PASS
+===== loongarch_fat32 : 2026-12-02T15:15:54+08:00 =====
+loongarch_fat32          PASS
+===== loongarch_error : 2026-12-02T15:16:23+08:00 =====
+loongarch_error          PASS
+===== loongarch_semantics : 2026-12-02T15:16:50+08:00 =====
+loongarch_semantics      PASS
+===== loongarch_persist : 2026-12-02T15:17:34+08:00 =====
+loongarch_persist        PASS
+===== loongarch_smp : 2026-12-02T15:18:08+08:00 =====
+loongarch_smp            PASS
+===== loongarch_mount_lifecycle : 2026-12-02T15:20:01+08:00 =====
+loongarch_mount_lifecycle PASS
+===== loongarch_remount_io : 2026-12-02T15:20:50+08:00 =====
+loongarch_remount_io     PASS
+===== loongarch_mount_storm : 2026-12-02T15:21:51+08:00 =====
+loongarch_mount_storm    PASS
+run_all: PASS (22/22)
+[full_usertests] building riscv kernel and fs.img
+[full_usertests] running complete usertests on riscv (CPUS=3, no -q)
+[full_usertests] riscv: PASS
+[full_usertests] log: tests/test_baseline/logs/usertests-full.log
+[full_usertests] building loongarch kernel and fs.img
+[full_usertests] running complete usertests on loongarch (CPUS=3, no -q)
+[full_usertests] loongarch: PASS
+[full_usertests] log: tests/test_baseline/logs/usertests-full-loongarch.log
+verify-all: ALL GREEN

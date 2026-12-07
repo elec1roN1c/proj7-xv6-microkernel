@@ -12,6 +12,8 @@
 #include "file.h"
 #include "stat.h"
 #include "proc.h"
+#include "ipc.h"
+#include "svc.h"
 
 struct devsw devsw[NDEV];
 struct {
@@ -103,6 +105,42 @@ filestat(struct file *f, uint64 addr)
   return -1;
 }
 
+// The caller holds the inode lock, keeping its cached metadata, data,
+// and shared file offset stable while svcfs reads through the buffer cache.
+static int
+read_root_file(struct inode *ip, uint64 addr, uint off, uint n)
+{
+  char data[BSIZE];
+  if(off > ip->size || off + n < off)
+    return 0;
+  if(n > ip->size - off)
+    n = ip->size - off;
+
+  for(uint done = 0; done < n;){
+    uint offset = off + done;
+    uint chunk = BSIZE - offset % BSIZE;
+    if(chunk > n - done)
+      chunk = n - done;
+    if(killed(myproc()))
+      return -1;
+    int pid = svc_wait_ready(SVC_FS);
+    if(pid < 0)
+      return -1;
+    struct ipc_msg msg = { .op = SVC_FS_READ_INODE, .args = { ip->inum, offset, chunk } };
+    if(kipc_call_buf(pid, &msg, data, chunk, IPC_FROM_SERVER) < 0){
+      if(svc_lookup(SVC_FS) != pid)
+        continue; // A read can be replayed after the service is replaced.
+      return -1;
+    }
+    if(msg.op != SVC_FS_READ_INODE || msg.args[0] != ip->inum ||
+       msg.args[1] != offset || msg.args[2] != chunk ||
+       copyout(myproc()->pagetable, addr + done, data, chunk) < 0)
+      return -1;
+    done += chunk;
+  }
+  return n;
+}
+
 // Read from file f.
 // addr is a user virtual address.
 int
@@ -123,7 +161,11 @@ fileread(struct file *f, uint64 addr, int n)
     r = devsw[f->major].read(1, addr, n);
   } else if(f->type == FD_INODE){
     ilock(f->ip);
-    if((r = vfs_readi(f->ip, 1, addr, f->off, n)) > 0)
+    if(f->ip->dev == ROOTDEV && f->ip->fstype == FS_XV6 && f->ip->type == T_FILE)
+      r = read_root_file(f->ip, addr, f->off, n);
+    else
+      r = vfs_readi(f->ip, 1, addr, f->off, n);
+    if(r > 0)
       f->off += r;
     iunlock(f->ip);
   } else {
@@ -183,4 +225,3 @@ filewrite(struct file *f, uint64 addr, int n)
 
   return ret;
 }
-

@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "dev.h"
 
 struct spinlock tickslock;
 uint ticks;
@@ -196,7 +197,11 @@ devintr()
     if(irq == UART0_IRQ){
       uartintr();
     } else if(irq == VIRTIO0_IRQ){
+#ifdef USER_BLOCK
+      dev_irq_post(DEV_BLOCK);
+#else
       virtio_disk_intr();
+#endif
     } else if(irq){
       printf("unexpected interrupt irq=%d\n", irq);
     }

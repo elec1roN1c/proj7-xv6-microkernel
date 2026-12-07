@@ -1,0 +1,15 @@
+--- a/src/kernel/dev.c
++++ b/src/kernel/dev.c
+@@ -79,6 +79,12 @@
+ static uint32
+ resetstatus(struct devslot *s)
+ {
++  // Test-only status model: hold busy past the fast poll and two clock sleeps.
++  static uint polls;
++  if(++polls <= 1000002)
++    return 1;
++  if(polls == 1000003)
++    printf("reset-test: resuming hardware status reads\n");
+ #ifdef ARCH_LOONGARCH
+   (void)s;
+   return virtio_pci_get_status();

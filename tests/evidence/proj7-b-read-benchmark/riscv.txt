@@ -1,0 +1,179 @@
+=== 01-vfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=65
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=46
+$
+
+=== 01-svcfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=121
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=76
+$
+
+=== 02-svcfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=127
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=75
+$
+
+=== 02-vfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=63
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=45
+$
+
+=== 03-vfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=60
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=45
+$
+
+=== 03-svcfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=123
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=74
+$
+
+=== 04-svcfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=126
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=73
+$
+
+=== 04-vfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=63
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=43
+$
+
+=== 05-vfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-vfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=63
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=45
+$
+
+=== 05-svcfs.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/kernel-svcfs -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=<build>/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: required svcfs ready
+init: starting sh
+$ vfsbench prepare
+vfsbench: fixture ready
+$ vfsbench 512 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=512 scans=1000 ticks=126
+$ vfsbench 1024 1000
+vfsbench: PASS bytes_per_scan=16384 chunk=1024 scans=1000 ticks=78
+$

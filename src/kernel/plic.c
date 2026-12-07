@@ -45,3 +45,20 @@ plic_complete(int irq)
   int hart = cpuid();
   *(uint32*)PLIC_SCLAIM(hart) = irq;
 }
+
+// Interrupt hiding: mask the line before EOI, then let the user-mode
+// driver unmask after it has acknowledged the device.  Enable bits are
+// per-hart, so update every hart that may claim the interrupt.
+void
+plic_mask(int irq)
+{
+  for(int hart = 0; hart < NCPU; hart++)
+    *(uint32*)PLIC_SENABLE(hart) &= ~(1u << irq);
+}
+
+void
+plic_unmask(int irq)
+{
+  for(int hart = 0; hart < NCPU; hart++)
+    *(uint32*)PLIC_SENABLE(hart) |= (1u << irq);
+}

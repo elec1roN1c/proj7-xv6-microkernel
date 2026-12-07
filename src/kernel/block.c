@@ -6,6 +6,26 @@
 #include "sleeplock.h"
 #include "fs.h"
 #include "buf.h"
+#include "param.h"
+#include "proc.h"
+#include "svc.h"
+
+// Keep the existing buffer cache coherent while writes are still in the kernel.
+uint64
+sys_fs_read_block(void)
+{
+  int block;
+  uint64 dst;
+  argint(0, &block);
+  argaddr(1, &dst);
+  if(block < 1 || block >= FSSIZE || svc_lookup(SVC_FS) != myproc()->pid)
+    return -1;
+
+  struct buf *bp = bread(ROOTDEV, block);
+  int result = copyout(myproc()->pagetable, dst, (char *)bp->data, BSIZE);
+  brelse(bp);
+  return result;
+}
 
 static uint
 block_min(uint a, uint b)

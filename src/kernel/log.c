@@ -42,6 +42,9 @@ struct log {
   int start;
   int outstanding; // how many FS sys calls are executing.
   int committing;  // in commit(), please wait.
+#ifdef PROJ7_JOURNAL_RECOVERY_TEST
+  int exclusive;
+#endif
   int dev;
   struct logheader lh;
 };
@@ -129,6 +132,12 @@ begin_op(void)
 {
   acquire(&log.lock);
   while(1){
+#ifdef PROJ7_JOURNAL_RECOVERY_TEST
+    if(log.exclusive){
+      sleep(&log, &log.lock);
+      continue;
+    }
+#endif
     if(log.committing){
       sleep(&log, &log.lock);
     } else if(log.lh.n + (log.outstanding+1)*MAXOPBLOCKS > LOGBLOCKS){
@@ -141,6 +150,20 @@ begin_op(void)
     }
   }
 }
+
+#ifdef PROJ7_JOURNAL_RECOVERY_TEST
+// Give the probe its own transaction so end_op waits for this commit.
+void
+journal_test_begin(void)
+{
+  acquire(&log.lock);
+  while(log.outstanding || log.committing)
+    sleep(&log, &log.lock);
+  log.exclusive = 1;
+  log.outstanding = 1;
+  release(&log.lock);
+}
+#endif
 
 // called at the end of each FS system call.
 // commits if this was the last outstanding operation.
@@ -170,6 +193,9 @@ end_op(void)
     commit();
     acquire(&log.lock);
     log.committing = 0;
+#ifdef PROJ7_JOURNAL_RECOVERY_TEST
+    log.exclusive = 0;
+#endif
     wakeup(&log);
     release(&log.lock);
   }
@@ -196,7 +222,14 @@ commit()
 {
   if (log.lh.n > 0) {
     write_log();     // Write modified blocks from cache to log
+#ifdef PROJ7_JOURNAL_TEST
+    extern void journal_test_cut(char);
+    journal_test_cut('b');
+#endif
     write_head();    // Write header to disk -- the real commit
+#ifdef PROJ7_JOURNAL_TEST
+    journal_test_cut('a');
+#endif
     install_trans(0); // Now install writes to home locations
     log.lh.n = 0;
     write_head();    // Erase the transaction from the log

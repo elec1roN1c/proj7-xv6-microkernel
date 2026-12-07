@@ -1,0 +1,162 @@
+=== 20 rounds ===
+riscv: round 1/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 2/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 3/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 4/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 5/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 6/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 7/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 8/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 9/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 10/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 11/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 12/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 13/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 14/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 15/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 16/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 17/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 18/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 19/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+riscv: round 20/20
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+
+=== round-001/before/recovery.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv-20-rounds/round-001/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: starting sh
+$ journalrecover run before
+journalrecover: before write -> head!
+journalrecover: PASS
+$
+
+=== round-001/before/reboot.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv-20-rounds/round-001/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: required svcconsole ready
+init: starting sh
+$ journalrecover check before
+journalrecover: PASS
+$
+
+=== round-001/commit/recovery.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv-20-rounds/round-001/commit/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: starting sh
+$ journalrecover run commit
+journalrecover: after commit -> headtail!
+journalrecover: PASS
+$
+
+=== round-001/commit/reboot.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv-20-rounds/round-001/commit/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: starting sh
+$ journalrecover check commit
+journalrecover: PASS
+$
+
+=== round-001/ack/recovery.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv-20-rounds/round-001/ack/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: starting sh
+$ journalrecover run ack
+journalrecover: lost ACK -> headtail!
+journalrecover: PASS
+$
+
+=== round-001/ack/reboot.log ===
+qemu-system-riscv64 -machine virt -kernel <build>/src/kernel/kernel-journal-recovery -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive 'file=<logs>/riscv-20-rounds/round-001/ack/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: required svcconsole ready
+init: starting sh
+$ journalrecover check ack
+journalrecover: PASS
+$

@@ -35,3 +35,10 @@
 #define SYS_svc_event   34
 #define SYS_svc_key     35
 #define SYS_svc_ready   36
+#define SYS_console_putc 37
+#define SYS_dev_map     38
+#define SYS_dev_kick    39
+#define SYS_dev_wait    40
+#define SYS_dev_ack     41
+#define SYS_svc_log     42
+#define SYS_fs_read_block 43
