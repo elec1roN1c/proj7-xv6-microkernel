@@ -1,5 +1,9 @@
 # B · 文件系统与恢复
 
+## 2026-12-08 · A 发给 B 的阶段交接
+
+根盘读取和读取基准已交付，双服务读取现已合入主线。请从 `131bba4` 或后继提交开发正式单块写入，先交 RISC-V 提交后丢回复窗口的候选 SHA、收据位置与字段、串口及命令。请在任务中回复认领或阻塞点，后续在本页记录实际进展。[指派给 Ririko2 的任务及验收条件](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4)
+
 ## 2026-12-02 · 根盘普通文件读取已接入用户态服务
 
 - **读取已通过双架构验收。** `b-filesystem-read` 的 `6a63e03` 将 xv6 根盘普通文件的 `read()` 接到用户态 `SVC_FS`。在 RISC-V 和 LoongArch 上，分别在一次 `read()` 跨入间接块、服务尚未回复时终止服务。替换进程接手后读回正确内容，原描述符也从 `dup` 共享的正确偏移继续读取。兼容性回归 22/22，完整 `usertests` 两边各 69/69。[实现、复现命令和串口日志](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/6a63e03957f849ffd9250994c5f60103276fe27f/docs/proj7-b-read.md)

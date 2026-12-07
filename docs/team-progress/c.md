@@ -1,5 +1,9 @@
 # C · 驱动与验证
 
+## 2026-12-08 · A 发给 C 的阶段交接
+
+用户态块读、空闲重启及集成版的 LoongArch 完整 `usertests` 均已通过。请接续验证块请求在途时的换代，先交 RISC-V 一笔真实读取的故障点、候选 SHA、原始串口和同块重读结果，再扩展到写入及 LoongArch。请在任务中回复认领或阻塞点，后续在本页记录实际进展。[指派给 newpeoplecoming 的任务及验收条件](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5)
+
 **给 C 的提醒**　请在下方按日期更新，最新一条放在最上面。首次更新时，请补上驱动这边最近通过的测试、正在做的任务，以及下一个可以交给 B 验证的接口或样例。[可引用的 B/C 联调记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b1697e4043b5abb271a6c1b5bb63d0d3aaa327e6/docs/proj7-integration.md)
 
 ## 2026-12-05 · 双架构用户态块服务与重启验收

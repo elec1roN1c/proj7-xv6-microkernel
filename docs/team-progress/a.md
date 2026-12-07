@@ -1,5 +1,11 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-08 · 双客户端在主线文件服务换代后恢复
+
+A 对主线 `131bba4` 独立运行两架构共八次启动。两次普通对照、六次故障验收均通过。旧文件服务 PID 6 退出时一笔读取已投递、另一笔排队，替换服务 PID 11 接手，两位客户端均从各自的 `dup` 别名读到正确的后四字节，原描述符随后读到 EOF。第二轮交换客户端顺序，同样通过。[完整串口与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/8d7696e2b5414cb6d91b5897d6e60c13a4b6093a/tests/evidence/proj7-a-pairread/integrated-main/README.md)
+
+**下一步**　B 已收到正式单块写入及收据任务，C 已收到在途块请求换代任务。首份候选到达后，A 对固定 SHA 独立复验。B 的首个判据是成功回复前的原盘数据和收据属于同一请求，恢复后的共享偏移只推进一次。C 的首个判据是设备确认复位后，新代能重读已知块。[B 的交付任务](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4) · [C 的交付任务](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5)
+
 ## 2026-12-07 · PR #3 修复完成，读取基线已合入 main
 
 PR #3 已合并为 `9ae702e`。块服务在接收写载荷前检查内核来源、按逻辑设备长度校验块号，并在调用方撤销后继续服务。设备回复复位成功之前，内核保留旧 DMA 队列。快速轮询超时后改为按时钟节拍等待；永久无响应时块 I/O 将等待设备。[PR 与复审记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/3)
