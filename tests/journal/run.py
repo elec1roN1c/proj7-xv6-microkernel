@@ -16,7 +16,7 @@ READ_FIXTURE = "cat b-data b-receipt"
 
 
 class Guest:
-    def __init__(self, arch, kernel, image, serial, cpus=1):
+    def __init__(self, arch, kernel, image, serial, cpus=1, write_log=None):
         command = [f"qemu-system-{'riscv64' if arch == 'riscv' else 'loongarch64'}",
                    "-machine", "virt", "-kernel", str(kernel), "-smp", str(cpus),
                    "-nographic", "-monitor", "none"]
@@ -27,7 +27,12 @@ class Guest:
         else:
             command += ["-m", "1G", "-no-reboot", "-net", "none",
                         "-device", "virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0"]
-        command += ["-drive", f"file={image},if=none,format=raw,id=x0,cache=directsync"]
+        drive = f"file={image},if=none,format=raw,id=x0,cache=directsync"
+        if write_log is not None:
+            drive = (f"driver=blklogwrites,file.driver=raw,file.file.filename={image},"
+                     f"log.driver=file,log.filename={write_log},log-super-update-interval=1,"
+                     "if=none,id=x0,cache=directsync")
+        command += ["-drive", drive]
         self.serial = serial
         self.output = bytearray()
         self.log = serial.open("wb")
