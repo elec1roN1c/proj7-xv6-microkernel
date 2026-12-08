@@ -4,6 +4,7 @@
 #include "kernel/param.h"
 #include "kernel/stat.h"
 #include "kernel/svc.h"
+#include "kernel/svcproxy.h"
 #include "user/user.h"
 
 static union {
@@ -77,8 +78,19 @@ main(void)
     struct ipc_msg request;
     if(ipc_recv(&request) < 0)
       exit(1);
-    if(!(request.token & IPC_TOKEN_KERNEL) || request.op != SVC_FS_READ_INODE ||
-       read_request(&request) < 0)
+    if(!(request.token & IPC_TOKEN_KERNEL))
+      request.op = IPC_OP_ERROR;
+    else if(request.op == SVC_FS_READ_INODE){
+      if(read_request(&request) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FILE_WRITE || request.op == SVC_FILE_STATUS ||
+              request.op == SVC_FILE_ACK){
+      int result = fs_write_request(&request);
+      if(result == SVC_RESULT_UNKNOWN)
+        request.op = IPC_OP_ERROR;
+      else
+        request.args[3] = (long)result;
+    } else
       request.op = IPC_OP_ERROR;
     ipc_reply(&request);
   }

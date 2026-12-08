@@ -48,6 +48,7 @@ int dev_wait(int);
 int dev_ack(int, int);
 int svc_log(const char*, int);
 int fs_read_block(uint, void*);
+int fs_write_request(struct ipc_msg*);
 
 // ulib.c
 int stat(const char*, struct stat*);

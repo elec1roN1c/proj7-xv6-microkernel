@@ -70,3 +70,4 @@ entry("dev_wait");
 entry("dev_ack");
 entry("svc_log");
 entry("fs_read_block");
+entry("fs_write_request");

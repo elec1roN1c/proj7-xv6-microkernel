@@ -27,6 +27,7 @@ COMMON_OBJS = \
   $K/log.o \
   $K/sleeplock.o \
   $K/file.o \
+  $K/fswrite.o \
   $K/pipe.o \
   $K/exec.o \
   $K/sysfile.o

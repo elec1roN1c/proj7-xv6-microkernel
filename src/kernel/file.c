@@ -16,6 +16,16 @@
 #include "svc.h"
 
 struct devsw devsw[NDEV];
+
+// Reads hold inode locks across IPC. Drain them before dispatching a
+// serviced write, which takes its inode lock inside the service. Reads of
+// different inodes can queue together when no writer holds the gate.
+static struct {
+  struct spinlock lock;
+  int readers;
+  int writer;
+  int writers_waiting;
+} root_io;
 struct {
   struct spinlock lock;
   struct file file[NFILE];
@@ -25,6 +35,39 @@ void
 fileinit(void)
 {
   initlock(&ftable.lock, "ftable");
+  initlock(&root_io.lock, "root io");
+  fs_write_init();
+}
+
+void
+root_io_enter(int write)
+{
+  acquire(&root_io.lock);
+  if(write){
+    root_io.writers_waiting++;
+    while(root_io.writer || root_io.readers)
+      sleep(&root_io, &root_io.lock);
+    root_io.writers_waiting--;
+    root_io.writer = 1;
+  } else {
+    while(root_io.writer || root_io.writers_waiting)
+      sleep(&root_io, &root_io.lock);
+    root_io.readers++;
+  }
+  release(&root_io.lock);
+}
+
+void
+root_io_leave(int write)
+{
+  acquire(&root_io.lock);
+  if(write)
+    root_io.writer = 0;
+  else
+    root_io.readers--;
+  if(!root_io.readers)
+    wakeup(&root_io);
+  release(&root_io.lock);
 }
 
 // Allocate a file structure.
@@ -37,6 +80,8 @@ filealloc(void)
   for(f = ftable.file; f < ftable.file + NFILE; f++){
     if(f->ref == 0){
       f->ref = 1;
+      f->write_key = 0;
+      f->write_serial = 0;
       release(&ftable.lock);
       return f;
     }
@@ -160,14 +205,19 @@ fileread(struct file *f, uint64 addr, int n)
       return -1;
     r = devsw[f->major].read(1, addr, n);
   } else if(f->type == FD_INODE){
+    int root = f->ip->dev == ROOTDEV;
+    if(root)
+      root_io_enter(0);
     ilock(f->ip);
-    if(f->ip->dev == ROOTDEV && f->ip->fstype == FS_XV6 && f->ip->type == T_FILE)
+    if(root && f->ip->fstype == FS_XV6 && f->ip->type == T_FILE)
       r = read_root_file(f->ip, addr, f->off, n);
     else
       r = vfs_readi(f->ip, 1, addr, f->off, n);
     if(r > 0)
       f->off += r;
     iunlock(f->ip);
+    if(root)
+      root_io_leave(0);
   } else {
     panic("fileread");
   }
@@ -194,6 +244,18 @@ filewrite(struct file *f, uint64 addr, int n)
       return -1;
     ret = devsw[f->major].write(1, addr, n);
   } else if(f->type == FD_INODE){
+    int root = f->ip->dev == ROOTDEV;
+    if(root){
+      root_io_enter(1);
+      ilock(f->ip);
+      int routed = n > 0 && fs_write_eligible(f->ip, f->off, n);
+      iunlock(f->ip);
+      if(routed){
+        ret = fs_write_request(f, addr, n);
+        root_io_leave(1);
+        return ret;
+      }
+    }
     // write a few blocks at a time to avoid exceeding
     // the maximum log transaction size, including
     // i-node, indirect block, allocation blocks,
@@ -219,6 +281,8 @@ filewrite(struct file *f, uint64 addr, int n)
       i += r;
     }
     ret = (i == n ? n : -1);
+    if(root)
+      root_io_leave(1);
   } else {
     panic("filewrite");
   }

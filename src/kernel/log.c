@@ -42,9 +42,8 @@ struct log {
   int start;
   int outstanding; // how many FS sys calls are executing.
   int committing;  // in commit(), please wait.
-#ifdef PROJ7_JOURNAL_RECOVERY_TEST
   int exclusive;
-#endif
+  int exclusive_waiters;
   int dev;
   struct logheader lh;
 };
@@ -132,12 +131,10 @@ begin_op(void)
 {
   acquire(&log.lock);
   while(1){
-#ifdef PROJ7_JOURNAL_RECOVERY_TEST
-    if(log.exclusive){
+    if(log.exclusive || log.exclusive_waiters){
       sleep(&log, &log.lock);
       continue;
     }
-#endif
     if(log.committing){
       sleep(&log, &log.lock);
     } else if(log.lh.n + (log.outstanding+1)*MAXOPBLOCKS > LOGBLOCKS){
@@ -151,17 +148,26 @@ begin_op(void)
   }
 }
 
-#ifdef PROJ7_JOURNAL_RECOVERY_TEST
-// Give the probe its own transaction so end_op waits for this commit.
+// Do not group a request with other operations when its reply requires a
+// completed commit. Callers must enter without an inode or buffer lock.
 void
-journal_test_begin(void)
+begin_op_exclusive(void)
 {
   acquire(&log.lock);
+  log.exclusive_waiters++;
   while(log.outstanding || log.committing)
     sleep(&log, &log.lock);
+  log.exclusive_waiters--;
   log.exclusive = 1;
   log.outstanding = 1;
   release(&log.lock);
+}
+
+#ifdef PROJ7_JOURNAL_RECOVERY_TEST
+void
+journal_test_begin(void)
+{
+  begin_op_exclusive();
 }
 #endif
 
@@ -193,9 +199,7 @@ end_op(void)
     commit();
     acquire(&log.lock);
     log.committing = 0;
-#ifdef PROJ7_JOURNAL_RECOVERY_TEST
     log.exclusive = 0;
-#endif
     wakeup(&log);
     release(&log.lock);
   }
