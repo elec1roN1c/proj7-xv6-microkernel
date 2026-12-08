@@ -1,0 +1,462 @@
+[loongarch-driver.txt]
+Logs: /tmp/proj7-b-write-independent-ykKSx2/runs/loongarch
+Production src/: d9b7481fa2215e92df8b72738a73238ab47ecb80
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+
+[loongarch-disk.txt]
+before: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 46, 4, 1, 1) log_count=0
+commit: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+ack: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+
+[loongarch/ack/at-write.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/ack/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$
+
+[loongarch/ack/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[loongarch/ack/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel-fswack -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/ack/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=6 ino=46
+fswtrace: enter app=8 fs=6
+fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0
+fswtrace: reply fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4
+fswtrace: recv fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: cut-ack fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswsnap: ready
+go
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: leave app=8 fs=9 result=4
+fswcheck: end ret=4 fs=9
+fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=0
+fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1
+fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1
+fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=9 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[loongarch/before/at-read.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/before/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-read
+fswcheck: at-read PASS
+$
+
+[loongarch/before/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check-before
+fswcheck: check-before PASS
+$
+
+[loongarch/before/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel-fswbefore -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/before/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run-before
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=6 ino=46
+fswtrace: enter app=8 fs=6
+fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0
+fswtrace: cut-before fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0
+fswsnap: ready
+go
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0
+fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=-2
+fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2
+fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2
+fswtrace: leave app=8 fs=9 result=-1
+fswcheck: end ret=-1 fs=9
+fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=0
+fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=1
+fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1
+fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=5 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=5 result=0
+fswcheck: run-before PASS
+$
+
+[loongarch/observed/at-write.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/observed/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$
+
+[loongarch/observed/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[loongarch/observed/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel-fswtrace -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/observed/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=6 ino=46
+fswtrace: enter app=8 fs=6
+fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0
+fswtrace: cut fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4
+fswsnap: ready
+go
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0
+fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=4
+fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: leave app=8 fs=9 result=4
+fswcheck: end ret=4 fs=9
+fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=0
+fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1
+fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1
+fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=9 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=9 result=0
+fswcheck: run PASS
+$
+
+[loongarch/ordinary/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/ordinary/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[loongarch/ordinary/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/ordinary/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswcheck: begin pid=8 fs=6 ino=46
+fswcheck: end ret=4 fs=6
+fswcheck: run PASS
+$
+
+[loongarch/read-control/at-read.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/read-control/window-reboot.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-read
+fswcheck: at-read PASS
+$
+
+[loongarch/read-control/check.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$
+
+[loongarch/read-control/run.log]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-fswrite-_58n1p5n/src/kernel/kernel-fswreadtrace -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-b-write-independent-ykKSx2/runs/loongarch/read-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: cut-read fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswsnap: ready
+pc78a85b0
+fswiso: challenge fs=6 probe=2 nonce=3347744176
+fswiso: answer fs=6 probe=2 nonce=3347744176 count=1
+p0cc05b3e
+fswiso: challenge fs=6 probe=2 nonce=213932862
+fswiso: answer fs=6 probe=2 nonce=213932862 count=2
+go
+fswiso: release fs=6
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=9 ino=46
+fswcheck: end ret=4 fs=9
+fswcheck: run PASS
+$
+
+[loongarch-pair-driver.txt]
+loongarch ordinary PASS
+loongarch fault-1 PASS
+loongarch fault-2 PASS
+loongarch fault-3 PASS
+
+[loongarch-pair/candidate.txt]
+d9b7481fa2215e92df8b72738a73238ab47ecb80
+
+[loongarch-pair/fault-1.txt]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-os73t5j1/src/kernel/kernel-pairread -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-os73t5j1/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairread
+pairtrace: recv fs=6 app=9 ino=46 off=0 len=4
+pairtrace: delivered fs=6 app=9 ino=46 off=0 len=4
+pairtrace: queued fs=6 app=10 ino=47 off=0 len=4
+pairtrace: cut fs=6 app=9 ino=46 off=0 len=4
+pairtrace: restart supervisor=3 role=4
+pairtrace: recv fs=11 app=9 ino=46 off=0 len=4
+pairtrace: reply fs=11 app=9 ino=46 off=0 len=4
+pairtrace: recv fs=11 app=10 ino=47 off=0 len=4
+pairtrace: reply fs=11 app=10 ino=47 off=0 len=4
+pairtrace: recv fs=11 app=9 ino=46 off=4 len=4
+pairtrace: reply fs=11 app=9 ino=46 off=4 len=4
+pairtrace: recv fs=11 app=10 ino=47 off=4 len=4
+pairtrace: reply fs=11 app=10 ino=47 off=4 len=4
+pairread: verified pid=9 ino=46 head=A123 tail=a456 eof=0
+pairread: verified pid=10 ino=47 head=B123 tail=b456 eof=0
+pairread: PASS
+$
+
+[loongarch-pair/fault-2.txt]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-os73t5j1/src/kernel/kernel-pairread -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-os73t5j1/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairread reverse
+pairtrace: recv fs=6 app=9 ino=47 off=0 len=4
+pairtrace: delivered fs=6 app=9 ino=47 off=0 len=4
+pairtrace: queued fs=6 app=10 ino=46 off=0 len=4
+pairtrace: cut fs=6 app=9 ino=47 off=0 len=4
+pairtrace: restart supervisor=3 role=4
+pairtrace: recv fs=11 app=9 ino=47 off=0 len=4
+pairtrace: reply fs=11 app=9 ino=47 off=0 len=4
+pairtrace: recv fs=11 app=10 ino=46 off=0 len=4
+pairtrace: reply fs=11 app=10 ino=46 off=0 len=4
+pairtrace: recv fs=11 app=9 ino=47 off=4 len=4
+pairtrace: reply fs=11 app=9 ino=47 off=4 len=4
+pairtrace: recv fs=11 app=10 ino=46 off=4 len=4
+pairtrace: reply fs=11 app=10 ino=46 off=4 len=4
+pairread: verified pid=10 ino=46 head=A123 tail=a456 eof=0
+pairread: verified pid=9 ino=47 head=B123 tail=b456 eof=0
+pairread: PASS
+$
+
+[loongarch-pair/fault-3.txt]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-os73t5j1/src/kernel/kernel-pairread -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-os73t5j1/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairread
+pairtrace: recv fs=6 app=9 ino=46 off=0 len=4
+pairtrace: delivered fs=6 app=9 ino=46 off=0 len=4
+pairtrace: queued fs=6 app=10 ino=47 off=0 len=4
+pairtrace: cut fs=6 app=9 ino=46 off=0 len=4
+pairtrace: restart supervisor=3 role=4
+pairtrace: recv fs=11 app=9 ino=46 off=0 len=4
+pairtrace: reply fs=11 app=9 ino=46 off=0 len=4
+pairtrace: recv fs=11 app=10 ino=47 off=0 len=4
+pairtrace: reply fs=11 app=10 ino=47 off=0 len=4
+pairtrace: recv fs=11 app=9 ino=46 off=4 len=4
+pairtrace: reply fs=11 app=9 ino=46 off=4 len=4
+pairtrace: recv fs=11 app=10 ino=47 off=4 len=4
+pairtrace: reply fs=11 app=10 ino=47 off=4 len=4
+pairread: verified pid=9 ino=46 head=A123 tail=a456 eof=0
+pairread: verified pid=10 ino=47 head=B123 tail=b456 eof=0
+pairread: PASS
+$
+
+[loongarch-pair/ordinary.txt]
+qemu-system-loongarch64 -machine virt -kernel /tmp/proj7-pairread-os73t5j1/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-pairread-os73t5j1/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairread
+pairread: verified pid=9 ino=46 head=A123 tail=a456 eof=0
+pairread: verified pid=10 ino=47 head=B123 tail=b456 eof=0
+pairread: PASS
+$
