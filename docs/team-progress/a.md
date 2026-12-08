@@ -12,7 +12,9 @@ A 从 B 的生产提交 `d9b7481` 独立构建。先在 RISC-V 使用原版验�
 
 提交后丢回复时，两架构的停点盘在字节偏移 1088 均保留请求 4294967297 的收据。替换文件服务按原请求号查询并确认结果。主线 `2e2c893` 上的日志断电与实验写服务换代对照也已复跑，正式写入口在该旧基线上报告 `NOT REACHED`。[主线对照记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/9fd7f257f95c0c5ab32c7d655c0ffde44a65f358/tests/evidence/proj7-a-formal-write/integrated-controls/README.md)
 
-**下一步**　A 在干净的 `d9b7481` 上独立跑完整 `make verify-all`，将结果交给 B 准备合入审阅。C 继续交付块请求在途时的服务换代候选，提供固定提交、复位完成和新代重读同一已知块的串口记录。[B 的任务单](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4) · [C 的任务单](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5)
+**完整回归**　A 从同一生产提交干净导出，顺序跑完 `make verify-all`，用时 22 分 52 秒。兼容性矩阵 22/22，双架构块服务探测和空闲换代通过，三核完整 `usertests` 各 69/69。[输出、双架构串口与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/1ddb612171409b44632cf0cd1ce348cc3fc460bf/tests/evidence/proj7-a-formal-write/full-regression/README.md)
+
+**下一步**　已在任务单请 B 从 `b-filesystem-write` 提 PR。A 收到后先比对待合入的生产代码与已测提交，再审阅写入恢复和并发处理。等待 PR 期间，A 可在同宿主比较主线和候选的四字节覆写吞吐，分别跑单客户端和双客户端，核对被测写入经过正式服务。C 继续交付块请求在途时的服务换代候选，提供固定提交、复位完成和新代重读同一已知块的串口记录。[B 的任务单](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4) · [C 的任务单](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5)
 
 ## 2026-12-08 · 双客户端在主线文件服务换代后恢复
 
