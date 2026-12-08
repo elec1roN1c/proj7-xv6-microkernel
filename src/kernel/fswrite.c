@@ -31,8 +31,8 @@ struct receipt {
 };
 _Static_assert(sizeof(struct receipt) == 32, "root write receipt size");
 
-// root_io in file.c allows only one published request. The spinlock pins
-// the caller's context until the service stops using it, even on cancellation.
+// The root I/O writer gate serializes access to the receipt slot. A pending
+// request pins its open description until a caller confirms the decision.
 struct root_write {
   struct file *file;
   uint64 id;
@@ -41,11 +41,14 @@ struct root_write {
   uint count;
   int active;
   int started;
-  int result;
+  int written;
+  int offset_settled;
+  int decision;
 };
 static struct spinlock request_lock;
-static struct root_write *pending;
+static struct root_write pending;
 static uint last_key;
+static uint64 boot_receipt_id;
 
 void
 fs_write_init(void)
@@ -72,13 +75,26 @@ write_receipt(struct receipt *receipt)
   brelse(bp);
 }
 
+static int
+valid_receipt(struct receipt *receipt)
+{
+  return receipt->magic == RECEIPT_MAGIC &&
+         (receipt->state == RECEIPT_COMMITTED || receipt->state == RECEIPT_ACKED) &&
+         SVC_FILE_KEY(receipt->id) && (uint)receipt->id && receipt->inum &&
+         receipt->offset / BSIZE < MAXFILE &&
+         receipt->count && receipt->count <= BSIZE - receipt->offset % BSIZE &&
+         receipt->result == (int)receipt->count;
+}
+
 void
 fs_write_seed(void)
 {
   struct receipt receipt = read_receipt();
   // Only this one record survives reboot. New opens cannot reuse its ID.
-  if(receipt.magic == RECEIPT_MAGIC)
+  if(valid_receipt(&receipt)){
     last_key = SVC_FILE_KEY(receipt.id);
+    boot_receipt_id = receipt.id;
+  }
 }
 
 // Caller holds the inode lock. A file with existing bytes in the selected
@@ -119,14 +135,20 @@ commit_write(struct root_write *request, char *bytes)
 static int
 resolve_write(struct root_write *request, int op, long expected)
 {
+  static const struct receipt empty;
   struct receipt receipt = read_receipt();
   int result = SVC_NOT_COMMITTED;
-  if(receipt.magic == RECEIPT_MAGIC && receipt.id == request->id){
-    if(receipt.inum != request->file->ip->inum || receipt.offset != request->offset ||
-       receipt.count != request->count || receipt.result != request->count ||
-       (receipt.state != RECEIPT_COMMITTED && receipt.state != RECEIPT_ACKED))
+  if(memcmp(&receipt, &empty, sizeof(receipt)) != 0){
+    if(!valid_receipt(&receipt))
       return SVC_RESULT_UNKNOWN;
-    result = receipt.result;
+    if(receipt.id == request->id){
+      if(receipt.inum != request->file->ip->inum || receipt.offset != request->offset ||
+         receipt.count != request->count)
+        return SVC_RESULT_UNKNOWN;
+      result = receipt.result;
+    } else if(receipt.state != RECEIPT_ACKED && receipt.id != boot_receipt_id){
+      return SVC_RESULT_UNKNOWN;
+    }
   }
   if(op == SVC_FILE_ACK){
     if(expected != result)
@@ -166,8 +188,8 @@ sys_fs_write_request(void)
     return SVC_RESULT_UNKNOWN;
 
   acquire(&request_lock);
-  struct root_write *request = pending;
-  if(!request || request->active || request->caller != msg.sender ||
+  struct root_write *request = &pending;
+  if(!request->file || request->active || request->caller != msg.sender ||
      request->id != msg.args[0] || request->offset != msg.args[1] ||
      request->count != msg.args[2] || (size && request->started)){
     release(&request_lock);
@@ -183,7 +205,7 @@ sys_fs_write_request(void)
 
   acquire(&request_lock);
   if(size)
-    request->result = result;
+    request->written = result;
   request->active = 0;
   wakeup(request);
   release(&request_lock);
@@ -196,7 +218,7 @@ exchange(struct root_write *request, int op, int expected, char *data)
   for(;;){
     int pid = svc_wait_ready(SVC_FS);
     if(pid < 0 || killed(myproc()))
-      return SVC_RESULT_UNKNOWN;
+      return op == SVC_FILE_WRITE ? SVC_NOT_COMMITTED : SVC_RESULT_UNKNOWN;
     struct ipc_msg msg = {
       .op = op, .args = {request->id, request->offset, request->count, (long)expected},
     };
@@ -219,11 +241,54 @@ exchange(struct root_write *request, int op, int expected, char *data)
   }
 }
 
+static int
+finish_write(struct root_write *request, int result)
+{
+  // A cancelled sender may return from IPC before the service leaves the
+  // transaction. Quiesce it before updating the shared offset or the owner.
+  acquire(&request_lock);
+  while(request->active)
+    sleep(request, &request_lock);
+  request->caller = myproc()->pid;
+  int written = request->written;
+  release(&request_lock);
+
+  if(written > 0 && !request->offset_settled){
+    request->file->off += written;
+    request->offset_settled = 1;
+  }
+  if(request->decision == SVC_RESULT_UNKNOWN){
+    if(result == SVC_RESULT_UNKNOWN)
+      result = exchange(request, SVC_FILE_STATUS, 0, 0);
+    // For a live kernel, the service's completed transaction must agree
+    // with the reply before the receipt can be acknowledged.
+    if(result == (written > 0 ? written : SVC_NOT_COMMITTED))
+      request->decision = result;
+  }
+  int decision = request->decision;
+  int acknowledged = decision != SVC_RESULT_UNKNOWN &&
+                     exchange(request, SVC_FILE_ACK, decision, 0) == decision;
+
+  acquire(&request_lock);
+  while(request->active)
+    sleep(request, &request_lock);
+  request->caller = 0;
+  struct file *file = request->file;
+  if(acknowledged)
+    request->file = 0;
+  release(&request_lock);
+  if(acknowledged)
+    fileclose(file);
+  return acknowledged ? decision : SVC_RESULT_UNKNOWN;
+}
+
 int
 fs_write_request(struct file *file, uint64 addr, int count)
 {
   char data[BSIZE];
   struct proc *p = myproc();
+  if(pending.file && finish_write(&pending, SVC_RESULT_UNKNOWN) == SVC_RESULT_UNKNOWN)
+    return SVC_RESULT_UNKNOWN;
   if(copyin(p->pagetable, data, addr, count) < 0)
     return -1;
   if(!file->write_key){
@@ -233,30 +298,16 @@ fs_write_request(struct file *file, uint64 addr, int count)
   }
   if(file->write_serial == 0xffffffffU)
     return -1;
-  struct root_write request = {
+  filedup(file);
+  acquire(&request_lock);
+  pending = (struct root_write){
     .file = file, .id = ((uint64)file->write_key << 32) | ++file->write_serial,
     .caller = p->pid, .offset = file->off, .count = count,
-    .result = SVC_NOT_COMMITTED,
+    .decision = SVC_RESULT_UNKNOWN,
   };
-  acquire(&request_lock);
-  pending = &request;
   release(&request_lock);
 
-  int result = exchange(&request, SVC_FILE_WRITE, 0, data);
-  if(result == SVC_RESULT_UNKNOWN)
-    result = exchange(&request, SVC_FILE_STATUS, 0, 0);
-  if(result != SVC_RESULT_UNKNOWN &&
-     exchange(&request, SVC_FILE_ACK, result, 0) != result)
-    result = SVC_RESULT_UNKNOWN;
-
-  acquire(&request_lock);
-  // A killed caller can leave IPC while the service is committing its
-  // request. Wait before freeing the stack or exposing the shared offset.
-  while(request.active)
-    sleep(&request, &request_lock);
-  pending = 0;
-  if(request.result > 0)
-    file->off += request.result;
-  release(&request_lock);
+  int result = exchange(&pending, SVC_FILE_WRITE, 0, data);
+  result = finish_write(&pending, result);
   return result == SVC_NOT_COMMITTED ? -1 : result;
 }
