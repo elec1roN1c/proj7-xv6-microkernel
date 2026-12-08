@@ -25,7 +25,8 @@ def receipt_bytes(image):
         return disk.read(32)
 
 
-def measure(arch, kernel, fixture, disk, logs, clients, receipt_before_reboot=None, write_log=None):
+def measure(arch, kernel, fixture, disk, logs, clients, receipt_before_reboot=None, write_log=None,
+            phase_profile=False):
     shutil.copyfile(fixture, disk)
     with Guest(arch, kernel, disk, logs.with_suffix(".log"), cpus=3, write_log=write_log) as guest:
         guest.wait_for(b"\n$ ")
@@ -34,6 +35,8 @@ def measure(arch, kernel, fixture, disk, logs, clients, receipt_before_reboot=No
         start = time.monotonic_ns()
         raw = guest.shell(f"writebench run {clients}")
         elapsed = time.monotonic_ns() - start
+        if phase_profile:
+            raw = re.sub(rb"^wbphase [^\n]*\n", b"", raw, flags=re.M)
         expected = rf"writebench run {clients}\nwritebench: clients={clients} writes=256 bytes=1024 ticks=(\d+)\n\$ "
         result = re.fullmatch(expected, raw.decode())
         if not result:
@@ -48,13 +51,15 @@ def measure(arch, kernel, fixture, disk, logs, clients, receipt_before_reboot=No
     return int(result[1]), elapsed
 
 
-def build(arch, candidate, work, log_path):
+def build(arch, candidate, work, log_path, patch=None):
     git = ["git", "-C", str(HERE.parents[1])]
     sha = subprocess.check_output([*git, "rev-parse", "--verify", "--end-of-options",
                                    candidate + "^{commit}"], text=True).strip()
     archive = subprocess.check_output([*git, "archive", sha, "src"])
     with tarfile.open(fileobj=io.BytesIO(archive)) as files:
         files.extractall(work, filter="data")
+    if patch is not None:
+        subprocess.run(["git", "apply", str(patch)], cwd=work, check=True)
     src = work / "src"
     # Add the benchmark to the private guest image only.
     shutil.copyfile(HERE / "writebench.c", src / "user/writebench.c")

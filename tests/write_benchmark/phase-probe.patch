@@ -1,0 +1,89 @@
+--- a/src/kernel/fswrite.c
++++ b/src/kernel/fswrite.c
+@@ -221,2 +221,58 @@
+
++struct wb_phase {
++  uint64 elapsed;
++  uint64 commit_time;
++  int calls;
++  int commits;
++  int blocks;
++};
++static struct wb_phase profile[2];
++// The candidate's root writer gate spans both exchanges. Only exclusive
++// log commits from the active four-byte request contribute to its bucket.
++static struct wb_phase *current_phase;
++
++uint64
++wb_clock(void)
++{
++#ifdef ARCH_LOONGARCH
++  uint64 tick;
++  asm volatile("rdtime.d %0, $zero" : "=r"(tick) :: "memory");
++  return tick;
++#else
++  return r_time();
++#endif
++}
++
++void
++wb_log_commit(int blocks, uint64 elapsed)
++{
++  if(current_phase){
++    current_phase->commits++;
++    current_phase->blocks += blocks;
++    current_phase->commit_time += elapsed;
++  }
++}
++
++static int
++profile_exchange(struct root_write *request, int op, int expected, char *data)
++{
++  if(request->count != 4)
++    return exchange(request, op, expected, data);
++  struct wb_phase *bucket = &profile[op == SVC_FILE_ACK];
++  current_phase = bucket;
++  uint64 start = wb_clock();
++  int rc = exchange(request, op, expected, data);
++  bucket->elapsed += wb_clock() - start;
++  current_phase = 0;
++  bucket->calls++;
++  if(op == SVC_FILE_ACK && bucket->calls == 256){
++    for(int i = 0; i < 2; i++){
++      struct wb_phase *b = &profile[i];
++      printf("wbphase %d calls %d elapsed %lu commit %lu tx %d blocks %d\n",
++             i, b->calls, b->elapsed, b->commit_time, b->commits, b->blocks);
++    }
++  }
++  return rc;
++}
++
+ int
+@@ -244,3 +300,3 @@
+
+-  int result = exchange(&request, SVC_FILE_WRITE, 0, data);
++  int result = profile_exchange(&request, SVC_FILE_WRITE, 0, data);
+   if(result == SVC_RESULT_UNKNOWN)
+@@ -248,3 +304,3 @@
+   if(result != SVC_RESULT_UNKNOWN &&
+-     exchange(&request, SVC_FILE_ACK, result, 0) != result)
++     profile_exchange(&request, SVC_FILE_ACK, result, 0) != result)
+     result = SVC_RESULT_UNKNOWN;
+--- a/src/kernel/log.c
++++ b/src/kernel/log.c
+@@ -223,2 +223,5 @@
+
++extern uint64 wb_clock(void);
++extern void wb_log_commit(int, uint64);
++
+ static void
+@@ -227,2 +230,4 @@
+   if (log.lh.n > 0) {
++    int blocks = log.lh.n;
++    uint64 start = log.exclusive ? wb_clock() : 0;
+     write_log();     // Write modified blocks from cache to log
+@@ -239,2 +244,4 @@
+     write_head();    // Erase the transaction from the log
++    if(log.exclusive)
++      wb_log_commit(blocks, wb_clock() - start);
+   }
