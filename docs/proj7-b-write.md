@@ -87,4 +87,4 @@ git worktree remove --force "$out/a"
 
 第一版允许 `O_TRUNC` 在选择写入路径后释放目标块，导致 `truncate3` 里的 10 字节写入偶尔返回 -1。截断现在与根盘写入共用互斥范围，并在事务外取锁。早期修复还把并发读取串行化，A 的 `pairread` 故障内核等待第二个读请求入队时超时。改为共享读和独占写之后，两个读请求可以在不同 inode 上分别保持已投递和排队状态，两个架构均复验通过。
 
-本次由 Codex 辅助起草代码、补充故障用例和整理结果。实现沿用团队议定的收据协议、IPC 和块服务。A 对本候选的独立复验另行记录。
+本次由 Codex 辅助起草代码、补充故障用例和整理结果。实现沿用团队议定的收据协议、IPC 和块服务。A 随后从同一生产提交独立完成[双架构故障窗口验收](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/3b94e0d88bc162c596fee1b2ef3957b17ac24228/tests/evidence/proj7-a-formal-write/first-candidate/README.md)和[完整回归](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/1ddb612171409b44632cf0cd1ce348cc3fc460bf/tests/evidence/proj7-a-formal-write/full-regression/README.md)。
