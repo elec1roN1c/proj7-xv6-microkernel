@@ -1,5 +1,19 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-08 · B 的正式单块写入通过 A 的故障窗口验收
+
+A 从 B 的生产提交 `d9b7481` 独立构建。先在 RISC-V 使用原版验收工具重跑“事务已提交、WRITE 回复前退出”，再按照交接提交 `f8db5d2` 复跑 RISC-V 和 LoongArch 的三个故障窗口，六项全部通过。两架构另各跑一次普通双客户端读取和三次读取换代，八次启动均通过。[双架构串口、停点盘、重启盘及校验和](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/3b94e0d88bc162c596fee1b2ef3957b17ac24228/tests/evidence/proj7-a-formal-write/first-candidate/README.md)
+
+| 退出时机 | 原写入返回 | 退出时磁盘 | 同一打开文件的别名追加一次，再重启 |
+| --- | ---: | --- | --- |
+| 提交前 | -1 | `head`，无收据 | 从偏移 4 写，读回 `head!` |
+| 提交后、WRITE 回复前 | 4 | `headtail`，原请求收据待 ACK | 从偏移 8 写，读回 `headtail!` |
+| ACK 落盘、回复前 | 4 | `headtail`，原请求收据已 ACK | 从偏移 8 写，读回 `headtail!` |
+
+提交后丢回复时，两架构的停点盘在字节偏移 1088 均保留请求 4294967297 的收据。替换文件服务按原请求号查询并确认结果。主线 `2e2c893` 上的日志断电与实验写服务换代对照也已复跑，正式写入口在该旧基线上报告 `NOT REACHED`。[主线对照记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/9fd7f257f95c0c5ab32c7d655c0ffde44a65f358/tests/evidence/proj7-a-formal-write/integrated-controls/README.md)
+
+**下一步**　A 在干净的 `d9b7481` 上独立跑完整 `make verify-all`，将结果交给 B 准备合入审阅。C 继续交付块请求在途时的服务换代候选，提供固定提交、复位完成和新代重读同一已知块的串口记录。[B 的任务单](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4) · [C 的任务单](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5)
+
 ## 2026-12-08 · 双客户端在主线文件服务换代后恢复
 
 A 对主线 `131bba4` 独立运行两架构共八次启动。两次普通对照、六次故障验收均通过。旧文件服务 PID 6 退出时一笔读取已投递、另一笔排队，替换服务 PID 11 接手，两位客户端均从各自的 `dup` 别名读到正确的后四字节，原描述符随后读到 EOF。第二轮交换客户端顺序，同样通过。[完整串口与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/8d7696e2b5414cb6d91b5897d6e60c13a4b6093a/tests/evidence/proj7-a-pairread/integrated-main/README.md)
