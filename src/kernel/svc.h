@@ -15,6 +15,9 @@
 #define SVC_BLOCK_READ  1
 #define SVC_BLOCK_WRITE 2
 #define SVC_BLOCK_PROBE 3
+// Test-only: arm the next block request to exit at a selected fault
+// point.  The production service does not implement this operation.
+#define SVC_BLOCK_ARM   100
 
 #define SVC_CONSOLE_CHUNK 64
 

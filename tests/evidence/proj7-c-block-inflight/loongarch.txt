@@ -1,0 +1,39 @@
+qemu-system-loongarch64 -machine virt -kernel kernel/kernel -m 1G -smp 3 -nographic -no-reboot -net none -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ blkinflight
+svc: svcblock: fault before kick
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: read point=1 old=5 new=9 magic=0x10203040
+svc: svcblock: fault after kick
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: read point=2 old=9 new=10 magic=0x10203040
+svc: svcblock: fault after completion
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: read point=3 old=10 new=11 magic=0x10203040
+svc: svcblock: fault before kick
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: write point=1 old=11 new=12 block=65535
+svc: svcblock: fault after kick
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: write point=2 old=12 new=13 block=65535
+svc: svcblock: fault after completion
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: write point=3 old=13 new=14 block=65535
+blkinflight: PASS
+$ 

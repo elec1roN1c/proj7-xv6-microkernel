@@ -28,6 +28,21 @@ bash tests/block_svc/run.sh loongarch
 
 原始日志在 `logs/<架构>.log`。
 
+## 在途换代（proj7 C · issue #5）
+
+`run_inflight.py` 把 `src/` 复制到临时目录，在测试构建的 `svcblock` 中注入
+`SVC_BLOCK_ARM` 和三个故障点：`dev_kick` 前、`dev_kick` 后、完成回收后但
+`ipc_reply` 前。`blkinflight` 在每个点之后等待替换代 READY，再读回同一块 1
+（xv6 超级块）并校验 magic；随后对 `FAT32DEV` 的 scratch 块做写/读校验。
+
+```sh
+python3 tests/block_svc/run_inflight.py /tmp/proj7-c-inflight-riscv --arch riscv
+python3 tests/block_svc/run_inflight.py /tmp/proj7-c-inflight-loongarch --arch loongarch
+```
+
+双架构证据与结果表见 `../evidence/proj7-c-block-inflight/`。注入副本仅对本次
+测试放开用户写准入；生产 `svcblock` 的写准入不变。
+
 ## 块服务审查回归
 
 在开发容器内从仓库根目录运行以下命令。宿主测试将实际服务循环链接到内存中的设备与 IPC 替身。每个架构配置各执行十次请求，逐次核对返回值、换算后的扇区、附件访问次数和队列提交次数。第一位客户端的回复返回失效，后续客户端由同一轮服务循环处理。另用仓库的来宾 IPC 测试核对真实调用方退出后的回复行为。

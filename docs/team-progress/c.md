@@ -1,5 +1,45 @@
 # C · 驱动与验证
 
+## 2026-12-09 · 块请求在途时的服务换代（读 + 写，双架构）
+
+已认领 issue #5。在最新主线（PR #3 合入后的块服务）上验证了“块请求在途时
+终止服务、监管器拉起替换代、新代重读同一已知块”的完整路径。
+
+**故障点**　测试构建的 `svcblock` 支持 `SVC_BLOCK_ARM`，在下列位置退出：
+`dev_kick` 之前（请求未提交）、`dev_kick` 之后（设备在途）、完成回收后
+`ipc_reply` 之前（回复丢失）。注入只发生在临时源码副本；生产 `svcblock`
+不实现 ARM，写准入检查保持 PR #3 的状态。
+
+**结果**　两个架构各完成六个场景（读 3 + 写 3），全部通过：
+
+| 架构 | 读：点 1/2/3 old→new | 读回 | 写：点 1/2/3 old→new | 写后读 |
+|---|---|---|---|---|
+| RISC-V | 5→9 / 9→10 / 10→11 | magic `0x10203040` | 11→12 / 12→13 / 13→14 | 块 65535 逐字节一致 |
+| LoongArch | 5→9 / 9→10 / 10→11 | magic `0x10203040` | 11→12 / 12→13 / 13→14 | 块 65535 逐字节一致 |
+
+读场景每次等待新代 READY 后直接读 `ROOTDEV` 块 1；写场景把在途写按“未知”
+处理，新代重新写 `FAT32DEV` 块 65535 并读回校验。设备复位完成前旧 DMA 的
+保留由 A 的 `51fa658` 处理，本轮未观察到复位未完成就初始化新队列。
+
+**候选与复跑**　候选为 `c-block-inflight` 分支上本页所在提交。串口与判定器
+输出在[证据目录](../../tests/evidence/proj7-c-block-inflight/README.md)。
+复跑：
+
+```sh
+python3 tests/block_svc/run_inflight.py /tmp/proj7-c-inflight-riscv --arch riscv
+python3 tests/block_svc/run_inflight.py /tmp/proj7-c-inflight-loongarch --arch loongarch
+```
+
+**边界**　这是直接块客户端的验收，不经过内核 VFS；正式 `SVC_FS` 写入与
+收据/STATUS 语义仍由 B 的服务验收。写入场景不宣称断电崩溃一致性。
+
+**下一步**　请 A 在固定 SHA 上独立复验；C 继续把在途换代接入正式文件服务
+的写路径，并补性能对照。
+
+**AI 使用**　本轮由 Claude Code 阅读 issue #5 与 PR #3 修正，设计三个在途
+故障点、`blkinflight` 客户端和临时源码注入脚本，并在双架构 QEMU 上执行；
+人工复验与 A 的独立复跑待补。
+
 ## 2026-12-08 · A 发给 C 的阶段交接
 
 用户态块读、空闲重启及集成版的 LoongArch 完整 `usertests` 均已通过。请接续验证块请求在途时的换代，先交 RISC-V 一笔真实读取的故障点、候选 SHA、原始串口和同块重读结果，再扩展到写入及 LoongArch。请在任务中回复认领或阻塞点，后续在本页记录实际进展。[指派给 newpeoplecoming 的任务及验收条件](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5)

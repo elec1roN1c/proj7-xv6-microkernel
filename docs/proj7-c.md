@@ -124,10 +124,22 @@ bash tests/block_svc/run.sh loongarch
   的单命令超时已调到 600 秒，并把该耗时写进用例说明。这是 IPC 隔离的
   已知代价，性能对照另行测量。
 
-## 8. 边界与后续
+## 8. 在途换代验收
 
-- 当前只实现“空闲杀死”重启；提交前/完成后/回复前三个窗口、SMP 并发杀死
-  与性能对照尚未完成。
+`tests/block_svc/run_inflight.py` 在临时源码副本中给 `svcblock` 注入
+`SVC_BLOCK_ARM`，在三个位置终止服务：`dev_kick` 前、`dev_kick` 后、
+完成回收后 `ipc_reply` 前。`blkinflight` 每个点之后等待新代 READY，再读
+`ROOTDEV` 块 1 校验超级块 magic；写场景用 `FAT32DEV` 块 65535 作 scratch，
+把在途写按未知处理，新代重新写入并逐字节读回。
+
+双架构各六个场景通过（读 3 + 写 3），旧/新代 PID 与串口见
+[证据目录](../tests/evidence/proj7-c-block-inflight/README.md)。注入副本仅
+对本次测试放开用户写准入；生产 `svcblock` 的准入检查不变。
+
+## 9. 边界与后续
+
+- 读/写三个在途窗口已在双架构直接块客户端上通过；正式 `SVC_FS` 写入、
+  SMP 并发杀死与性能对照尚未完成。
 - 控制台目前是发送服务（内核仍持有 UART 寄存器、中断与输入编辑）；完整
   TX/RX 用户态、panic 边界与重启恢复待做。
 - 无 IOMMU：QEMU virt 使用物理地址 DMA。本期把服务视为构建期可信代码，
