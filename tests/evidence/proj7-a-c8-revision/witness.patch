@@ -1,0 +1,11 @@
+diff --git a/src/user/blkinflight.c b/src/user/blkinflight.c
+index 83d536f..144b3a7 100644
+--- a/src/user/blkinflight.c
++++ b/src/user/blkinflight.c
+@@ -134 +134,3 @@ writepoint(int point)
+-  if(memcmp(wbuf, rbuf, BSIZE) != 0)
++  if(memcmp(wbuf, rbuf, BSIZE) != 0){
++    printf("A witness point=%d actual=%d expected=%d bytes=%d\n", point,
++           (unsigned char)rbuf[0], (unsigned char)wbuf[0], BSIZE);
+@@ -135,0 +138 @@ writepoint(int point)
++  }
