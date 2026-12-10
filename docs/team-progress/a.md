@@ -1,5 +1,11 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-10 · C 的 PR #8 复审
+
+A 从 `7cfb9f69` 在 RISC-V 和 LoongArch 重新跑完三读三写，共 12 项通过。普通构建的完整 usertests 每架构 69/69。新增漏写对照揭示了原判定的盲点：让第二个窗口的旧写和新代写均不改变临时块，盘上仍有第一窗口的数据，两架构都报 PASS。将新代数据改为各窗口独立的模式，同一对照两架构均在点 2 正确报错；移除模拟故障后两架构均通过。[四组实验、补丁与串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/d77ff91c73ef9f9781bc119ea0ef89ac85e96507/tests/evidence/proj7-a-pr8-review/README.md)
+
+**复审结论与下一步**　A 已向 #8 提交修改请求。C 需修正写入判定，把“索引已发布、尚未通知”与真正的发布前窗口区分开，并明确点 3 对设备完成状态的要求。待 C 回传修订 SHA 后，A 以正常设备与模拟漏写两组结果复审。B、C 的生产文件写联测可并行。[正式评审与行内意见](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/8#pullrequestreview-6275200368)
+
 ## 2026-12-10 · B 写入修订复审及 C 块服务换代独立验收
 
 | 交付 | A 的实测与处理 |
