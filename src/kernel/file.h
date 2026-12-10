@@ -9,6 +9,8 @@ struct file {
   struct svcproxy *proxy; // FD_PROXY or FD_PROXYCTL
   struct inode *ip;  // FD_INODE and FD_DEVICE
   uint off;          // FD_INODE
+  uint write_key;    // shared by dup and fork
+  uint write_serial;
   short major;       // FD_DEVICE
 };
 
