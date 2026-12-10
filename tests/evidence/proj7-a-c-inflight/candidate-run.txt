@@ -1,0 +1,59 @@
+Logs: /work/out/c-original
+== xv6 VFS Test Runner: block-inflight-riscv ==
+[case] commands: /tmp/proj7-block-inflight-3qa4zcqe/commands.txt
+[case] raw log:  /work/out/c-original/riscv-serial.log
+[case] arch:     riscv
+
+[01/01] blkinflight
+
+[expect-count:PASS] svcblock: fault before kick: 2/2
+[expect-count:PASS] svcblock: fault after kick: 2/2
+[expect-count:PASS] svcblock: fault after completion: 2/2
+[expect-count:PASS] blkinflight: read point=1: 1/1
+[expect-count:PASS] blkinflight: read point=2: 1/1
+[expect-count:PASS] blkinflight: read point=3: 1/1
+[expect-count:PASS] blkinflight: write point=1: 1/1
+[expect-count:PASS] blkinflight: write point=2: 1/1
+[expect-count:PASS] blkinflight: write point=3: 1/1
+[expect-count:PASS] blkinflight: PASS: 1/1
+[reject:OK] blkinflight: read point=1 failed
+[reject:OK] blkinflight: read point=2 failed
+[reject:OK] blkinflight: read point=3 failed
+[reject:OK] blkinflight: write point=1 failed
+[reject:OK] blkinflight: write point=2 failed
+[reject:OK] blkinflight: write point=3 failed
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /work/out/c-original/riscv-serial.log
+block in-flight: PASS (riscv)
+== xv6 VFS Test Runner: block-inflight-loongarch ==
+[case] commands: /tmp/proj7-block-inflight-3qa4zcqe/commands.txt
+[case] raw log:  /work/out/c-original/loongarch-serial.log
+[case] arch:     loongarch
+
+[01/01] blkinflight
+
+[expect-count:PASS] svcblock: fault before kick: 2/2
+[expect-count:PASS] svcblock: fault after kick: 2/2
+[expect-count:PASS] svcblock: fault after completion: 2/2
+[expect-count:PASS] blkinflight: read point=1: 1/1
+[expect-count:PASS] blkinflight: read point=2: 1/1
+[expect-count:PASS] blkinflight: read point=3: 1/1
+[expect-count:PASS] blkinflight: write point=1: 1/1
+[expect-count:PASS] blkinflight: write point=2: 1/1
+[expect-count:PASS] blkinflight: write point=3: 1/1
+[expect-count:PASS] blkinflight: PASS: 1/1
+[reject:OK] blkinflight: read point=1 failed
+[reject:OK] blkinflight: read point=2 failed
+[reject:OK] blkinflight: read point=3 failed
+[reject:OK] blkinflight: write point=1 failed
+[reject:OK] blkinflight: write point=2 failed
+[reject:OK] blkinflight: write point=3 failed
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /work/out/c-original/loongarch-serial.log
+block in-flight: PASS (loongarch)

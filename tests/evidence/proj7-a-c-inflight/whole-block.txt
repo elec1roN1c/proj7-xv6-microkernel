@@ -1,0 +1,8 @@
+7cfb9f69f539f8a83bea368ecf04848a6f15e6b0 riscv ROOTDEV block 1 SHA-256 c2862a4f4c71c74c67c026d65b976628181e9710b32b7c1c859b9f05872634a8
+pre-publish 5 -> 9 reset=0 before map and ready; full 1024 bytes PASS
+post-kick 9 -> 10 reset=0 before map and ready; full 1024 bytes PASS
+used-ok 10 -> 11 reset=0 before map and ready; full 1024 bytes PASS
+7cfb9f69f539f8a83bea368ecf04848a6f15e6b0 loongarch ROOTDEV block 1 SHA-256 c2862a4f4c71c74c67c026d65b976628181e9710b32b7c1c859b9f05872634a8
+pre-publish 5 -> 9 reset=0 before map and ready; full 1024 bytes PASS
+post-kick 9 -> 10 reset=0 before map and ready; full 1024 bytes PASS
+used-ok 10 -> 11 reset=0 before map and ready; full 1024 bytes PASS

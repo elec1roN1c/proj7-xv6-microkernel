@@ -1,0 +1,99 @@
+--- a/src/kernel/dev.c
++++ b/src/kernel/dev.c
+@@ -180,4 +180,5 @@
+     }
+     resetdevice(s);
++    printf("block-reset old=%d status=%u\n", p->pid, resetstatus(s));
+     for(int j = 0; j < s->dma_pages; j++)
+       if(s->dma[j])
+--- a/src/user/svcblock.c
++++ b/src/user/svcblock.c
+@@ -20,4 +20,5 @@
+ static char bounce[BSIZE];
+ static uint16 used_seen;
++static int read_cut;
+
+ #ifdef ARCH_LOONGARCH
+@@ -332,4 +333,8 @@
+   a->ring[a->idx % NUM] = 0;
+   __sync_synchronize();
++  if(read_cut == 1){
++    logmsg("block-cut pre-publish\n");
++    exit(1);
++  }
+   a->idx += 1;
+   __sync_synchronize();
+@@ -338,4 +343,8 @@
+     return -2;
+
++  if(read_cut == 2){
++    logmsg("block-cut post-kick\n");
++    exit(1);
++  }
+   for(;;){
+     if(dev_wait(DEV_BLOCK) < 0)
+@@ -358,4 +367,8 @@
+     return -2;
+
++  if(read_cut == 3 && status == 0){
++    logmsg("block-cut used-ok\n");
++    exit(1);
++  }
+   return status == 0 ? 0 : -1;
+ }
+@@ -364,4 +377,9 @@
+ handle(struct ipc_msg *m)
+ {
++  if(m->op == SVC_BLOCK_ARM){
++    read_cut = m->args[0];
++    m->args[0] = 0;
++    return 0;
++  }
+   if(m->op == SVC_BLOCK_PROBE){
+     m->args[0] = 0;
+--- a/src/user/blkinflight.c
++++ b/src/user/blkinflight.c
+@@ -83,5 +83,19 @@
+   char buf[BSIZE];
+   int old = findblock(-1);
+-  if(old < 0 || arm(old, point) < 0)
++  static char reference[BSIZE];
++  if(old < 0 || readblock(old, ROOTDEV, 1, reference) != 0)
++    return -1;
++  char hex[65];
++  const char *digits = "0123456789abcdef";
++  for(int i = 0; i < BSIZE; i += 32){
++    for(int j = 0; j < 32; j++){
++      uchar b = reference[i + j];
++      hex[2*j] = digits[b >> 4];
++      hex[2*j+1] = digits[b & 15];
++    }
++    hex[64] = 0;
++    printf("block-reference %d %s\n", point, hex);
++  }
++  if(arm(old, point) < 0)
+     return -1;
+
+@@ -92,5 +106,5 @@
+   int now = findblock(old);
+   if(now < 0 || readblock(now, ROOTDEV, 1, buf) < 0 ||
+-     ((struct superblock*)buf)->magic != 0x10203040)
++     memcmp(reference, buf, BSIZE) != 0 || ((struct superblock*)buf)->magic != 0x10203040)
+     return -1;
+   printf("blkinflight: read point=%d old=%d new=%d magic=0x%x\n",
+@@ -130,5 +144,5 @@
+
+ int
+-main(void)
++main(int argc, char **argv)
+ {
+   for(int point = 1; point <= 3; point++)
+@@ -138,4 +152,8 @@
+     }
+
++  if(argc == 2 && strcmp(argv[1], "read") == 0){
++    printf("block-read PASS\n");
++    exit(0);
++  }
+   for(int point = 1; point <= 3; point++)
+     if(writepoint(point) < 0){
