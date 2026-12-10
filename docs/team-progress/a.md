@@ -1,5 +1,13 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-10 · #6 已合入主线，#8 修订已独立复验并批准
+
+**根盘单块写入**　#6 通过 GitHub 合入 `main`，合并提交 `f43ba42` 的生产源码树与已批准的 `937599e` 相同。合并后在双架构复跑原写者退出交接、别名读 EOF 与同盘重启，通过。ext2 分支 `3042863` 与该主线可无冲突合并，预期合并结果的生产代码与已验候选一致。已通知 B 发起独立 PR。[合并记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6) · [B 的交接](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4#issuecomment-7578276289)
+
+**块服务换代**　C 提交 `c8255ce` 后，A 已在 GitHub 批准 #8。RISC-V 和 LoongArch 各四个读窗口、四个写窗口全部通过。模拟漏写后，两架构均在点 2 检出旧数据，首字节为 166，本轮预期 167。点 1、2 已区分索引发布与设备通知；点 4 核对设备成功状态。另在与新主线组合的本地合并结果上复跑全部 16 项正常场景和双架构根盘写入交接，均通过。[正式评审](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/8#pullrequestreview-6275368090) · [原始串口及复跑步骤](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/c599ed26795bb07ac8297f21138b9a395404ff66/tests/evidence/proj7-a-c8-revision/README.md)
+
+**下一步**　#8 已具备合并条件。C 按 #5 牵头在生产文件写入期间切断块服务，与 B 按同一请求号核对应用返回值、收据和同盘重启后的字节。B 的 ext2 读路径待独立 PR 到达后核对最终提交。
+
 ## 2026-12-10 · B 的根盘写入复审通过，ext2 普通文件冷读验收通过
 
 **根盘写入**　A 已在 GitHub 批准 PR #6 的最终提交 `937599e`。与 `f77ba73` 完整回归所用生产源码一致。这次在最终提交重新跑了双架构原写者退出、晚完成与别名 EOF、六个故障窗口和八个双客户端读取用例，均通过。[PR #6 正式评审](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6#pullrequestreview-6275273040)
