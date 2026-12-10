@@ -9,7 +9,7 @@
 | 三后端路径 | RISC-V 原候选与修补各 42 行记录逐列一致。xv6 已有块覆写经 WRITE、ACK 完成 12 次块写。xv6 创建和空文件首写，以及本轮 ext2、FAT32 的文件操作仍缺文件服务接管证据。[共享偏移日志和两份三后端验收表](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b0190a359b6d361f24ddb32142ca7be145c6455b/tests/evidence/proj7-a-pr6-revision/README.md) |
 | C 的在途块服务换代 | `7cfb9f6` 的原版双架构 12 项通过。A 补验 6 个读场景，旧设备复位状态 0 先于新代映射和就绪，整块 1,024 字节与宿主镜像一致。原版写场景覆盖直接块接口和临时块。[两架构串口、复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/fc51fc02f54c8f3f3ed753e6963f9a162497ae68/tests/evidence/proj7-a-c-inflight/README.md) |
 
-**全量回归**　已分别在原候选和修补版独立启动 `make verify-all`。完成后在本节登记矩阵、块服务和完整 usertests 判定。
+**全量回归**　原候选 `fa53fc1` 和修补 `f77ba73` 各自在独立环境完整跑完 `make verify-all`，退出码均为 0。两版各通过 22/22 套件，两种架构均通过块服务测试和完整 usertests（每架构 69/69）。A 核对每一项的名称与 OK，并确认两版参与核对的 219 个源码、测试及构建文件与各自 Git 对象一致。原候选仍能在新增的共享偏移用例复现问题，修补通过同一用例。[两版完整日志与复跑说明](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/93fa99c9e2af12483ba8e7095881abd7902b3b0c/tests/evidence/proj7-a-pr6-revision/README.md)
 
 **下一步**　B 审阅修补 PR #7 并更新 #6。A 收到新的候选提交后核对与已测代码的差异，再复审 #6。C 从已验提交发起块服务 PR，随后与 B 联测生产文件写入时发生块服务换代，记录应用返回值、原收据和重启盘面。B 的 ext2 用户态文件路径交付后，A 使用同一份三后端表验收。[C 的任务交接](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5#issuecomment-7571189193)
 
