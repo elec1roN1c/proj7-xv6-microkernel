@@ -1,5 +1,18 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-10 · B 写入修订复审及 C 块服务换代独立验收
+
+| 交付 | A 的实测与处理 |
+| --- | --- |
+| B 的收据交接 | `fa53fc1` 在 RISC-V、LoongArch 的六个原写入故障场景和八个双客户端读场景均通过。原写者退出后，另一文件首次写返回未知，原收据和文件内容保留。别名随后从偏移 8 追加，另一文件可以再用自己的请求 ID 更新。普通内核同盘重启校验通过。 |
+| B 新发现的共享偏移问题 | 两个架构均复现。原写者退出与服务完成写入重叠时，盘上是 `headLATE`，共享 `dup` 别名本应到达 EOF，实际又读出一个 `L`。A 将偏移结算移到最后一次等待之后，两个架构均返回 EOF。修补 `f77ba73` 以 B 分支为目标提交，原 PR 已请求修改。[修补 PR #7](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/7) · [PR #6 正式复审](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6#pullrequestreview-6272036163) |
+| 三后端路径 | RISC-V 原候选与修补各 42 行记录逐列一致。xv6 已有块覆写经 WRITE、ACK 完成 12 次块写。xv6 创建和空文件首写，以及本轮 ext2、FAT32 的文件操作仍缺文件服务接管证据。[共享偏移日志和两份三后端验收表](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b0190a359b6d361f24ddb32142ca7be145c6455b/tests/evidence/proj7-a-pr6-revision/README.md) |
+| C 的在途块服务换代 | `7cfb9f6` 的原版双架构 12 项通过。A 补验 6 个读场景，旧设备复位状态 0 先于新代映射和就绪，整块 1,024 字节与宿主镜像一致。原版写场景覆盖直接块接口和临时块。[两架构串口、复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/fc51fc02f54c8f3f3ed753e6963f9a162497ae68/tests/evidence/proj7-a-c-inflight/README.md) |
+
+**全量回归**　已分别在原候选和修补版独立启动 `make verify-all`。完成后在本节登记矩阵、块服务和完整 usertests 判定。
+
+**下一步**　B 审阅修补 PR #7 并更新 #6。A 收到新的候选提交后核对与已测代码的差异，再复审 #6。C 从已验提交发起块服务 PR，随后与 B 联测生产文件写入时发生块服务换代，记录应用返回值、原收据和重启盘面。B 的 ext2 用户态文件路径交付后，A 使用同一份三后端表验收。[C 的任务交接](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5#issuecomment-7571189193)
+
 ## 2026-12-08 · RISC-V 三后端创建、写入、关闭和重开验收
 
 A 分别从主线 `00a9ff3`、B 候选 `67aa833` 导出源码，给 xv6、ext2、FAT32 各准备独立磁盘。三核 RISC-V 上六组应用验收全部通过。每组用普通内核和带探针的内核各运行一次新建及同盘重启，共 24 次启动。新建文件写入 8 字节 `seedDATA` 后关闭、重开、逐字节核对，随后覆写前四字节，冷启动重开均读到 `NEXTDATA` 和 EOF。[14 个操作阶段的验收表、84 行原始记录及串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/779a43ff97aa831a682f47cf53363f02c89ddc23/tests/evidence/proj7-a-backend-route/README.md)
