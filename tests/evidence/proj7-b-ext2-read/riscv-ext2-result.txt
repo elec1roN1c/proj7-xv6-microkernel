@@ -1,0 +1,4 @@
+Result: PASS
+Test Status: 0
+Command File: /tmp/proj7-dec10.aqUuwR/ext-regression-riscv/tests/ext2/cmds.sh
+Raw Log: /tmp/proj7-dec10.aqUuwR/ext-regression-riscv/tests/ext2/logs/qemu-ext2.log
