@@ -1,0 +1,243 @@
+"""Exercise ordinary root file writes across a lost user-mode block service."""
+
+import argparse
+import io
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from journal.run import Guest
+
+BSIZE = 1024
+RECEIPT = struct.Struct("<IIQIIIi")
+MAGIC = 0x31525746
+
+
+def require(value, reason):
+    if not value:
+        raise ValueError(reason)
+
+
+def disk_state(path, ino):
+    """Inspect the home blocks and the image the published journal would replay."""
+    with path.open("rb") as disk:
+
+        def block(number):
+            disk.seek(number * BSIZE)
+            return disk.read(BSIZE)
+
+        sb = block(1)
+        magic, _, _, _, nlog, logstart, inostart, _ = struct.unpack_from("<8I", sb)
+        require(magic == 0x10203040, "not the xv6 root superblock")
+        head = block(logstart)
+        (count,) = struct.unpack_from("<I", head)
+        require(count < nlog, "invalid journal size")
+        dests = struct.unpack_from(f"<{count}I", head, 4)
+        redo = {n: block(logstart + 1 + i) for i, n in enumerate(dests)}
+
+        def contents(image):
+            table = inostart + ino // 16
+            inode = image[table] if table in image else block(table)
+            kind, _, _, _, size, data = struct.unpack_from("<4H2I", inode, (ino % 16) * 64)
+            require(kind == 2 and size == 8, "unexpected root file inode")
+            page = image[data] if data in image else block(data)
+            return page[:size], RECEIPT.unpack_from(image.get(1, sb), 64)
+
+        return dests, contents({}), contents(redo)
+
+
+def cold(arch, normal, image, log, expected):
+    with Guest(arch, normal, image, log, cpus=3) as guest:
+        guest.wait_for(b"\n$ ")
+        word = expected.decode()
+        require(
+            f"joint cold {word} EOF".encode() in guest.shell("joint cold " + word),
+            f"cold read failed: {log}",
+        )
+
+
+def snapshot(guest, disk, destination):
+    guest.proc.send_signal(signal.SIGSTOP)
+    try:
+        _, status = os.waitpid(guest.proc.pid, os.WUNTRACED)
+        require(os.WIFSTOPPED(status), "QEMU did not park")
+        shutil.copyfile(disk, destination)
+    finally:
+        guest.proc.send_signal(signal.SIGCONT)
+
+
+def test_case(arch, kernel, normal, fixture, folder, target):
+    folder.mkdir()
+    disk = folder / "disk.img"
+    cut = folder / "cut.img"
+    shutil.copyfile(fixture, disk)
+    with Guest(arch, kernel, disk, folder / "run.log", cpus=3) as guest:
+        guest.wait_for(b"\n$ ")
+        start = len(guest.output)
+        guest.proc.stdin.write(f"joint run {target}\n".encode())
+        guest.proc.stdin.flush()
+        if target:
+            guest.wait_for(b"joint parked post-kick before completion\n")
+            snapshot(guest, disk, cut)
+            guest.proc.stdin.write(b"go\n")
+            guest.proc.stdin.flush()
+        guest.wait_for(b"\n$ ", start=start)
+        log = bytes(guest.output).decode()
+    require("joint FAIL" not in log and "joint write 4\n" in log, "ordinary write failed")
+    app, fs, old, ino, reported = map(
+        int, re.search(r"joint app (\d+) fs (\d+) old (\d+) ino (\d+) target (\d+)", log).groups()
+    )
+    require(reported == target, "wrong cut block")
+    new = int(re.search(r"joint alias DATA EOF block (\d+)", log)[1])
+    file_ops = [
+        tuple(map(int, m))
+        for m in re.findall(r"joint file (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)", log)
+    ]
+    require(len(file_ops) == 2, f"unexpected file requests: {file_ops}")
+    req = file_ops[0][3]
+    require(
+        file_ops == [(fs, app, 0x4602, req, 0, 4), (fs, app, 0x4604, req, 0, 4)],
+        "expected a single WRITE and matching ACK",
+    )
+    committed = (MAGIC, 1, req, ino, 0, 4, 4)
+    acked = (MAGIC, 2, req, ino, 0, 4, 4)
+    if target:
+        require(old != new, "block generation stayed the same")
+        before, after = log.split("joint parked post-kick before completion\n")
+        writes = re.findall(r"joint block (\d+) (\d+) (\d+) (\d+) (\d+)", before)
+        last = tuple(map(int, writes[-1]))
+        retry = tuple(
+            map(int, re.search(r"joint block (\d+) (\d+) (\d+) (\d+) (\d+)", after).groups())
+        )
+        require(
+            last[:2] == (old, fs)
+            and retry[:2] == (new, fs)
+            and last[3:] == retry[3:] == (1, target)
+            and (last[2] >> 63) == (retry[2] >> 63) == 1
+            and last[2] != retry[2],
+            "missing retry of the same root block",
+        )
+        events = [
+            f"joint reset {old} status 0",
+            f"joint map {new}",
+            f"joint ready {new}",
+            f"joint block {new} {fs} {retry[2]}",
+            f"joint file {fs} {app} 17924 {req}",
+            "joint write 4",
+        ]
+        positions = [after.index(e) for e in events]
+        require(positions == sorted(positions), "invalid reset, retry or ACK order")
+        dests, home, replay = disk_state(cut, ino)
+        print(
+            f"cut dev=1 block={target} old={old} new={new} IPC={last[2]}->{retry[2]}"
+            f" journal={dests} home={home} replay={replay}",
+            flush=True,
+        )
+        require(
+            replay in [(b"seedDATA", (0,) * 7), (b"NEXTDATA", committed)],
+            "cut image contains an inconsistent file/receipt pair",
+        )
+        if folder.name == "log-data":
+            require(not dests and replay[0] == b"seedDATA", "first log write published too early")
+        if folder.name == "home-receipt":
+            require(
+                1 in dests and replay == (b"NEXTDATA", committed),
+                "home receipt write occurred without a committed journal",
+            )
+        if dests:
+            require(
+                1 in dests and replay == (b"NEXTDATA", committed),
+                "published journal omitted the file or receipt",
+            )
+        recovery = folder / "cut-reboot.img"
+        shutil.copyfile(cut, recovery)
+        cold(arch, normal, recovery, folder / "cut-reboot.log", replay[0])
+        clean, recovered, _ = disk_state(recovery, ino)
+        require(not clean and recovered == replay, "journal replay disagrees with disk analysis")
+    else:
+        require(new == old and "joint reset" not in log, "unexpected control restart")
+    final = (b"NEXTDATA", acked)
+    clean, saved, _ = disk_state(disk, ino)
+    require(not clean and saved == final, "live recovery did not persist the acknowledged write")
+    cold(arch, normal, disk, folder / "final-reboot.log", final[0])
+    clean, saved, _ = disk_state(disk, ino)
+    require(not clean and saved == final, "final ordinary reboot changed the receipt")
+    print(
+        f"{arch} {folder.name} PASS app={app} fs={fs} block={old}->{new} id={req}"
+        f" final={saved} alias=DATA EOF",
+        flush=True,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("arch", choices=("riscv", "loongarch"))
+    parser.add_argument("candidate")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    out = args.output.resolve()
+    out.mkdir(parents=True)
+    git = ["git", "-C", str(HERE.parents[1])]
+    sha = subprocess.check_output(
+        git + ["rev-parse", "--verify", args.candidate + "^{commit}"], text=True
+    ).strip()
+    print("candidate", sha, flush=True)
+    with tempfile.TemporaryDirectory(prefix="joint-fs-block-") as tmp:
+        work = Path(tmp)
+        with tarfile.open(
+            fileobj=io.BytesIO(subprocess.check_output(git + ["archive", sha, "src"]))
+        ) as tar:
+            tar.extractall(work, filter="data")
+        src = work / "src"
+        shutil.copyfile(HERE / "joint.c", src / "user/joint.c")
+        mk = work / "joint.mk"
+        mk.write_text(
+            "UPROGS += user/_joint\nfs.img: user/_joint\n"
+            "user/_joint: private LDFLAGS += --strip-debug\n"
+        )
+        make = ["make", "-j4", "-f", "Makefile", "-f", str(mk), "ARCH=" + args.arch]
+        normal = work / "normal"
+        kernel = src / "kernel/kernel"
+        with (out / "build.log").open("wb") as build:
+            subprocess.run(
+                make + ["kernel/kernel", "fs.img"],
+                cwd=src,
+                check=True,
+                stdout=build,
+                stderr=subprocess.STDOUT,
+            )
+            shutil.copyfile(kernel, normal)
+            subprocess.run(
+                ["git", "apply", "--unidiff-zero", str(HERE / "probe.patch")], cwd=work, check=True
+            )
+            subprocess.run(
+                make + ["kernel/kernel"],
+                cwd=src,
+                check=True,
+                stdout=build,
+                stderr=subprocess.STDOUT,
+            )
+        fixture = src / "fs.img"
+        with fixture.open("rb") as image:
+            image.seek(BSIZE)
+            logstart = struct.unpack("<8I", image.read(32))[5]
+        for name, target in [
+            ("control", 0),
+            ("log-data", logstart + 1),
+            ("log-header", logstart),
+            ("home-receipt", 1),
+        ]:
+            test_case(args.arch, kernel, normal, fixture, out / name, target)
+
+
+if __name__ == "__main__":
+    main()
