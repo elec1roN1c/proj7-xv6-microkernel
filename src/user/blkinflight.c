@@ -1,13 +1,17 @@
 // Test-only client for block-service generation changes while a block
 // request is in flight.  The test build of svcblock honors SVC_BLOCK_ARM
-// and exits at the selected point: 1 before dev_kick, 2 after dev_kick,
-// 3 after completion but before the IPC reply.
+// and exits at one of four points:
+//   1 before the available index is published;
+//   2 after the available index is published but before dev_kick;
+//   3 after dev_kick (the device has the request);
+//   4 after a successful completion and device ack, before the IPC reply.
 //
 // Read scenarios read the same known block (xv6 superblock) after the
 // replacement generation is ready.  Write scenarios use the last FAT32
-// block as a scratch block, write a second pattern after replacement,
-// and read it back.  The test build relaxes the kernel-origin write
-// admission only inside the injected copy; production keeps it.
+// block as a scratch block, with a pattern unique to each point, write
+// a fresh pattern after replacement, and read it back.  The test build
+// relaxes the kernel-origin write admission only inside the injected
+// copy; production keeps it.
 #include "kernel/types.h"
 #include "kernel/param.h"
 #include "kernel/fs.h"
@@ -17,6 +21,7 @@
 
 #define SCRATCH_DEV FAT32DEV
 #define SCRATCH_BLK (FAT32_BLOCKS - 1)
+#define POINTS 4
 
 static int
 findblock(int old)
@@ -106,7 +111,7 @@ writepoint(int point)
   if(old < 0 || arm(old, point) < 0)
     return -1;
 
-  fill(wbuf, 0x5a);
+  fill(wbuf, 0x5a + point);
   if(writeblock(old, SCRATCH_DEV, SCRATCH_BLK, wbuf) >= 0)
     return -1;
 
@@ -116,7 +121,13 @@ writepoint(int point)
 
   // The in-flight request's outcome is unknown; write a fresh pattern
   // through the replacement and verify the same block reads back.
-  fill(wbuf, 0xa5);
+  // The pattern is unique per point so data left by an earlier point
+  // cannot make a missing write look successful.
+  fill(wbuf, 0xa5 + point);
+  if(readblock(now, SCRATCH_DEV, SCRATCH_BLK, rbuf) < 0)
+    return -1;
+  if(memcmp(rbuf, wbuf, BSIZE) == 0)
+    return -1; // the block already held this point's expected pattern
   if(writeblock(now, SCRATCH_DEV, SCRATCH_BLK, wbuf) < 0 ||
      readblock(now, SCRATCH_DEV, SCRATCH_BLK, rbuf) < 0)
     return -1;
@@ -131,13 +142,13 @@ writepoint(int point)
 int
 main(void)
 {
-  for(int point = 1; point <= 3; point++)
+  for(int point = 1; point <= POINTS; point++)
     if(readpoint(point) < 0){
       printf("blkinflight: read point=%d failed\n", point);
       exit(1);
     }
 
-  for(int point = 1; point <= 3; point++)
+  for(int point = 1; point <= POINTS; point++)
     if(writepoint(point) < 0){
       printf("blkinflight: write point=%d failed\n", point);
       exit(1);

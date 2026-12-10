@@ -31,17 +31,21 @@ bash tests/block_svc/run.sh loongarch
 ## 在途换代（proj7 C · issue #5）
 
 `run_inflight.py` 把 `src/` 复制到临时目录，在测试构建的 `svcblock` 中注入
-`SVC_BLOCK_ARM` 和三个故障点：`dev_kick` 前、`dev_kick` 后、完成回收后但
-`ipc_reply` 前。`blkinflight` 在每个点之后等待替换代 READY，再读回同一块 1
-（xv6 超级块）并校验 magic；随后对 `FAT32DEV` 的 scratch 块做写/读校验。
+`SVC_BLOCK_ARM` 和四个故障点：真正发布前（`a->idx` 前进前）、索引已发布但
+未 `dev_kick`、`dev_kick` 后、设备状态为 0 完成并 `dev_ack` 后回复前。
+`blkinflight` 在每个点之后等待替换代 READY，再读回同一块 1（xv6 超级块）
+并校验 magic；写场景对 `FAT32DEV` 的 scratch 块使用每个窗口独立的模式，
+写入前确认盘面没有该模式，写入后逐字节读回。
 
 ```sh
 python3 tests/block_svc/run_inflight.py /tmp/proj7-c-inflight-riscv --arch riscv
 python3 tests/block_svc/run_inflight.py /tmp/proj7-c-inflight-loongarch --arch loongarch
+python3 tests/block_svc/run_inflight.py /tmp/proj7-c-control-riscv --arch riscv --control
 ```
 
-双架构证据与结果表见 `../evidence/proj7-c-block-inflight/`。注入副本仅对本次
-测试放开用户写准入；生产 `svcblock` 的写准入不变。
+`--control` 把点 2 的旧写和新代写都替换成读 scratch 块；双架构都应在点 2
+失败。双架构证据、负对照与结果表见 `../evidence/proj7-c-block-inflight/`。
+注入副本仅对本次测试放开用户写准入；生产 `svcblock` 的写准入不变。
 
 ## 块服务审查回归
 

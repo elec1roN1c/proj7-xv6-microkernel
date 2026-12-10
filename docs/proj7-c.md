@@ -127,19 +127,27 @@ bash tests/block_svc/run.sh loongarch
 ## 8. 在途换代验收
 
 `tests/block_svc/run_inflight.py` 在临时源码副本中给 `svcblock` 注入
-`SVC_BLOCK_ARM`，在三个位置终止服务：`dev_kick` 前、`dev_kick` 后、
-完成回收后 `ipc_reply` 前。`blkinflight` 每个点之后等待新代 READY，再读
-`ROOTDEV` 块 1 校验超级块 magic；写场景用 `FAT32DEV` 块 65535 作 scratch，
-把在途写按未知处理，新代重新写入并逐字节读回。
+`SVC_BLOCK_ARM`，在四个位置终止服务：
 
-双架构各六个场景通过（读 3 + 写 3），旧/新代 PID 与串口见
+1. avail ring 已写、`a->idx` 尚未前进（真正的发布前）；
+2. `a->idx` 已前进、`dev_kick` 前（索引已发布、尚未通知）；
+3. `dev_kick` 后（设备在途）；
+4. 设备状态为 0 完成并 `dev_ack` 后、`ipc_reply` 前（回复丢失）。
+
+`blkinflight` 每个点之后等待新代 READY，再读 `ROOTDEV` 块 1 校验超级块
+magic；写场景用 `FAT32DEV` 块 65535 作 scratch，每个窗口使用独立新代模式
+`0xa5+point+i`，在写入前确认盘面没有该模式，写入后逐字节读回。完成窗口
+只有设备状态为 0 才计入成功。
+
+双架构各八个场景通过（读 4 + 写 4）；负对照把点 2 的旧写和新代写都替换成
+读 scratch 块，双架构都在点 2 正确失败。旧/新代 PID、负对照与串口见
 [证据目录](../tests/evidence/proj7-c-block-inflight/README.md)。注入副本仅
 对本次测试放开用户写准入；生产 `svcblock` 的准入检查不变。
 
 ## 9. 边界与后续
 
-- 读/写三个在途窗口已在双架构直接块客户端上通过；正式 `SVC_FS` 写入、
-  SMP 并发杀死与性能对照尚未完成。
+- 读/写四个在途窗口已在双架构直接块客户端上通过（含负对照）；
+  正式 `SVC_FS` 写入、SMP 并发杀死与性能对照尚未完成。
 - 控制台目前是发送服务（内核仍持有 UART 寄存器、中断与输入编辑）；完整
   TX/RX 用户态、panic 边界与重启恢复待做。
 - 无 IOMMU：QEMU virt 使用物理地址 DMA。本期把服务视为构建期可信代码，

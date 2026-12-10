@@ -11,29 +11,37 @@ init: required svcblock ready
 init: required svcfs ready
 init: starting sh
 $ blkinflight
-svc: svcblock: fault before kick
+svc: svcblock: fault before publish
 svc: svcblock: mapped
 svc: svcblock: ready
 blkinflight: read point=1 old=5 new=9 magic=0x10203040
-svc: svcblock: fault after kick
+svc: svcblock: fault published before kick
 svc: svcblock: mapped
 svc: svcblock: ready
 blkinflight: read point=2 old=9 new=10 magic=0x10203040
-svc: svcblock: fault after completion
-svc: svcblock: mapped
-svc: svcblock: ready
-blkinflight: read point=3 old=10 new=11 magic=0x10203040
-svc: svcblock: fault before kick
-svc: svcblock: mapped
-svc: svcblock: ready
-blkinflight: write point=1 old=11 new=12 block=65535
 svc: svcblock: fault after kick
 svc: svcblock: mapped
 svc: svcblock: ready
-blkinflight: write point=2 old=12 new=13 block=65535
-svc: svcblock: fault after completion
+blkinflight: read point=3 old=10 new=11 magic=0x10203040
+svc: svcblock: fault after completion status=0
 svc: svcblock: mapped
 svc: svcblock: ready
-blkinflight: write point=3 old=13 new=14 block=65535
+blkinflight: read point=4 old=11 new=12 magic=0x10203040
+svc: svcblock: fault before publish
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: write point=1 old=12 new=13 block=65535
+svc: svcblock: fault published before kick
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: write point=2 old=13 new=14 block=65535
+svc: svcblock: fault after kick
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: write point=3 old=14 new=15 block=65535
+svc: svcblock: fault after completion status=0
+svc: svcblock: mapped
+svc: svcblock: ready
+blkinflight: write point=4 old=15 new=16 block=65535
 blkinflight: PASS
 $ 

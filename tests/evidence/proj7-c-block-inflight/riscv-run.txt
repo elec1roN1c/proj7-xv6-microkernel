@@ -1,27 +1,33 @@
 Logs: /mnt/c/Users/yangpengfei/Desktop/操作系统/操作系统竞赛/proj7-xv6-microkernel/tests/evidence/proj7-c-block-inflight/riscv-run
 == xv6 VFS Test Runner: block-inflight-riscv ==
-[case] commands: /tmp/proj7-block-inflight-k6d4mst4/commands.txt
+[case] commands: /tmp/proj7-block-inflight-f_er5sbp/commands.txt
 [case] raw log:  /mnt/c/Users/yangpengfei/Desktop/操作系统/操作系统竞赛/proj7-xv6-microkernel/tests/evidence/proj7-c-block-inflight/riscv-run/riscv-serial.log
 [case] arch:     riscv
 
 [01/01] blkinflight
 
-[expect-count:PASS] svcblock: fault before kick: 2/2
+[expect-count:PASS] svcblock: fault before publish: 2/2
+[expect-count:PASS] svcblock: fault published before kick: 2/2
 [expect-count:PASS] svcblock: fault after kick: 2/2
-[expect-count:PASS] svcblock: fault after completion: 2/2
+[expect-count:PASS] svcblock: fault after completion status=0: 2/2
 [expect-count:PASS] blkinflight: read point=1: 1/1
 [expect-count:PASS] blkinflight: read point=2: 1/1
 [expect-count:PASS] blkinflight: read point=3: 1/1
+[expect-count:PASS] blkinflight: read point=4: 1/1
 [expect-count:PASS] blkinflight: write point=1: 1/1
 [expect-count:PASS] blkinflight: write point=2: 1/1
 [expect-count:PASS] blkinflight: write point=3: 1/1
+[expect-count:PASS] blkinflight: write point=4: 1/1
 [expect-count:PASS] blkinflight: PASS: 1/1
+[reject:OK] svcblock: fault completion nonzero
 [reject:OK] blkinflight: read point=1 failed
 [reject:OK] blkinflight: read point=2 failed
 [reject:OK] blkinflight: read point=3 failed
+[reject:OK] blkinflight: read point=4 failed
 [reject:OK] blkinflight: write point=1 failed
 [reject:OK] blkinflight: write point=2 failed
 [reject:OK] blkinflight: write point=3 failed
+[reject:OK] blkinflight: write point=4 failed
 [reject:OK] panic:
 [reject:OK] kerneltrap
 
