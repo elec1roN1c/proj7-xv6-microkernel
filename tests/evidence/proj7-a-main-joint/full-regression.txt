@@ -1,0 +1,7 @@
+43591c1a75965edd793df790956f6968c680ff57
+2026-12-10T15:14:10+08:00 to 2026-12-10T15:37:45+08:00
+make verify-all exit 0; run_all PASS 22/22.
+221 tracked non-log, non-evidence files under src and tests plus Makefile match Git blobs.
+riscv: 69/69 full usertests, ALL TESTS PASSED; blkprobe/blkfault PASS.
+loongarch: 69/69 full usertests, ALL TESTS PASSED; blkprobe/blkfault PASS.
+Image sha256:cb8dcc0527b23f13dcd6532539cb8369340dc193bd3a83a24a2d09d26170bcc8

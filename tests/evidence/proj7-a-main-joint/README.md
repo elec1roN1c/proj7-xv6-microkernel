@@ -24,3 +24,32 @@
 - 合并后主线与 B 的 ext2 候选分别在 RISC-V 上跑了三后端 42 行验收。此主线的 ext2 数据冷读仍走内核文件路径。将 B 分支头 `3042863` 与该主线在本地组合后，ext2 冷读由应用 PID 9 → 文件服务 PID 6 → 块服务 PID 5 完成，设备 2 块 164，最终内容 `NEXTDATA` 后为 EOF。组合树为 `73bf85d3631bb0af4d5ebab9fa188e27fdd8aacd`，另通过双架构的联合换代与无故障对照。[主线表](main-route.csv) · [ext2 组合表](ext-route.csv)
 
 用例已随主线提交 `ee4f3fe` 发布，在其干净检出上再次实跑两种架构。每个切断位置和无故障对照的完整复跑命令见[主线测试说明](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/ee4f3fe7cc5dc6ef0dc913bd486e4834e97eaf05/tests/file_block_handoff/README.md)。每次采用新的输出目录，重复 20 次可复做上表。覆盖范围为 xv6 根盘、单块覆写、每次一次块服务换代，文件服务在此实验中持续运行。
+
+## 文件服务自身退出的 120 次额外复验
+
+在同一合并提交上，RISC-V 和 LoongArch 分别对三个文件服务故障窗口各跑 20 次。120 次均命中预定窗口，通过原盘收据核对及普通内核同盘重启；统计与上文 120 次块服务换代分别记录。
+
+| 文件服务退出位置 | 应用 write 返回 | 别名追加偏移 | 最终冷读 | 两架构合计 |
+| --- | --- | --- | --- | --- |
+| 正式 WRITE 已收到、提交前 | -1 | 4 | `head!` | 40/40 |
+| 提交后、WRITE 回复前 | 4 | 8 | `headtail!` | 40/40 |
+| ACK 落盘后、回复前 | 4 | 8 | `headtail!` | 40/40 |
+
+[120 行逐轮收据与返回值](file-windows.csv) · [原始串口和判定输出](file-window-serial.tar.gz)。复用 A 验收工具 `c599ed2` 和主线随附的 B 窗口补丁；在独立 A 工具检出中运行以下命令，每一轮选新输出目录。双架构均使用三核 QEMU。
+
+```sh
+git show 43591c1:tests/evidence/proj7-b-formal-write/a-extra-windows.patch | git apply --unidiff-zero
+git show 43591c1:tests/service/audit_root_write.py > /tmp/audit-root-write.py
+python3 tests/service/run_fs_write.py "$ARCH" "$OUT" --candidate 43591c1 --extra-windows
+python3 /tmp/audit-root-write.py "$OUT/before" before
+python3 /tmp/audit-root-write.py "$OUT/observed" commit
+python3 /tmp/audit-root-write.py "$OUT/ack" ack
+```
+
+## 主线完整回归
+
+在合并提交 `43591c1` 的干净导出上运行 `make verify-all`。北京时间 15:14:10 至 15:37:45，退出码 0；双架构套件 22/22，两架构的块服务探测和换代通过，各自完整 usertests 69/69。核对了每个测试名称、顺序和 OK，以及检出中 221 个可追溯的源码、测试、构建文件与 Git 对象的内容。[汇总与环境](full-regression.txt) · [原始总日志、四份来宾串口](full-regression.tar.gz)
+
+### 本轮工具使用记录
+
+队员指令为“把该我干的事全都干完，再向我汇报”。A 使用 OpenAI Codex（GPT-6）编写普通文件客户程序、临时驱动故障探针、宿主盘面判定和复跑入口。开发过程中将测试文件与客户程序改用不同文件名，并将 shell 提示符等待定位到本次命令之后。以上试运行不计入正式 20 轮。正式结果以 QEMU 串口、独立镜像回放、持久收据和主线回归的实际结果为准。
