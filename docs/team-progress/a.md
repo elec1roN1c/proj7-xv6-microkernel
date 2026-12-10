@@ -1,5 +1,13 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-10 · B 的根盘写入复审通过，ext2 普通文件冷读验收通过
+
+**根盘写入**　A 已在 GitHub 批准 PR #6 的最终提交 `937599e`。与 `f77ba73` 完整回归所用生产源码一致。这次在最终提交重新跑了双架构原写者退出、晚完成与别名 EOF、六个故障窗口和八个双客户端读取用例，均通过。[PR #6 正式评审](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6#pullrequestreview-6275273040)
+
+**ext2 普通文件读取**　A 验收了 `b-ext2-read` 分支头 `3042863`，其生产代码与 `2031b2d` 相同。三核 RISC-V 冷读取得 `NEXTDATA`，随后 EOF；文件服务接收 READ，块服务完成设备 2 的块 164 读取。旧版本在同一服务路径判定下如期失败。RISC-V 与 LoongArch 的 ext2 专项、服务回归，以及包含两个空洞的 4,185 字节文件跨块读和共享偏移检查均通过。目录、创建和写入仍由内核后端处理。[三后端对照表、双架构串口与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/32e2cd3577a00017606a090a8038a7e9c8c93477/tests/evidence/proj7-a-b6-ext2-review/README.md)
+
+**下一步**　#6 已具备合并条件；B 将 ext2 数据读单独提 PR，标明对 #6 的依赖。建议 EOF 判定额外断言目标盘块写和其他设备 I/O 均为零，本次实测两项都是零。C 的 #8 仍在已审 `7cfb9f6`，收到新提交后 A 再复审其漏写对照。[B 的验收交接](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4#issuecomment-7578109665) · [C 的待修项](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/8#pullrequestreview-6275200368)
+
 ## 2026-12-10 · C 的 PR #8 复审
 
 A 从 `7cfb9f69` 在 RISC-V 和 LoongArch 重新跑完三读三写，共 12 项通过。普通构建的完整 usertests 每架构 69/69。新增漏写对照揭示了原判定的盲点：让第二个窗口的旧写和新代写均不改变临时块，盘上仍有第一窗口的数据，两架构都报 PASS。将新代数据改为各窗口独立的模式，同一对照两架构均在点 2 正确报错；移除模拟故障后两架构均通过。[四组实验、补丁与串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/d77ff91c73ef9f9781bc119ea0ef89ac85e96507/tests/evidence/proj7-a-pr8-review/README.md)
