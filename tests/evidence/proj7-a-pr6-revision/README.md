@@ -36,3 +36,9 @@ done
 ```
 
 原有三个写窗口用 A 验收工具 `779a43f` 的临时检出，加 B 提供的 `tests/evidence/proj7-b-formal-write/a-extra-windows.patch`，运行 `tests/service/run_fs_write.py` 的 `--candidate`、`--extra-windows` 模式。B 仓库的 `tests/service/audit_root_write.py` 分别检查 before、observed、ack 三个目录，对应参数 before、commit、ack。双客户端用 `tests/service/run_pairread.py`，三后端用 `tests/backend_route/run.py`。
+
+### 完整回归及复现环境
+
+在独立容器中分别导出原候选和修补提交，运行项目根目录的 `make verify-all`。两版均通过 22/22 套件，RISC-V 与 LoongArch 各通过块探测、块服务换代及完整的 69/69 项 usertests。逐一比对了 usertests 名称、顺序和 OK，对应各提交的 219 个生产、测试与构建输入也与 Git 对象一致。宿主收据分类及跨调用者恢复在两版分别通过。两组运行时间重叠，时间戳仅用于定位日志。[判定、时间与镜像 ID](full-regressions.txt) · [两版完整总日志、四份块服务串口和四份 usertests 串口](full-regressions.tar.gz)
+
+本轮 A 使用 OpenAI Codex（GPT-6）执行队员指令“可以，把A的工作全部做完”，编写临时故障探针、归档实测并提出共享偏移修补。判定依据包括普通应用的 read 返回值、冷启动盘面、文件服务收据和运行器结果。队友可按以上命令独立复跑，生产变更由 PR #7 进入代码审阅。
