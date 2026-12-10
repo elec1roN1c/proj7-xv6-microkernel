@@ -2,6 +2,7 @@
 #include "kernel/fcntl.h"
 #include "kernel/fs.h"
 #include "kernel/ipc.h"
+#include "kernel/param.h"
 #include "kernel/stat.h"
 #include "kernel/svc.h"
 #include "user/user.h"
@@ -63,7 +64,8 @@ check_filesystem(void)
   char block[BSIZE];
   int server = find_service(SVC_FS, -1);
   check(server > 0, "filesystem service ready");
-  check(fs_read_block(1, block) < 0, "ordinary process bypassed filesystem service");
+  check(fs_read_block(1, block, ROOTDEV) < 0, "ordinary process bypassed filesystem service");
+  check(fs_read_block(1, block, EXT2DEV) < 0, "ordinary process read ext2 through filesystem service entry");
   unlink(path);
   int fd = open(path, O_CREATE | O_RDWR);
   check(fd >= 0, "create file for service read");

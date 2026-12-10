@@ -150,10 +150,10 @@ filestat(struct file *f, uint64 addr)
   return -1;
 }
 
-// The caller holds the inode lock, keeping its cached metadata, data,
-// and shared file offset stable while svcfs reads through the buffer cache.
+// The inode lock keeps the mapping, data and shared offset stable while
+// svcfs reads through the buffer cache.
 static int
-read_root_file(struct inode *ip, uint64 addr, uint off, uint n)
+read_service_file(struct inode *ip, uint64 addr, uint off, uint n)
 {
   char data[BSIZE];
   if(off > ip->size || off + n < off)
@@ -172,13 +172,20 @@ read_root_file(struct inode *ip, uint64 addr, uint off, uint n)
     if(pid < 0)
       return -1;
     struct ipc_msg msg = { .op = SVC_FS_READ_INODE, .args = { ip->inum, offset, chunk } };
+    if(ip->fstype == FS_EXT2){
+      uint block;
+      if(ext2_file_read_block(ip, offset, &block) < 0)
+        return -1;
+      msg = (struct ipc_msg){ .op = SVC_FS_READ_EXT2, .args = { block, offset % BSIZE, chunk } };
+    }
+    struct ipc_msg request = msg;
     if(kipc_call_buf(pid, &msg, data, chunk, IPC_FROM_SERVER) < 0){
       if(svc_lookup(SVC_FS) != pid)
         continue; // A read can be replayed after the service is replaced.
       return -1;
     }
-    if(msg.op != SVC_FS_READ_INODE || msg.args[0] != ip->inum ||
-       msg.args[1] != offset || msg.args[2] != chunk ||
+    if(msg.op != request.op || msg.args[0] != request.args[0] ||
+       msg.args[1] != request.args[1] || msg.args[2] != chunk ||
        copyout(myproc()->pagetable, addr + done, data, chunk) < 0)
       return -1;
     done += chunk;
@@ -205,18 +212,21 @@ fileread(struct file *f, uint64 addr, int n)
       return -1;
     r = devsw[f->major].read(1, addr, n);
   } else if(f->type == FD_INODE){
-    int root = f->ip->dev == ROOTDEV;
-    if(root)
+    // A root write in svcfs may wait for log operations that need an
+    // ext2 inode. Share the same I/O gate before taking either inode lock.
+    int service_dev = f->ip->dev == ROOTDEV || f->ip->dev == EXT2DEV;
+    if(service_dev)
       root_io_enter(0);
     ilock(f->ip);
-    if(root && f->ip->fstype == FS_XV6 && f->ip->type == T_FILE)
-      r = read_root_file(f->ip, addr, f->off, n);
+    if(service_dev && f->ip->type == T_FILE &&
+       (f->ip->fstype == FS_XV6 || f->ip->fstype == FS_EXT2))
+      r = read_service_file(f->ip, addr, f->off, n);
     else
       r = vfs_readi(f->ip, 1, addr, f->off, n);
     if(r > 0)
       f->off += r;
     iunlock(f->ip);
-    if(root)
+    if(service_dev)
       root_io_leave(0);
   } else {
     panic("fileread");

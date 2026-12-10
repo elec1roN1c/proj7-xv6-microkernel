@@ -967,6 +967,18 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
   return 0;
 }
 
+// The caller holds the inode lock for mapping and the subsequent data read.
+int
+ext2_file_read_block(struct inode *ip, uint off, uint *block)
+{
+  struct ext2_fs *fs = ip->mnt->fs_private;
+  uint bno = ext2_bmap(ip, off / fs->block_size, 0);
+  if(bno != 0 && (bno >= fs->sb.s_blocks_count || bno >= EXT2SIZE))
+    return -1;
+  *block = bno;
+  return 0;
+}
+
 static int
 ext2_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
 {

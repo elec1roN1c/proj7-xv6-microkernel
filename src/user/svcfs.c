@@ -20,7 +20,7 @@ load_superblock(void)
 {
   if(root.size)
     return 0;
-  if(fs_read_block(1, block.data) < 0)
+  if(fs_read_block(1, block.data, ROOTDEV) < 0)
     return -1;
   struct superblock *s = &block.super;
   if(s->magic != FSMAGIC || s->size > FSSIZE || s->nblocks >= s->size ||
@@ -48,7 +48,7 @@ read_request(struct ipc_msg *request)
      offset >= MAXFILE * BSIZE || !len || len > BSIZE - offset % BSIZE)
     return -1;
 
-  if(fs_read_block(IBLOCK(inum, root), block.data) < 0)
+  if(fs_read_block(IBLOCK(inum, root), block.data, ROOTDEV) < 0)
     return -1;
   struct dinode *inode = &block.inodes[inum % IPB];
   if(inode->type != T_FILE || offset + len > inode->size)
@@ -60,13 +60,28 @@ read_request(struct ipc_msg *request)
     number = inode->addrs[index];
   } else {
     number = inode->addrs[NDIRECT];
-    if(!valid_data_block(number) || fs_read_block(number, block.data) < 0)
+    if(!valid_data_block(number) || fs_read_block(number, block.data, ROOTDEV) < 0)
       return -1;
     number = block.indirect[index - NDIRECT];
   }
-  if(!valid_data_block(number) || fs_read_block(number, block.data) < 0)
+  if(!valid_data_block(number) || fs_read_block(number, block.data, ROOTDEV) < 0)
     return -1;
   return ipc_data(request, block.data + offset % BSIZE, len);
+}
+
+static int
+read_ext2_request(struct ipc_msg *request)
+{
+  uint64 number = request->args[0], offset = request->args[1], len = request->args[2];
+  if(number >= EXT2SIZE || offset >= BSIZE || !len || len > BSIZE - offset)
+    return -1;
+  if(number == 0){
+    for(uint i = 0; i < len; i++)
+      block.data[offset + i] = 0;
+  } else if(fs_read_block(number, block.data, EXT2DEV) < 0){
+    return -1;
+  }
+  return ipc_data(request, block.data + offset, len);
 }
 
 int
@@ -82,6 +97,9 @@ main(void)
       request.op = IPC_OP_ERROR;
     else if(request.op == SVC_FS_READ_INODE){
       if(read_request(&request) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_READ_EXT2){
+      if(read_ext2_request(&request) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FILE_WRITE || request.op == SVC_FILE_STATUS ||
               request.op == SVC_FILE_ACK){

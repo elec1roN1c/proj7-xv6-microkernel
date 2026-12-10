@@ -26,5 +26,6 @@
 // which the caller must treat as "write result unknown", not failed.
 
 #define SVC_FS_READ_INODE 1 // args: inode number, byte offset, length (within one block)
+#define SVC_FS_READ_EXT2  2 // args: mapped block (0 for a hole), block offset, length
 
 #endif

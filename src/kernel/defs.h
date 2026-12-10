@@ -24,6 +24,7 @@ void            fs_write_init(void);
 void            fs_write_seed(void);
 int             fs_write_eligible(struct inode*, uint, uint);
 int             fs_write_request(struct file*, uint64, int);
+int             ext2_file_read_block(struct inode*, uint, uint*);
 
 // block.c
 int             block_read_bytes(uint, uint, uchar*, uint);
