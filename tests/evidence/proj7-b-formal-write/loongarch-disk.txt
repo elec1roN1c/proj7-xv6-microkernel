@@ -1,0 +1,9 @@
+before: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 46, 4, 1, 1) log_count=0
+commit: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+ack: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0

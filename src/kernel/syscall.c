@@ -122,6 +122,7 @@ extern uint64 sys_journal_write_test(void);
 #endif
 extern uint64 sys_console_putc(void);
 extern uint64 sys_fs_read_block(void);
+extern uint64 sys_fs_write_request(void);
 extern uint64 sys_dev_map(void);
 extern uint64 sys_dev_kick(void);
 extern uint64 sys_dev_wait(void);
@@ -172,6 +173,7 @@ static uint64 (*syscalls[])(void) = {
 #endif
 [SYS_console_putc] sys_console_putc,
 [SYS_fs_read_block] sys_fs_read_block,
+[SYS_fs_write_request] sys_fs_write_request,
 [SYS_dev_map]  sys_dev_map,
 [SYS_dev_kick] sys_dev_kick,
 [SYS_dev_wait] sys_dev_wait,

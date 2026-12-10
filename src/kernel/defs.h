@@ -19,6 +19,12 @@ void            bwrite(struct buf*);
 void            bpin(struct buf*);
 void            bunpin(struct buf*);
 
+// fswrite.c
+void            fs_write_init(void);
+void            fs_write_seed(void);
+int             fs_write_eligible(struct inode*, uint, uint);
+int             fs_write_request(struct file*, uint64, int);
+
 // block.c
 int             block_read_bytes(uint, uint, uchar*, uint);
 int             block_write_bytes(uint, uint, uchar*, uint);
@@ -70,6 +76,8 @@ void            consputc(int);
 int             kexec(char*, char**);
 
 // file.c
+void            root_io_enter(int);
+void            root_io_leave(int);
 struct file*    filealloc(void);
 void            fileclose(struct file*);
 struct file*    filedup(struct file*);
@@ -135,6 +143,7 @@ void            ipcopen(struct proc*);
 void            ipcclose(struct proc*);
 int             kipc_call(int, struct ipc_msg*);
 int             kipc_call_buf(int, struct ipc_msg*, void*, int, int);
+int             kipc_accept_request(struct ipc_msg*, void*, int);
 int             kipc_guarded(int, struct ipc_msg*, void*, int, int, int*);
 int             ipc_alive(int);
 void            ipc_cancel_call(int, int);
@@ -157,6 +166,7 @@ void            kinit(void);
 void            initlog(int, struct superblock*);
 void            log_write(struct buf*);
 void            begin_op(void);
+void            begin_op_exclusive(void);
 void            end_op(void);
 
 // pipe.c

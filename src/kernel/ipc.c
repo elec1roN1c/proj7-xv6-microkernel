@@ -298,6 +298,27 @@ delivered(struct ipc_msg *msg, struct proc *p)
   return 0;
 }
 
+// Bind a privileged operation to the exact kernel request delivered to
+// this endpoint. For a write, use the caller's original snapshot.
+int
+kipc_accept_request(struct ipc_msg *msg, void *data, int size)
+{
+  int result = -1;
+  acquire(&ipclock);
+  struct endpoint *e = delivered(msg, myproc());
+  if(e && (msg->token & IPC_TOKEN_KERNEL) && e->msg.op == msg->op &&
+     memcmp(e->msg.args, msg->args, sizeof(msg->args)) == 0 &&
+     e->size == size && (!size || (e->direction == IPC_TO_SERVER && !e->transferred))){
+    if(size){
+      memmove(data, e->data, size);
+      e->transferred = 1;
+    }
+    result = 0;
+  }
+  release(&ipclock);
+  return result;
+}
+
 uint64
 sys_ipc_data(void)
 {

@@ -1,0 +1,141 @@
+diff --git a/tests/service/fs_write_trace.py b/tests/service/fs_write_trace.py
+index 0423773..688f697 100644
+--- a/tests/service/fs_write_trace.py
++++ b/tests/service/fs_write_trace.py
+@@ -38 +38 @@ def parse_event(line, i):
+-def parse(output):
++def parse(output, expected_result=4):
+@@ -50 +50 @@ def parse(output):
+-    require(begin.line < end.line and end.fields["ret"] == 4, "incorrect guest write result or order")
++    require(begin.line < end.line and end.fields["ret"] == expected_result, "incorrect guest write result or order")
+diff --git a/tests/service/fswcheck.c b/tests/service/fswcheck.c
+index 3611507..2ebd953 100644
+--- a/tests/service/fswcheck.c
++++ b/tests/service/fswcheck.c
+@@ -49 +49 @@ static void
+-run(void)
++run(int before)
+@@ -72 +72 @@ run(void)
+-  check(ret == 4, "tail write result");
++  check(ret == (before ? -1 : 4), "tail write result");
+@@ -77 +77 @@ run(void)
+-  check_file("headtail!");
++  check_file(before ? "head!" : "headtail!");
+@@ -85 +85,5 @@ main(int argc, char **argv)
+-    run();
++    run(0);
++  else if(strcmp(argv[1], "run-before") == 0)
++    run(1);
++  else if(strcmp(argv[1], "check-before") == 0)
++    check_file("head!");
+diff --git a/tests/service/fswrite.mk b/tests/service/fswrite.mk
+index 40822ac..e04844a 100644
+--- a/tests/service/fswrite.mk
++++ b/tests/service/fswrite.mk
+@@ -17,0 +18,12 @@ $K/kernel-fswtrace: $(OBJS) $K/fswtrace.o $(KERNEL_LD)
++$K/fswbefore.o: $(fswrite_dir)fswtrace.c $(ARCH_STAMP)
++	$(CC) $(CFLAGS) -DFSW_BEFORE -c $< -o $@
++
++$K/kernel-fswbefore: $(OBJS) $K/fswbefore.o $(KERNEL_LD)
++	$(LD) $(LDFLAGS) $(fswrite_wrap) -T $(KERNEL_LD) -o $@ $(OBJS) $K/fswbefore.o
++
++$K/fswack.o: $(fswrite_dir)fswtrace.c $(ARCH_STAMP)
++	$(CC) $(CFLAGS) -DFSW_ACK -c $< -o $@
++
++$K/kernel-fswack: $(OBJS) $K/fswack.o $(KERNEL_LD)
++	$(LD) $(LDFLAGS) $(fswrite_wrap) -T $(KERNEL_LD) -o $@ $(OBJS) $K/fswack.o
++
+diff --git a/tests/service/fswtrace.c b/tests/service/fswtrace.c
+index ff67951..6806d38 100644
+--- a/tests/service/fswtrace.c
++++ b/tests/service/fswtrace.c
+@@ -197,0 +198,6 @@ __wrap_sys_ipc_recv(void)
++#ifdef FSW_BEFORE
++      cut_once = 1;
++      trace("cut-before", &msg);
++      wait_for_snapshot();
++      kexit(1);
++#endif
+@@ -212,0 +219,6 @@ __wrap_sys_ipc_reply(void)
++#elif defined(FSW_ACK)
++  char *label = "cut-ack";
++  cut = observed && !cut_once && msg.op == SVC_FILE_ACK &&
++        msg.sender == __atomic_load_n(&active_app, __ATOMIC_ACQUIRE) &&
++        msg.args[0] == received_id && msg.args[1] == 4 && msg.args[2] == 4 &&
++        msg.args[3] == 4;
+diff --git a/tests/service/run_fs_write.py b/tests/service/run_fs_write.py
+index dbb000f..c81c53e 100644
+--- a/tests/service/run_fs_write.py
++++ b/tests/service/run_fs_write.py
+@@ -17 +17 @@ from journal.run import Guest
+-from fs_write_trace import check_read_isolation, check_trace
++from fs_write_trace import ACK, STATUS, WRITE, check_read_isolation, check_restart, check_trace, one, parse, require
+@@ -27 +27 @@ def check_guest_result(raw, stage, serial):
+-def run_with_snapshot(guest, disk, arch, normal, stage, probe_read=False):
++def run_with_snapshot(guest, disk, arch, normal, stage, probe_read=False, command="run"):
+@@ -30 +30 @@ def run_with_snapshot(guest, disk, arch, normal, stage, probe_read=False):
+-    guest.proc.stdin.write(b"fswcheck run\n")
++    guest.proc.stdin.write(f"fswcheck {command}\n".encode())
+@@ -70 +70 @@ def run_with_snapshot(guest, disk, arch, normal, stage, probe_read=False):
+-def exercise(arch, kernel, normal, fixture, out, at_window=None, probe_read=False):
++def exercise(arch, kernel, normal, fixture, out, at_window=None, probe_read=False, before=False):
+@@ -78 +78,2 @@ def exercise(arch, kernel, normal, fixture, out, at_window=None, probe_read=Fals
+-                raw = run_with_snapshot(guest, disk, arch, normal, at_window, probe_read)
++                raw = run_with_snapshot(guest, disk, arch, normal, at_window, probe_read,
++                                        "run-before" if before else "run")
+@@ -80,2 +81,2 @@ def exercise(arch, kernel, normal, fixture, out, at_window=None, probe_read=Fals
+-                raw = guest.shell(f"fswcheck {stage}")
+-            output = check_guest_result(raw, stage, guest.serial)
++                raw = guest.shell(f"fswcheck {stage}{'-before' if before else ''}")
++            output = check_guest_result(raw, f"{stage}{'-before' if before else ''}", guest.serial)
+@@ -86,0 +88,38 @@ def exercise(arch, kernel, normal, fixture, out, at_window=None, probe_read=Fals
++def check_extra_window(output, before):
++    result = -1 if before else 4
++    events, begin, end = parse(output, result)
++    app, old, new = begin.fields["pid"], begin.fields["fs"], end.fields["fs"]
++    require(old != new, "file service did not switch generations")
++    enter = one([e for e in events if e.matches("enter", app=app, fs=old)], "syscall entry")
++    leave = one([e for e in events if e.matches("leave", app=app, fs=new, result=result)], "syscall return")
++    write = one([e for e in events if enter.line < e.line < leave.line and
++                 e.matches("recv", op=WRITE, fs=old, app=app, off=4, len=4)], "tail WRITE")
++    rid = write.fields["id"]
++    receipt_result = -2 if before else 4
++    steps = (
++        [("recv", WRITE, old, 0), ("cut-before", WRITE, old, 0),
++         ("recv", STATUS, new, 0), ("reply", STATUS, new, -2)]
++        if before else
++        [("recv", WRITE, old, 0), ("reply", WRITE, old, 4),
++         ("recv", ACK, old, 4), ("cut-ack", ACK, old, 4)]
++    )
++    steps += [("recv", ACK, new, receipt_result), ("reply", ACK, new, receipt_result)]
++    messages = [e for e in events if e.fields.get("id") == rid and e.fields.get("op") in (WRITE, STATUS, ACK)]
++    require(len(messages) == len(steps), "missing or repeated tail request")
++    for event, (kind, op, fs, value) in zip(messages, steps):
++        require(event.matches(kind, app=app, op=op, fs=fs, off=4, len=4, result=value),
++                f"unexpected tail request event: {event}")
++    cut = messages[1 if before else 3]
++    restart = check_restart(events, cut, app, old, new)
++    require(cut.line < restart.line < messages[-2].line < leave.line < end.line, "incorrect recovery order")
++    offset = 4 if before else 8
++    alias = one([e for e in events if e.line > end.line and
++                 e.matches("recv", op=WRITE, app=app, fs=new, off=offset, len=1)], "alias WRITE")
++    alias_id = alias.fields["id"]
++    require(alias_id > rid and alias_id >> 32 == rid >> 32, "alias did not share the open identity")
++    alias_events = [e for e in events if e.fields.get("id") == alias_id and e.fields.get("op") == WRITE]
++    require(len(alias_events) == 2 and alias_events[0] == alias and
++            alias_events[1].matches("reply", op=WRITE, app=app, fs=new, off=offset, len=1, result=1),
++            "alias write did not complete once")
++
++
+@@ -94,0 +134 @@ def main():
++    parser.add_argument("--extra-windows", action="store_true", help="also cut before WRITE and before ACK reply")
+@@ -117,0 +158,2 @@ def main():
++        if args.extra_windows:
++            targets += ["kernel/kernel-fswbefore", "kernel/kernel-fswack"]
+@@ -136,0 +179,6 @@ def main():
++        if args.extra_windows:
++            for variant, before in (("before", True), ("ack", False)):
++                live = exercise(args.arch, src / f"kernel/kernel-fsw{variant}", normal, fixture,
++                                out / variant, "at-read" if before else "at-write", before=before)
++                check_extra_window(live, before)
++                print(f"{args.arch}: {variant} window and ordinary reboot PASS")

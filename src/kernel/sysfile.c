@@ -331,48 +331,45 @@ uint64
 sys_open(void)
 {
   char path[MAXPATH];
-  int fd, omode;
+  int fd = -1, omode;
   struct file *f;
   struct inode *ip;
-  int n;
 
   argint(1, &omode);
-  if((n = argstr(0, path, MAXPATH)) < 0)
+  if(argstr(0, path, MAXPATH) < 0)
     return -1;
 
+  // O_TRUNC can remove the selected block between WRITE dispatch and
+  // commit. Take the gate before beginning a log operation or locking
+  // the inode, so the service can finish its exclusive transaction.
+  if(omode & O_TRUNC)
+    root_io_enter(1);
   begin_op();
 
   if(omode & O_CREATE){
     ip = create(path, T_FILE, 0, 0);
-    if(ip == 0){
-      end_op();
-      return -1;
-    }
+    if(ip == 0)
+      goto out;
   } else {
-    if((ip = namei(path)) == 0){
-      end_op();
-      return -1;
-    }
+    if((ip = namei(path)) == 0)
+      goto out;
     ilock(ip);
     if(ip->type == T_DIR && omode != O_RDONLY){
       iunlockput(ip);
-      end_op();
-      return -1;
+      goto out;
     }
   }
 
   if(ip->type == T_DEVICE && (ip->major < 0 || ip->major >= NDEV)){
     iunlockput(ip);
-    end_op();
-    return -1;
+    goto out;
   }
 
   if((f = filealloc()) == 0 || (fd = fdalloc(f)) < 0){
     if(f)
       fileclose(f);
     iunlockput(ip);
-    end_op();
-    return -1;
+    goto out;
   }
 
   if(ip->type == T_DEVICE){
@@ -391,8 +388,10 @@ sys_open(void)
   }
 
   iunlock(ip);
+out:
   end_op();
-
+  if(omode & O_TRUNC)
+    root_io_leave(1);
   return fd;
 }
 

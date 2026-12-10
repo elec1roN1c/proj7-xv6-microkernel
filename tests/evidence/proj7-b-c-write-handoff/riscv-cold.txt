@@ -1,0 +1,25 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/proj7-dec10.aqUuwR/overwrite-control/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-dec10.aqUuwR/overwrite-control/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ vfsroute cold /rt.bin 1
+route actors 8 6 5
+route begin reopen
+route end 3
+route inode 1 46
+route begin read
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route PASS
+$

@@ -48,7 +48,8 @@ static struct service services[] = {
   },
 #endif
   { SVC_FS, "svcfs", svcfs_start, svcfs_end, 1,
-    CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) | CALL(fs_read_block)
+    CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) |
+    CALL(fs_read_block) | CALL(fs_write_request)
   },
 };
 static struct spinlock service_lock;

@@ -42,3 +42,4 @@
 #define SYS_dev_ack     41
 #define SYS_svc_log     42
 #define SYS_fs_read_block 43
+#define SYS_fs_write_request 44

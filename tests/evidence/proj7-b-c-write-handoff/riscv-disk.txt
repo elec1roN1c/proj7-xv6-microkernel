@@ -1,0 +1,2 @@
+disk.img: data=NEXTDATA receipt=(827479878, 2, 4294967297, 46, 0, 4, 4) log_count=0
+f77ba73dbbcbc8e8bb3e3ae4b8080a47becdb649 RISC-V staging overwrite: write 4, request 4294967297, cold NEXTDATA then EOF 0

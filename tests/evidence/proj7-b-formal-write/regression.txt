@@ -1,0 +1,55 @@
+d9b7481fa2215e92df8b72738a73238ab47ecb80
+
+Compatibility and block service tests (original parallel run)
+public_vfs PASS
+error PASS
+fat32 PASS
+ext2 PASS
+semantics PASS
+mount_lifecycle PASS
+test_baseline PASS
+mount_storm PASS
+smp PASS
+loongarch_public_vfs PASS
+remount_io PASS
+loongarch_ext2 PASS
+loongarch_error PASS
+loongarch_fat32 PASS
+loongarch_baseline PASS
+loongarch_persist PASS
+loongarch_semantics PASS
+persist FAIL
+loongarch_mount_lifecycle PASS
+block_riscv PASS
+loongarch_mount_storm PASS
+loongarch_smp PASS
+block_loongarch PASS
+loongarch_remount_io PASS
+
+RISC-V persist rerun
+Result: PASS
+Write Status: 0
+Read Status: 0
+
+The first verify output was interrupted by UART echo from the subsequent command:
+bigfile: ok (1048wc /mnt/hostbig.bin
+576 bytes, verify)
+$ 0 1 1048576 /mnt/hostbig.bin
+
+riscv complete usertests, CPUS=3
+ALL TESTS PASSED
+69/69
+riscv pairread
+ordinary PASS
+fault-1 PASS
+fault-2 PASS
+fault-3 PASS
+
+loongarch complete usertests, CPUS=3
+ALL TESTS PASSED
+69/69
+loongarch pairread
+ordinary PASS
+fault-1 PASS
+fault-2 PASS
+fault-3 PASS

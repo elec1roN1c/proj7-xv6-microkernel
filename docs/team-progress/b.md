@@ -1,8 +1,26 @@
 # B · 文件系统与恢复
 
-## 2026-12-08 · A 发给 B 的阶段交接
+## 2026-12-10 · 根盘写入复审、ext2 冷读与 C 联测
 
-根盘读取和读取基准已交付，双服务读取现已合入主线。请从 `131bba4` 或后继提交开发正式单块写入，先交 RISC-V 提交后丢回复窗口的候选 SHA、收据位置与字段、串口及命令。请在任务中回复认领或阻塞点，后续在本页记录实际进展。[指派给 Ririko2 的任务及验收条件](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4)
+- `b-filesystem-write` 已纳入 PR #7，生产候选 `f77ba73dbbcbc8e8bb3e3ae4b8080a47becdb649`。原写者退出后服务晚完成，RISC-V 和 LoongArch 的 `dup` 别名均立即读到 EOF，同盘冷启动读回 `headLATE`。原有三个文件服务故障窗口在两个架构均通过。A 对该生产候选的完整回归为 22/22，两个架构的 `usertests` 各 69/69。[PR #6](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6) · [A 的复验记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/93fa99c9e2af12483ba8e7095881abd7902b3b0c/tests/evidence/proj7-a-pr6-revision/README.md)
+- `b-ext2-read` 的生产候选为 `2031b2dec45543cc99f5833d034417d43d7f14fd`。RISC-V 冷启动后，应用重开并读到 `NEXTDATA`，下一次读取返回 EOF。串口记录 SVC_FS 收到 READ，SVC_BLOCK 完成设备 2 上的数据块 164 读取。两架构 ext2 专项通过。[串口与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b-ext2-read/docs/proj7-b-ext2-read.md)
+- C 的联测采用 RISC-V 根盘已有块的四字节覆写。无故障对照记录了请求 `4294967297`、持久收据与同盘冷启动数据。[对照结果与联测判据](../proj7-b-c-write-handoff.md)
+
+**下一步与阻塞**　PR #6 等待 A 复审，ext2 读取等待 A 独立复跑。真实块写在途换代由 C 注入，B 按同一文件请求号核对应用返回、收据和盘面。[B 的任务](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4#issuecomment-7571619421) · [C 的任务](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5#issuecomment-7571620543)
+
+## 2026-12-08 · PR #6 审阅修订
+
+待确认写入可跨调用者恢复，收据在原请求结清前保留。无法验证的盘面记录返回未知。宿主测试和两架构的三个原有服务故障窗口均通过。两架构另验证了原写者退出、另一文件等待结清、别名沿用原请求号的顺序。修订版待 A 独立复验。[`PR #6`](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6) · [设计与验证](../proj7-b-write.md#pr-6-审阅后的验证)
+
+## 2026-12-08 · 正式根盘单块写入通过 A 的独立验收
+
+独立分支 `b-filesystem-write` 从主线 `2e2c893` 开始。生产源码候选 `d9b7481` 将普通文件描述符上位于一个已有块内的写入派发给注册的 SVC_FS。数据、inode 和同一请求的收据在一笔日志事务中完成提交。收据位于根盘块 1 的偏移 64，长度 32 字节。
+
+RISC-V 和 LoongArch 均通过提交前、已提交但 WRITE 尚未回复、ACK 尚未回复三个退出窗口。已提交的原写入返回 4，别名从偏移 8 写入一次 `!`，同盘重启读到 `headtail!`。提交前退出时原写入返回 -1，别名从偏移 4 写入一次 `!`，重启读到 `head!`。两架构的双客户端在途读取也通过复验。
+
+A 从 `d9b7481` 独立构建，双架构的六个写入故障用例和八次双客户端读取全部通过。A 另从同一提交干净导出运行 `make verify-all`，用时 22 分 52 秒，退出码 0。兼容性矩阵 22/22，两个架构的块服务探测和空闲换代通过，三核完整 `usertests` 各 69/69，两边持久化测试一次通过。[故障窗口独立验收](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/3b94e0d88bc162c596fee1b2ef3957b17ac24228/tests/evidence/proj7-a-formal-write/first-candidate/README.md) · [完整回归](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/1ddb612171409b44632cf0cd1ce348cc3fc460bf/tests/evidence/proj7-a-formal-write/full-regression/README.md)
+
+**下一步**　提交 `b-filesystem-write` 到 `main` 的 PR，由 A 核对生产源码和审阅恢复逻辑。C 的块服务在途换代继续按原分工推进。[Issue #4](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4) · [写入计划、收据字段、复跑命令与串口](../proj7-b-write.md)
 
 ## 2026-12-02 · 根盘普通文件读取已接入用户态服务
 
