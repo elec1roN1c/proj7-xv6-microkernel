@@ -1,0 +1,121 @@
+root write tests passed
+root write tests passed
+Logs: /work/out/b-riscv
+Production src/: fa53fc14ac4cc465a9f42ab4ea92e1ad271813ba
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: svcfs reply loss, supervised recovery and ordinary reboot PASS
+riscv: before window and ordinary reboot PASS
+riscv: ack window and ordinary reboot PASS
+before: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 46, 4, 1, 1) log_count=0
+commit: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+ack: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+riscv ordinary PASS
+riscv fault-1 PASS
+riscv fault-2 PASS
+riscv fault-3 PASS
+Logs: /work/out/b-loongarch
+Production src/: fa53fc14ac4cc465a9f42ab4ea92e1ad271813ba
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 46, 4, 1, 1) log_count=0
+commit: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+ack: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+loongarch ordinary PASS
+loongarch fault-1 PASS
+loongarch fault-2 PASS
+loongarch fault-3 PASS
+
+candidate fa53fc14ac4cc465a9f42ab4ea92e1ad271813ba
+disk (1, 4294967297, 46, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 46, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 47, 0, 1, 1) (b'headtail!', b'?ASE')
+riscv owner handoff PASS
+riscv late completion FAIL: alias read 1 byte, value 76, expected EOF
+candidate f77ba73dbbcbc8e8bb3e3ae4b8080a47becdb649
+disk (1, 4294967297, 46, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 46, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 47, 0, 1, 1) (b'headtail!', b'?ASE')
+riscv owner handoff PASS
+riscv late completion PASS
+7cfb9f69f539f8a83bea368ecf04848a6f15e6b0 riscv ROOTDEV block 1 SHA-256 c2862a4f4c71c74c67c026d65b976628181e9710b32b7c1c859b9f05872634a8
+pre-publish 5 -> 9 reset=0 before map and ready; full 1024 bytes PASS
+post-kick 9 -> 10 reset=0 before map and ready; full 1024 bytes PASS
+used-ok 10 -> 11 reset=0 before map and ready; full 1024 bytes PASS
+Logs: /work/out/fix-riscv
+Production src/: f77ba73dbbcbc8e8bb3e3ae4b8080a47becdb649
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: svcfs reply loss, supervised recovery and ordinary reboot PASS
+riscv: before window and ordinary reboot PASS
+riscv: ack window and ordinary reboot PASS
+before: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 46, 4, 1, 1) log_count=0
+commit: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+ack: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+riscv ordinary PASS
+riscv fault-1 PASS
+riscv fault-2 PASS
+riscv fault-3 PASS
+candidate fa53fc14ac4cc465a9f42ab4ea92e1ad271813ba
+disk (1, 4294967297, 46, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 46, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 47, 0, 1, 1) (b'headtail!', b'?ASE')
+loongarch owner handoff PASS
+loongarch late completion FAIL: alias read 1 byte, value 76, expected EOF
+candidate f77ba73dbbcbc8e8bb3e3ae4b8080a47becdb649
+disk (1, 4294967297, 46, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 46, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 47, 0, 1, 1) (b'headtail!', b'?ASE')
+loongarch owner handoff PASS
+loongarch late completion PASS
+7cfb9f69f539f8a83bea368ecf04848a6f15e6b0 loongarch ROOTDEV block 1 SHA-256 c2862a4f4c71c74c67c026d65b976628181e9710b32b7c1c859b9f05872634a8
+pre-publish 5 -> 9 reset=0 before map and ready; full 1024 bytes PASS
+post-kick 9 -> 10 reset=0 before map and ready; full 1024 bytes PASS
+used-ok 10 -> 11 reset=0 before map and ready; full 1024 bytes PASS
+Logs: /work/out/fix-loongarch
+Production src/: f77ba73dbbcbc8e8bb3e3ae4b8080a47becdb649
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 46, 4, 1, 1) log_count=0
+commit: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+ack: ino=46 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 46, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 46, 8, 1, 1) log_count=0
+loongarch ordinary PASS
+loongarch fault-1 PASS
+loongarch fault-2 PASS
+loongarch fault-3 PASS
+fa53fc1 xv6: ordinary and traced boots verified
+fa53fc1 ext2: ordinary and traced boots verified
+fa53fc1 fat32: ordinary and traced boots verified
+f77ba73 xv6: ordinary and traced boots verified
+f77ba73 ext2: ordinary and traced boots verified
+f77ba73 fat32: ordinary and traced boots verified

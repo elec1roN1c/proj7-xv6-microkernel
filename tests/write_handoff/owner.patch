@@ -1,0 +1,57 @@
+--- a/src/kernel/fswrite.c
++++ b/src/kernel/fswrite.c
+@@ -48,4 +48,6 @@
+ static struct spinlock request_lock;
+ static struct root_write pending;
++// Test-only scheduling of a cancelled writer versus a late service completion.
++static int late_step;
+ static uint last_key;
+ static uint64 boot_receipt_id;
+@@ -139,4 +141,11 @@
+   struct receipt receipt = read_receipt();
+   int result = SVC_NOT_COMMITTED;
++  // Simulate one unreadable receipt on STATUS without changing the disk.
++  static int first_status = 1;
++  if(op == SVC_FILE_STATUS && request->offset == 4 && first_status){
++    first_status = 0;
++    receipt.magic = 0;
++    printf("ownerprobe invalid-copy id=%lu\n", request->id);
++  }
+   if(memcmp(&receipt, &empty, sizeof(receipt)) != 0){
+     if(!valid_receipt(&receipt))
+@@ -188,4 +197,12 @@
+     return SVC_RESULT_UNKNOWN;
+
++  int late = size == 4 && msg.args[1] == 4 && memcmp(data, "LATE", 4) == 0;
++  if(late){
++    __atomic_store_n(&late_step, 1, __ATOMIC_RELEASE);
++    if(kkill(msg.sender) != 0)
++      panic("ownerprobe late writer");
++    while(__atomic_load_n(&late_step, __ATOMIC_ACQUIRE) != 2)
++      yield();
++  }
+   acquire(&request_lock);
+   struct root_write *request = &pending;
+@@ -210,4 +227,14 @@
+   wakeup(request);
+   release(&request_lock);
++  printf("ownerprobe op=%d app=%d id=%lu off=%lu result=%d\n",
++         msg.op, msg.sender, msg.args[0], msg.args[1], result);
++  if(late)
++    __atomic_store_n(&late_step, 3, __ATOMIC_RELEASE);
++  if(size == 4 && msg.args[1] == 4 && result == 4 && memcmp(data, "tail", 4) == 0){
++    if(kkill(msg.sender) != 0)
++      panic("ownerprobe writer");
++    while(ipc_alive(msg.sender))
++      yield();
++  }
+   return result;
+ }
+@@ -253,2 +280,7 @@
+   int written = request->written;
+   release(&request_lock);
++  if(killed(myproc()) && __atomic_load_n(&late_step, __ATOMIC_ACQUIRE) == 1){
++    __atomic_store_n(&late_step, 2, __ATOMIC_RELEASE);
++    while(__atomic_load_n(&late_step, __ATOMIC_ACQUIRE) != 3)
++      yield();
++  }
