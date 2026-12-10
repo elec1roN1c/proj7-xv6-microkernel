@@ -1,0 +1,21 @@
+diff --git a/src/user/blkinflight.c b/src/user/blkinflight.c
+index 3cce101..a21898f 100644
+--- a/src/user/blkinflight.c
++++ b/src/user/blkinflight.c
+@@ -58,0 +59,2 @@ readblock(int pid, int dev, uint blockno, char *buf)
++static int control_point;
++
+@@ -64,0 +67 @@ writeblock(int pid, int dev, uint blockno, char *buf)
++  m.args[3] = control_point;
+@@ -103,0 +107 @@ writepoint(int point)
++  control_point = point;
+diff --git a/src/user/svcblock.c b/src/user/svcblock.c
+index 692fcbd..b9d6248 100644
+--- a/src/user/svcblock.c
++++ b/src/user/svcblock.c
+@@ -398 +398,4 @@ handle(struct ipc_msg *m)
+-  int rc = blockio(write, block);
++  int ctl = write && dev == FAT32DEV && m->args[1] == FAT32_BLOCKS - 1 && m->args[3] == 2;
++  if(ctl)
++    logmsg("svcblock: control scratch read replaces write\n");
++  int rc = blockio(ctl ? 0 : write, block);

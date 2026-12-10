@@ -1,0 +1,7 @@
+diff --git a/src/user/blkinflight.c b/src/user/blkinflight.c
+index 3cce101..5fbf1b4 100644
+--- a/src/user/blkinflight.c
++++ b/src/user/blkinflight.c
+@@ -119 +119 @@ writepoint(int point)
+-  fill(wbuf, 0xa5);
++  fill(wbuf, 0xa5 + point);
