@@ -1,5 +1,37 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-10 · #8 合入主线，文件写入与块服务换代联合验收通过
+
+#8 已合入 `43591c1`。A 新增联合验收入口 `tests/file_block_handoff/run.py`，已推至主线，并在干净检出 `ee4f3fe` 用两种架构复跑。[主线测试与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/ee4f3fe7cc5dc6ef0dc913bd486e4834e97eaf05/tests/file_block_handoff/README.md)
+
+- 普通应用通过文件描述符覆写 4 字节。RISC-V、LoongArch 在日志数据、提交日志头、收据写回三个真实块写窗口分别换代，每个窗口每架构 20 次。120 次故障与 40 次无故障对照均通过。在线恢复后 WRITE/ACK 请求号一致，应用返回 4，共享别名读出 `DATA` 和 EOF，普通内核冷启动得到 `NEXTDATA` 及匹配的已确认收据。另从切断时的盘面恢复，日志数据窗口得到旧内容，后两个窗口得到已提交内容。
+- 同一主线另做 120 次文件服务换代。提交前 40 次均返回 -1，别名从偏移 4 追加；WRITE 提交后与 ACK 落盘后共 80 次均返回 4，别名从偏移 8 追加。已核对两类测试的原始串口、盘面及重启结果。[完整证据](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/0e39fc1f8e03f5e60c70c9e1bbb654aa773ef6e6/tests/evidence/proj7-a-main-joint/README.md)
+- 主线 `make verify-all` 通过 22/22 套件，两架构块服务测试及各 69/69 项完整 usertests 通过。直接块换代、漏写对照和双客户端读取亦已复验。[全量回归输出](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/0e39fc1f8e03f5e60c70c9e1bbb654aa773ef6e6/tests/evidence/proj7-a-main-joint/full-regression.txt)
+
+**交接**　#5 已附证据并按完成关闭。B 的 ext2 分支头 `3042863` 与合并后主线在本地组合，冷读与双架构联合换代通过。待 B 提交独立 PR 后，A 对照已验生产代码核对最终提交。FAT32 普通文件的用户态服务迁移仍由 B 推进。[#5 联测交付](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5#issuecomment-7578574534)
+
+## 2026-12-10 · #6 已合入主线，#8 修订已独立复验并批准
+
+**根盘单块写入**　#6 通过 GitHub 合入 `main`，合并提交 `f43ba42` 的生产源码树与已批准的 `937599e` 相同。合并后在双架构复跑原写者退出交接、别名读 EOF 与同盘重启，通过。ext2 分支 `3042863` 与该主线可无冲突合并，预期合并结果的生产代码与已验候选一致。已通知 B 发起独立 PR。[合并记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6) · [B 的交接](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4#issuecomment-7578276289)
+
+**块服务换代**　C 提交 `c8255ce` 后，A 已在 GitHub 批准 #8。RISC-V 和 LoongArch 各四个读窗口、四个写窗口全部通过。模拟漏写后，两架构均在点 2 检出旧数据，首字节为 166，本轮预期 167。点 1、2 已区分索引发布与设备通知；点 4 核对设备成功状态。另在与新主线组合的本地合并结果上复跑全部 16 项正常场景和双架构根盘写入交接，均通过。[正式评审](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/8#pullrequestreview-6275368090) · [原始串口及复跑步骤](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/c599ed26795bb07ac8297f21138b9a395404ff66/tests/evidence/proj7-a-c8-revision/README.md)
+
+**下一步**　#8 已具备合并条件。C 按 #5 牵头在生产文件写入期间切断块服务，与 B 按同一请求号核对应用返回值、收据和同盘重启后的字节。B 的 ext2 读路径待独立 PR 到达后核对最终提交。
+
+## 2026-12-10 · B 的根盘写入复审通过，ext2 普通文件冷读验收通过
+
+**根盘写入**　A 已在 GitHub 批准 PR #6 的最终提交 `937599e`。与 `f77ba73` 完整回归所用生产源码一致。这次在最终提交重新跑了双架构原写者退出、晚完成与别名 EOF、六个故障窗口和八个双客户端读取用例，均通过。[PR #6 正式评审](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6#pullrequestreview-6275273040)
+
+**ext2 普通文件读取**　A 验收了 `b-ext2-read` 分支头 `3042863`，其生产代码与 `2031b2d` 相同。三核 RISC-V 冷读取得 `NEXTDATA`，随后 EOF；文件服务接收 READ，块服务完成设备 2 的块 164 读取。旧版本在同一服务路径判定下如期失败。RISC-V 与 LoongArch 的 ext2 专项、服务回归，以及包含两个空洞的 4,185 字节文件跨块读和共享偏移检查均通过。目录、创建和写入仍由内核后端处理。[三后端对照表、双架构串口与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/32e2cd3577a00017606a090a8038a7e9c8c93477/tests/evidence/proj7-a-b6-ext2-review/README.md)
+
+**下一步**　#6 已具备合并条件；B 将 ext2 数据读单独提 PR，标明对 #6 的依赖。建议 EOF 判定额外断言目标盘块写和其他设备 I/O 均为零，本次实测两项都是零。C 的 #8 仍在已审 `7cfb9f6`，收到新提交后 A 再复审其漏写对照。[B 的验收交接](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4#issuecomment-7578109665) · [C 的待修项](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/8#pullrequestreview-6275200368)
+
+## 2026-12-10 · C 的 PR #8 复审
+
+A 从 `7cfb9f69` 在 RISC-V 和 LoongArch 重新跑完三读三写，共 12 项通过。普通构建的完整 usertests 每架构 69/69。新增漏写对照揭示了原判定的盲点：让第二个窗口的旧写和新代写均不改变临时块，盘上仍有第一窗口的数据，两架构都报 PASS。将新代数据改为各窗口独立的模式，同一对照两架构均在点 2 正确报错；移除模拟故障后两架构均通过。[四组实验、补丁与串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/d77ff91c73ef9f9781bc119ea0ef89ac85e96507/tests/evidence/proj7-a-pr8-review/README.md)
+
+**复审结论与下一步**　A 已向 #8 提交修改请求。C 需修正写入判定，把“索引已发布、尚未通知”与真正的发布前窗口区分开，并明确点 3 对设备完成状态的要求。待 C 回传修订 SHA 后，A 以正常设备与模拟漏写两组结果复审。B、C 的生产文件写联测可并行。[正式评审与行内意见](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/8#pullrequestreview-6275200368)
+
 ## 2026-12-10 · B 写入修订复审及 C 块服务换代独立验收
 
 | 交付 | A 的实测与处理 |
