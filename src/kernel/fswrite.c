@@ -253,10 +253,6 @@ finish_write(struct root_write *request, int result)
   int written = request->written;
   release(&request_lock);
 
-  if(written > 0 && !request->offset_settled){
-    request->file->off += written;
-    request->offset_settled = 1;
-  }
   if(request->decision == SVC_RESULT_UNKNOWN){
     if(result == SVC_RESULT_UNKNOWN)
       result = exchange(request, SVC_FILE_STATUS, 0, 0);
@@ -273,6 +269,10 @@ finish_write(struct root_write *request, int result)
   while(request->active)
     sleep(request, &request_lock);
   request->caller = 0;
+  if(request->written > 0 && !request->offset_settled){
+    request->file->off += request->written;
+    request->offset_settled = 1;
+  }
   struct file *file = request->file;
   if(acknowledged)
     request->file = 0;
