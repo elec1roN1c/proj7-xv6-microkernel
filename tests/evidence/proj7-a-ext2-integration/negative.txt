@@ -1,0 +1,5 @@
+baseline 0 ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+fs_received 1 EOF sent an unnecessary filesystem service request
+block_reads 1 EOF performed unexpected block I/O (block_reads)
+block_writes 1 EOF performed unexpected block I/O (block_writes)
+other_device_io 1 EOF performed unexpected block I/O (other_device_io)

@@ -1,0 +1,8 @@
+candidate 725e624ddf39ccf2c1bcabb9aac2f894f7daba27
+riscv control PASS app=9 fs=6 block=5->5 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 47, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=3 old=5 new=10 IPC=9223372036854775935->9223372036854775936 journal=() home=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0)) replay=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0))
+riscv log-data PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 47, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=2 old=5 new=10 IPC=9223372036854775938->9223372036854775939 journal=(1524, 35, 1) home=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 47, 0, 4, 4))
+riscv log-header PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 47, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 old=5 new=10 IPC=9223372036854775941->9223372036854775942 journal=(1524, 35, 1) home=(b'NEXTDATA', (827479878, 1, 4294967297, 47, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 47, 0, 4, 4))
+riscv home-receipt PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 47, 0, 4, 4)) alias=DATA EOF

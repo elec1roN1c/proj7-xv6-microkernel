@@ -1,4 +1,4 @@
-"""Audit ordinary RISC-V file operations on fresh xv6, ext2 and FAT32 fixtures."""
+"""Audit ordinary file operations on fresh xv6, ext2 and FAT32 fixtures."""
 import argparse
 import csv
 import hashlib
@@ -74,14 +74,14 @@ def inspect(raw, backend, dev, boot, traced):
     return rows
 
 
-def trial(src, out, kernel, backend, dev, traced, work):
+def trial(src, out, kernel, backend, dev, traced, work, arch):
     disk = work / "trial.img"
     shutil.copyfile(src / "fs.img", disk)
     path = "/rt.bin" if dev == 1 else "/rtmnt/rt.bin"
     rows = []
     for boot in ("new", "cold"):
         log = out / f"{kernel}-{backend}-{boot}.txt"
-        with Guest("riscv", src / "kernel" / kernel, disk, log, cpus=3) as guest:
+        with Guest(arch, src / "kernel" / kernel, disk, log, cpus=3) as guest:
             guest.wait_for(b"\n$ ")
             if dev != 1:
                 if boot == "new":
@@ -98,6 +98,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate")
     parser.add_argument("out", type=Path)
+    parser.add_argument("--arch", choices=("riscv", "loongarch"), default="riscv")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -113,17 +114,18 @@ def main():
         shutil.copyfile(HERE / "vfsroute.c", src / "user/vfsroute.c")
         with (out / "build.log").open("wb") as log:
             subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE / "route.mk"),
-                            "ARCH=riscv", "kernel/kernel", "kernel/kernel-route", "fs.img"],
+                            f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-route", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         with (src / "fs.img").open("rb") as image:
             digest = hashlib.file_digest(image, "sha256").hexdigest()
-        (out / "revision.txt").write_text(f"candidate={sha}\nfixture_sha256={digest}\n")
+        (out / "revision.txt").write_text(
+            f"candidate={sha}\narch={args.arch}\nfixture_sha256={digest}\n")
         with (out / "routes.csv").open("w", newline="") as table:
             writer = csv.writer(table, lineterminator="\n")
             writer.writerow(FIELDS)
             for backend, dev in [("xv6", 1), ("ext2", 2), ("fat32", 3)]:
-                plain = trial(src, out, "kernel", backend, dev, False, work)
-                traced = trial(src, out, "kernel-route", backend, dev, True, work)
+                plain = trial(src, out, "kernel", backend, dev, False, work, args.arch)
+                traced = trial(src, out, "kernel-route", backend, dev, True, work, args.arch)
                 if [r[:4] for r in plain] != [r[:4] for r in traced]:
                     raise ValueError(f"{backend}: observer changed application results")
                 writer.writerows(traced)
