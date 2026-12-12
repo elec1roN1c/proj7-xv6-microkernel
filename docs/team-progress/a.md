@@ -1,5 +1,15 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-12 · #9 合入，双架构三后端验收
+
+[#9](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/9) 复审通过，已合入 `725e624`。A 验收脚本现可直接在主线运行，见[复跑说明](../../tests/backend_route/README.md)。双架构共 24 次启动，普通与观测内核的应用结果一致，两张表各 42 行，逐列相同。[验收表、内核剩余职责和串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/e54e51ab3cc7179b1891957a6f67973db065e9c4/tests/evidence/proj7-a-ext2-integration/README.md)
+
+- ext2 冷读 `NEXTDATA`，应用 9 → 文件服务 6 → 块服务 5，设备 2 第 164 块。热读收到文件请求但命中缓存。两端 EOF 返回 0，无额外请求和块 I/O。四种 EOF 异常记录均被拒绝。
+- xv6 已有块覆写收到 WRITE 和 ACK，完成 12 次块写。两端合计 6 个块服务换代窗口、2 次无故障对照均通过，另有两次漏写对照按预期检出。创建、首写、路径和偏移管理仍在内核。FAT32 读取与 ext2 覆写尚未经过文件服务。
+- [#4](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4) 已完成关闭。B 按 [#10](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/10) 先交 FAT32 普通文件读取，再交 ext2 已有块覆写。C 按 [#11](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/11) 交付控制台输入、编辑回显、输出及换代恢复。
+
+**下一步**　A 复核合并后的全量回归，独立评估跳过未变化 inode 日志记录对四字节覆写的影响。保留 WRITE、ACK 和故障恢复语义。
+
 ## 2026-12-10 · #8 合入主线，文件写入与块服务换代联合验收通过
 
 #8 已合入 `43591c1`。A 新增联合验收入口 `tests/file_block_handoff/run.py`，已推至主线，并在干净检出 `ee4f3fe` 用两种架构复跑。[主线测试与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/ee4f3fe7cc5dc6ef0dc913bd486e4834e97eaf05/tests/file_block_handoff/README.md)
