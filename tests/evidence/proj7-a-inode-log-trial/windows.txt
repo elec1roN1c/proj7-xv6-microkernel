@@ -1,0 +1,64 @@
+Logs: /audit/out/win-725e624-riscv
+Production src/: 725e624ddf39ccf2c1bcabb9aac2f894f7daba27
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: svcfs reply loss, supervised recovery and ordinary reboot PASS
+riscv: before window and ordinary reboot PASS
+riscv: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+Logs: /audit/out/win-725e624-loongarch
+Production src/: 725e624ddf39ccf2c1bcabb9aac2f894f7daba27
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+Logs: /audit/out/win-b00b14d-riscv
+Production src/: b00b14db98b540ec0ffec4a3639aff128fcdc175
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: svcfs reply loss, supervised recovery and ordinary reboot PASS
+riscv: before window and ordinary reboot PASS
+riscv: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+Logs: /audit/out/win-b00b14d-loongarch
+Production src/: b00b14db98b540ec0ffec4a3639aff128fcdc175
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0

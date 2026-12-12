@@ -1,0 +1,7 @@
+725e624ddf39ccf2c1bcabb9aac2f894f7daba27
+2026-12-12T10:34:36+08:00 to 2026-12-12T10:58:06+08:00
+make verify-all exit 0, run_all PASS 22/22
+226 tracked source, test and build files match Git blobs
+riscv: 69/69 full usertests, ALL TESTS PASSED, blkprobe/blkfault PASS
+loongarch: 69/69 full usertests, ALL TESTS PASSED, blkprobe/blkfault PASS
+sha256:cb8dcc0527b23f13dcd6532539cb8369340dc193bd3a83a24a2d09d26170bcc8

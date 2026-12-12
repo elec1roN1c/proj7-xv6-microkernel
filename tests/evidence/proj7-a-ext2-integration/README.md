@@ -25,3 +25,9 @@ ext2 冷启动时，打开文件的两次读由应用上下文发起。读数据
 [联合验收命令](../../file_block_handoff/README.md) 的目标改为 `725e624`。每架构各跑一次无故障对照及日志数据、提交日志头、收据写回三个换代窗口。8/8 均通过，别名读到 `DATA` 与 EOF，冷启动核对 `NEXTDATA` 和已确认收据。[RISC-V](joint-riscv.txt) · [LoongArch](joint-loongarch.txt)
 
 `python3 tests/block_svc/run_inflight.py /tmp/normal --arch both` 两端通过。换用新目录并加 `--control`，两端都按预期检出第 2 个窗口的漏写。
+
+## 合并后全量回归
+
+在 `725e624` 的干净导出中执行 `make verify-all`，22/22 套件通过。两个架构的块服务探测和换代均通过，完整 usertests 各 69/69，已逐项对照测试名称、顺序和 OK。另核对了 226 份源文件、测试和构建文件与 Git 对象一致。[汇总](full-regression.txt) · [原始输出和四份串口](full-regression.tar.gz)
+
+在主线发布测试工具后，又从 `7d77631` 干净检出，分别用默认架构和 `--arch loongarch` 复验。两个输出目录均通过 ext2 检查器，CSV 与合并提交对应结果逐字节相同。本轮由 A 使用 OpenAI Codex（GPT-6）扩展测试架构选项、核验串口并整理结果。

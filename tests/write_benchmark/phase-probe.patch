@@ -1,7 +1,10 @@
 --- a/src/kernel/fswrite.c
 +++ b/src/kernel/fswrite.c
-@@ -221,2 +221,58 @@
-
+@@ -215,5 +215,64 @@
+ static int
+-exchange(struct root_write *request, int op, int expected, char *data)
++raw_exchange(struct root_write *request, int op, int expected, char *data);
++
 +struct wb_phase {
 +  uint64 elapsed;
 +  uint64 commit_time;
@@ -37,14 +40,14 @@
 +}
 +
 +static int
-+profile_exchange(struct root_write *request, int op, int expected, char *data)
++exchange(struct root_write *request, int op, int expected, char *data)
 +{
-+  if(request->count != 4)
-+    return exchange(request, op, expected, data);
++  if(request->count != 4 || op == SVC_FILE_STATUS)
++    return raw_exchange(request, op, expected, data);
 +  struct wb_phase *bucket = &profile[op == SVC_FILE_ACK];
 +  current_phase = bucket;
 +  uint64 start = wb_clock();
-+  int rc = exchange(request, op, expected, data);
++  int rc = raw_exchange(request, op, expected, data);
 +  bucket->elapsed += wb_clock() - start;
 +  current_phase = 0;
 +  bucket->calls++;
@@ -58,17 +61,11 @@
 +  return rc;
 +}
 +
- int
-@@ -244,3 +300,3 @@
-
--  int result = exchange(&request, SVC_FILE_WRITE, 0, data);
-+  int result = profile_exchange(&request, SVC_FILE_WRITE, 0, data);
-   if(result == SVC_RESULT_UNKNOWN)
-@@ -248,3 +304,3 @@
-   if(result != SVC_RESULT_UNKNOWN &&
--     exchange(&request, SVC_FILE_ACK, result, 0) != result)
-+     profile_exchange(&request, SVC_FILE_ACK, result, 0) != result)
-     result = SVC_RESULT_UNKNOWN;
++static int
++raw_exchange(struct root_write *request, int op, int expected, char *data)
+ {
+   for(;;){
+     int pid = svc_wait_ready(SVC_FS);
 --- a/src/kernel/log.c
 +++ b/src/kernel/log.c
 @@ -223,2 +223,5 @@

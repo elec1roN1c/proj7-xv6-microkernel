@@ -1,0 +1,4 @@
+out/receipt-725e624-loongarch/writes.bin.gz WRITE/3 256 WRITE/2 0 ACK/1 256 block writes 3072
+out/receipt-725e624-riscv/writes.bin.gz WRITE/3 256 WRITE/2 0 ACK/1 256 block writes 3072
+out/receipt-b00b14d-loongarch/writes.bin.gz WRITE/3 0 WRITE/2 256 ACK/1 256 block writes 2560
+out/receipt-b00b14d-riscv/writes.bin.gz WRITE/3 0 WRITE/2 256 ACK/1 256 block writes 2560

@@ -1,0 +1,28 @@
+riscv: 512 receipt updates for 256 four-byte writes, verified
+candidate 725e624ddf39ccf2c1bcabb9aac2f894f7daba27
+disk (1, 4294967297, 47, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 47, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 48, 0, 1, 1) (b'headtail!', b'?ASE')
+riscv owner handoff PASS
+riscv late completion PASS
+riscv: 512 receipt updates for 256 four-byte writes, verified
+candidate b00b14db98b540ec0ffec4a3639aff128fcdc175
+disk (1, 4294967297, 47, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 47, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 48, 0, 1, 1) (b'headtail!', b'?ASE')
+riscv owner handoff PASS
+riscv late completion PASS
+loongarch: 512 receipt updates for 256 four-byte writes, verified
+candidate 725e624ddf39ccf2c1bcabb9aac2f894f7daba27
+disk (1, 4294967297, 47, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 47, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 48, 0, 1, 1) (b'headtail!', b'?ASE')
+loongarch owner handoff PASS
+loongarch late completion PASS
+loongarch: 512 receipt updates for 256 four-byte writes, verified
+candidate b00b14db98b540ec0ffec4a3639aff128fcdc175
+disk (1, 4294967297, 47, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 47, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 48, 0, 1, 1) (b'headtail!', b'?ASE')
+loongarch owner handoff PASS
+loongarch late completion PASS

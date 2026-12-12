@@ -1,0 +1,4 @@
+page ValueError: journal differs from home
+head ValueError: incorrect published destinations
+ack ValueError: mismatched ACK
+inode ValueError: inode block changed

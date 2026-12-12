@@ -50,6 +50,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--main", required=True)
     parser.add_argument("--candidate", required=True)
+    parser.add_argument("--main-receipt", action="store_true",
+                        help="require the same persistent receipt on both service-enabled builds")
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True)
@@ -77,7 +79,7 @@ def main():
                         receipt = log.with_suffix(".receipt")
                         ticks, ns = measure(args.arch, kernel, fixture, disk, log, clients, receipt)
                         raw = receipt.read_bytes()
-                        fields = audit(disk, raw, variant, clients)
+                        fields = audit(disk, raw, "B" if args.main_receipt else variant, clients)
                         writer.writerow([args.arch, rnd, clients, variant, sha, digest, 256,
                                          1024, ticks, ns, raw.hex(), *fields])
                         data.flush()
