@@ -1,5 +1,22 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-12 · 合并后全量回归通过，四字节覆写试验完成
+
+主线 `725e624` 与独立试验分支 [a-inode-log-trial](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/b00b14db98b540ec0ffec4a3639aff128fcdc175) 均通过 `make verify-all`。每版 22/22 套件、双架构块服务测试、每架构 69/69 项完整 usertests 全部通过。主线 `7d77631` 发布的三后端脚本也已从干净检出复跑，结果与合并时的两张表一致。[主线三后端及全量回归](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/142ede611725dabd144a771b69034efff23860b7/tests/evidence/proj7-a-ext2-integration/README.md) · [性能对照、收据和恢复证据](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/142ede611725dabd144a771b69034efff23860b7/tests/evidence/proj7-a-inode-log-trial/README.md)
+
+两组全量回归结束后，同机交替测量已有块四字节覆写，每组五轮。下表为每秒成功写入次数的中位数。共 10,240 笔写，40 次重启、末笔已确认收据和内容校验通过，试验分支在 20 组配对中全部领先。
+
+| 架构 | 客户端 | 主线 | 试验分支 | 增幅 |
+| --- | ---: | ---: | ---: | ---: |
+| RISC-V | 1 | 120.7 | 142.6 | 18.2% |
+| RISC-V | 2 | 119.7 | 142.3 | 18.9% |
+| LoongArch | 1 | 98.3 | 117.0 | 19.0% |
+| LoongArch | 2 | 97.7 | 116.2 | 18.9% |
+
+**试验边界**　主线两段服务交换耗时中，独占日志提交占 91.8%–96.9%。`b00b14d` 比较完整磁盘 inode，跳过未变化的记录，保留独立 ACK。每笔覆写从 12 次块写降至 10 次。两版双架构的设备记录共核对 2,048 次收据更新。文件服务三个故障窗口、块服务三个换代窗口、原写者退出与迟到完成均通过。该改动尚未合并，涉及公共 `iupdate`，创建后首写在本次夹具多读了一次日志块。双客户端总吞吐仍受根盘写门限制。
+
+**下一步**　A 单独复审目录、截断及新块分配时 inode 的持久化与栈开销，再决定是否合入优化。并行等待 B [#10](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/10) 的 FAT32 冷读，按设备 3 对齐请求和块回复。C [#11](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/11) 交付控制台分支后复验输入等待、输出期间换代和 shell 可用性。
+
 ## 2026-12-12 · #9 合入，双架构三后端验收
 
 [#9](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/9) 复审通过，已合入 `725e624`。A 验收脚本现可直接在主线运行，见[复跑说明](../../tests/backend_route/README.md)。双架构共 24 次启动，普通与观测内核的应用结果一致，两张表各 42 行，逐列相同。[验收表、内核剩余职责和串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/e54e51ab3cc7179b1891957a6f67973db065e9c4/tests/evidence/proj7-a-ext2-integration/README.md)
