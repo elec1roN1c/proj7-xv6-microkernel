@@ -101,8 +101,8 @@ main(void)
     } else if(request.op == SVC_FS_READ_EXT2){
       if(read_ext2_request(&request) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FILE_WRITE || request.op == SVC_FILE_STATUS ||
-              request.op == SVC_FILE_ACK){
+    } else if(request.op == SVC_FS_WRITE_EXT2 || request.op == SVC_FILE_WRITE ||
+              request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
       int result = fs_write_request(&request);
       if(result == SVC_RESULT_UNKNOWN)
         request.op = IPC_OP_ERROR;

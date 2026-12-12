@@ -255,10 +255,26 @@ filewrite(struct file *f, uint64 addr, int n)
     ret = devsw[f->major].write(1, addr, n);
   } else if(f->type == FD_INODE){
     int root = f->ip->dev == ROOTDEV;
-    if(root){
+    int ext2 = f->ip->dev == EXT2DEV && f->ip->fstype == FS_EXT2;
+    if(root || ext2){
       root_io_enter(1);
       ilock(f->ip);
-      int routed = n > 0 && fs_write_eligible(f->ip, f->off, n);
+      uint block = 0;
+      int routed = root && n > 0 && fs_write_eligible(f->ip, f->off, n);
+      int overwrite = ext2 && f->ip->type == T_FILE && n > 0 &&
+                      f->off < f->ip->size && n <= f->ip->size - f->off &&
+                      n <= BSIZE - f->off % BSIZE;
+      if(overwrite && ext2_file_read_block(f->ip, f->off, &block) < 0){
+        iunlock(f->ip);
+        root_io_leave(1);
+        return -1;
+      }
+      if(block){
+        ret = fs_ext2_overwrite(f, addr, n, block);
+        iunlock(f->ip);
+        root_io_leave(1);
+        return ret;
+      }
       iunlock(f->ip);
       if(routed){
         ret = fs_write_request(f, addr, n);
@@ -291,7 +307,7 @@ filewrite(struct file *f, uint64 addr, int n)
       i += r;
     }
     ret = (i == n ? n : -1);
-    if(root)
+    if(root || ext2)
       root_io_leave(1);
   } else {
     panic("filewrite");
