@@ -1,5 +1,13 @@
 # B · 文件系统与恢复
 
+## 2026-12-12 · FAT32 普通文件冷读
+
+`b-fat32-read` 的生产候选 `045b162` 在 RISC-V 和 LoongArch 上均验证冷启动读回 `NEXTDATA`，SVC_FS 收到读请求，SVC_BLOCK 完成设备 3 的对应数据块读取。非对齐跨三个簇、`dup` 共享偏移和 EOF 无 I/O 均通过。FAT32 专项、服务回归及三后端对照均通过。[复跑命令与串口](../proj7-b-fat32-read.md)
+
+[PR #9](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/9) 已合入主线 `725e624`，[Issue #4](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4) 已关闭。按 [Issue #10](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/10) 将 FAT32 冷读和 ext2 已有块覆写分支分别交 A 审阅。
+
+`b-ext2-write` 的独立生产候选 `43ae20c` 已在两种架构验证四字节覆写、写前文件服务退出、设备确认后回复前退出。共享偏移、重开和冷启动读回均通过。当前等 A 验收两个候选及合并后的全量回归。[覆写判据与证据](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b-ext2-write/docs/proj7-b-ext2-overwrite.md)
+
 ## 2026-12-10 · 根盘写入复审、ext2 冷读与 C 联测
 
 - `b-filesystem-write` 已纳入 PR #7，生产候选 `f77ba73dbbcbc8e8bb3e3ae4b8080a47becdb649`。原写者退出后服务晚完成，RISC-V 和 LoongArch 的 `dup` 别名均立即读到 EOF，同盘冷启动读回 `headLATE`。原有三个文件服务故障窗口在两个架构均通过。A 对该生产候选的完整回归为 22/22，两个架构的 `usertests` 各 69/69。[PR #6](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/6) · [A 的复验记录](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/93fa99c9e2af12483ba8e7095881abd7902b3b0c/tests/evidence/proj7-a-pr6-revision/README.md)
