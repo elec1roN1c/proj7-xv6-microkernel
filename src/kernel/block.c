@@ -14,14 +14,17 @@
 uint64
 sys_fs_read_block(void)
 {
-  int block;
+  int block, dev;
   uint64 dst;
   argint(0, &block);
   argaddr(1, &dst);
-  if(block < 1 || block >= FSSIZE || svc_lookup(SVC_FS) != myproc()->pid)
+  argint(2, &dev);
+  if(svc_lookup(SVC_FS) != myproc()->pid || block < 1 ||
+     !((dev == ROOTDEV && block < FSSIZE) ||
+       (dev == EXT2DEV && block < EXT2SIZE)))
     return -1;
 
-  struct buf *bp = bread(ROOTDEV, block);
+  struct buf *bp = bread(dev, block);
   int result = copyout(myproc()->pagetable, dst, (char *)bp->data, BSIZE);
   brelse(bp);
   return result;

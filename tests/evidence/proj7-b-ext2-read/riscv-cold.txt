@@ -1,0 +1,31 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/backend-route-8v8sygst/src/kernel/kernel-route -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/backend-route-8v8sygst/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mount ext2 /rtmnt
+mount: ext2 on /rtmnt dev 2
+$ vfsroute cold /rtmnt/rt.bin 2
+route actors 9 6 5
+route begin reopen
+route blk 9 5 1 2 148 1
+route blk 9 5 1 2 21 1
+route end 3
+route inode 2 15
+route begin read
+route fs 6 9 2 164 0 8
+route blk 6 5 1 2 164 1
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route PASS
+$

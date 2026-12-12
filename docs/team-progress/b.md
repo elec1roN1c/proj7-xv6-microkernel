@@ -6,7 +6,7 @@
 - `b-ext2-read` 的生产候选为 `2031b2dec45543cc99f5833d034417d43d7f14fd`。RISC-V 冷启动后，应用重开并读到 `NEXTDATA`，下一次读取返回 EOF。串口记录 SVC_FS 收到 READ，SVC_BLOCK 完成设备 2 上的数据块 164 读取。两架构 ext2 专项通过。[串口与复跑命令](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/b-ext2-read/docs/proj7-b-ext2-read.md)
 - C 的联测采用 RISC-V 根盘已有块的四字节覆写。无故障对照记录了请求 `4294967297`、持久收据与同盘冷启动数据。[对照结果与联测判据](../proj7-b-c-write-handoff.md)
 
-**下一步与阻塞**　PR #6 等待 A 复审，ext2 读取等待 A 独立复跑。真实块写在途换代由 C 注入，B 按同一文件请求号核对应用返回、收据和盘面。[B 的任务](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4#issuecomment-7571619421) · [C 的任务](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5#issuecomment-7571620543)
+**当前状态**　PR #6 已合入主线 `f43ba421`。A 已独立验收 ext2 冷读，`b-ext2-read` 单独提 PR 待审。B/C 的根盘四字节覆写联测在两架构共完成 120 次块服务换代和 40 次无故障对照，全部通过，Issue #5 已关闭。[ext2 验收](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/4#issuecomment-7578109665) · [联测结果](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/5#issuecomment-7578574534)
 
 ## 2026-12-08 · PR #6 审阅修订
 
