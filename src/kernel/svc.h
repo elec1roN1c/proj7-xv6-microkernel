@@ -30,5 +30,6 @@
 
 #define SVC_FS_READ_INODE 1 // args: inode number, byte offset, length (within one block)
 #define SVC_FS_READ_EXT2  2 // args: mapped block (0 for a hole), block offset, length
+#define SVC_FS_READ_FAT32 3 // args: mapped block, block offset, length
 
 #endif
