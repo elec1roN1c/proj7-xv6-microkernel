@@ -1,0 +1,152 @@
+"""Check cold ELF loading and svcfs replacement during a segment read."""
+import argparse
+import csv
+import io
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from journal.run import Guest
+
+PATHS = ["/go", "/mnt/go", "/fat/go"]
+
+
+def elf_reads(binary):
+    data = binary.read_bytes()
+    phoff, = struct.unpack_from("<Q", data, 32)
+    size, count = struct.unpack_from("<HH", data, 54)
+    reads = [(0, 64)]
+    for i in range(count):
+        pos = phoff + i * size
+        reads.append((pos, size))
+        kind, _, offset, _, _, length = struct.unpack_from("<IIQQQQ", data, pos)
+        if kind == 1 and length:
+            reads.append((offset, length))
+    return reads
+
+
+def check(raw, path, mode, dev, binary):
+    lines = raw.decode().splitlines()
+    begin, = [s for s in lines if s.startswith("elf begin ")]
+    pid = int(begin.split()[2])
+    end = f"elf end {pid} {1 if path == '/init' else 2}"
+    if begin.split()[3] != path or end not in lines:
+        raise ValueError(f"{path}: failed exec")
+    events = lines[lines.index(begin)+1:lines.index(end)]
+    fs = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("elf fs ")]
+    blocks = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("elf blk ")]
+    kills = [int(s.split()[2]) for s in events if s.startswith("elf kill ")]
+    if not fs or any(r[1:3] != (pid, dev) or r[0] == pid for r in fs):
+        raise ValueError(f"{path}: missing or wrong FS delivery")
+    servers = {r[0] for r in fs}
+    if len(servers) != 1 + int(mode == "RETRY"):
+        raise ValueError(f"{path}: unexpected service generations")
+    if mode == "RETRY":
+        old, = kills
+        i = next(i for i, r in enumerate(fs) if r[0] != old)
+        if (i == 0 or fs[i-1][1:] != fs[i][1:] or fs[i][-1] < 512 or
+                any(r[0] == old for r in fs[i:])):
+            raise ValueError(f"{path}: request not replayed by replacement")
+        fs.pop(i-1)
+    elif kills:
+        raise ValueError("unexpected injection")
+    # Consume each header and PT_LOAD separately. FAT32 may split at a cluster.
+    i = total = 0
+    for offset, length in elf_reads(binary):
+        while length > 0:
+            _, _, _, _, start, n = fs[i]
+            if not 0 < n <= length or (dev == 1 and start != offset):
+                raise ValueError(f"{path}: wrong ELF read at {offset}")
+            total += n
+            offset += n
+            length -= n
+            i += 1
+    if i != len(fs):
+        raise ValueError(f"{path}: extra requests")
+    for sender, server, device, block in blocks:
+        if (sender not in servers or server in servers | {pid} or device != dev or
+                (dev != 1 and block not in {r[3] for r in fs})):
+            raise ValueError(f"{path}: unrelated block completion")
+    if mode == "COLD" and not blocks:
+        raise ValueError(f"{path}: no cold block completion from FS")
+    return [path, mode, pid, fs[0][0], fs[-1][0], len(fs), total, len(blocks)]
+
+
+def mount(g, new):
+    for name, folder, dev in [("ext2", "/mnt", 2), ("fat32", "/fat", 3)]:
+        if new:
+            g.shell(f"mkdir {folder}")
+        if f"mount: {name} on {folder} dev {dev}\n".encode() not in g.shell(f"mount {name} {folder}"):
+            raise ValueError(f"mount {name} failed")
+
+
+def trial(src, out, arch):
+    image = src / "fs.img"
+    kernel = src / "kernel/kernel"
+    with Guest(arch, kernel, image, out / "prepare.log", cpus=3) as g:
+        g.wait_for(b"\n$ ")
+        mount(g, True)
+        for path in PATHS:
+            g.shell(f"cat /echo > {path}")
+        g.shell("echo bad > /bad")
+    rows = []
+    for name in ("kernel", "kernel-exec"):
+        traced = name == "kernel-exec"
+        with Guest(arch, kernel.with_name(name), image, out / f"{name}.log", cpus=3) as g:
+            g.wait_for(b"\n$ ")
+            if traced:
+                rows.append(check(g.output, "/init", "BOOT", 1, src / "user/_init"))
+            mount(g, False)
+            for mode in (["COLD", "RETRY"] if traced else ["COLD"]):
+                for dev, path in enumerate(PATHS, 1):
+                    raw = g.shell(f"{path} {mode}")
+                    if raw.splitlines()[-2:] != [mode.encode(), b"$ "]:
+                        raise ValueError(f"{path}: bad program output")
+                    if traced:
+                        rows.append(check(raw, path, mode, dev, src / "user/_echo"))
+            for path in ("/absent", "/bad"):
+                if f"exec {path} failed\n".encode() not in g.shell(path):
+                    raise ValueError(f"{path}: expected exec failure")
+            g.shell("echo alive > /proof")
+            if g.shell("cat /proof").splitlines()[-2:] != [b"alive", b"$ "]:
+                raise ValueError("write after failed exec")
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("arch", choices=("riscv", "loongarch"))
+    parser.add_argument("candidate")
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    out = args.out.resolve()
+    out.mkdir(parents=True)
+    git = ["git", "-C", str(HERE.parents[1])]
+    sha = subprocess.check_output([*git, "rev-parse", "--verify", "--end-of-options",
+                                   args.candidate + "^{commit}"], text=True).strip()
+    (out / "revision.txt").write_text(f"{sha} {args.arch}\n")
+    archive = subprocess.check_output([*git, "archive", sha, "src"])
+    with tempfile.TemporaryDirectory(prefix="exec-route-") as tmp:
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
+            tree.extractall(tmp, filter="data")
+        src = Path(tmp) / "src"
+        with (out / "build.log").open("wb") as log:
+            subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE / "exec.mk"),
+                            f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-exec", "fs.img"],
+                           cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+        rows = trial(src, out, args.arch)
+        with (out / "routes.csv").open("w", newline="") as table:
+            writer = csv.writer(table, lineterminator="\n")
+            writer.writerow(["path", "mode", "app", "first_fs", "last_fs", "reads",
+                             "elf_bytes", "block_reads"])
+            writer.writerows(rows)
+        print(f"{sha[:7]} {args.arch} exec route PASS")
+
+
+if __name__ == "__main__":
+    main()
