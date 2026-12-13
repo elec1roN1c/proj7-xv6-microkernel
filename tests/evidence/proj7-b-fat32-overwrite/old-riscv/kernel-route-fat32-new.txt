@@ -1,0 +1,188 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/backend-route-xrekp7yt/src/kernel/kernel-route -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/backend-route-xrekp7yt/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+route fs 6 1 1 19 0 64
+route blk 6 5 1 1 369 1
+route fs 6 1 1 19 64 56
+route fs 6 1 1 19 120 56
+route fs 6 1 1 19 4096 1024
+route blk 6 5 1 1 373 1
+route fs 6 1 1 19 5120 1024
+route blk 6 5 1 1 374 1
+route fs 6 1 1 19 6144 625
+route blk 6 5 1 1 375 1
+route fs 6 1 1 19 176 56
+route fs 6 1 1 19 8192 16
+route blk 6 5 1 1 377 1
+init: starting sh
+route fs 6 7 1 30 0 64
+route blk 6 5 1 1 746 1
+route fs 6 7 1 30 64 56
+route fs 6 7 1 30 120 56
+route fs 6 7 1 30 4096 1024
+route blk 6 5 1 1 750 1
+route fs 6 7 1 30 5120 1024
+route blk 6 5 1 1 751 1
+route fs 6 7 1 30 6144 1024
+route blk 6 5 1 1 752 1
+route fs 6 7 1 30 7168 1024
+route blk 6 5 1 1 753 1
+route fs 6 7 1 30 8192 1024
+route blk 6 5 1 1 754 1
+route fs 6 7 1 30 9216 25
+route blk 6 5 1 1 755 1
+route fs 6 7 1 30 176 56
+route fs 6 7 1 30 12288 16
+route blk 6 5 1 1 758 1
+route blk 6 5 1 1 759 1
+$ mkdir /rtmnt
+route fs 6 8 1 25 0 64
+route blk 6 5 1 1 558 1
+route fs 6 8 1 25 64 56
+route fs 6 8 1 25 120 56
+route fs 6 8 1 25 4096 1024
+route blk 6 5 1 1 562 1
+route fs 6 8 1 25 5120 1024
+route blk 6 5 1 1 563 1
+route fs 6 8 1 25 6144 481
+route blk 6 5 1 1 564 1
+route fs 6 8 1 25 176 56
+$ mount fat32 /rtmnt
+route fs 6 9 1 26 0 64
+route blk 6 5 1 1 595 1
+route fs 6 9 1 26 64 56
+route fs 6 9 1 26 120 56
+route fs 6 9 1 26 4096 1024
+route blk 6 5 1 1 599 1
+route fs 6 9 1 26 5120 1024
+route blk 6 5 1 1 600 1
+route fs 6 9 1 26 6144 601
+route blk 6 5 1 1 601 1
+route fs 6 9 1 26 176 56
+mount: fat32 on /rtmnt dev 3
+$ vfsroute new /rtmnt/rt.bin 3
+route fs 6 10 1 45 0 64
+route blk 6 5 1 1 1498 1
+route fs 6 10 1 45 64 56
+route fs 6 10 1 45 120 56
+route fs 6 10 1 45 4096 1024
+route blk 6 5 1 1 1502 1
+route fs 6 10 1 45 5120 1024
+route blk 6 5 1 1 1503 1
+route fs 6 10 1 45 6144 1024
+route blk 6 5 1 1 1504 1
+route fs 6 10 1 45 7168 1024
+route blk 6 5 1 1 1505 1
+route fs 6 10 1 45 8192 849
+route blk 6 5 1 1 1506 1
+route fs 6 10 1 45 176 56
+route actors 10 6 5
+route blk 10 5 1 3 1040 1
+route begin create
+route blk 10 5 1 3 16 1
+route blk 10 5 2 3 16 1
+route blk 10 5 1 3 528 1
+route blk 10 5 2 3 528 1
+route blk 10 5 1 3 1041 1
+route blk 10 5 2 3 1041 1
+route blk 10 5 2 3 1040 1
+route end 3
+route inode 3 5
+route begin first-write
+route blk 10 5 2 3 1041 1
+route blk 10 5 2 3 1040 1
+route end 8
+route begin close-first
+route end 0
+route begin reopen
+route end 3
+route inode 3 5
+route begin read
+route fs 6 10 3 1041 512 8
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route begin open-overwrite
+route end 3
+route inode 3 5
+route begin overwrite
+route blk 10 5 2 3 1041 1
+route blk 10 5 2 3 1040 1
+route end 4
+route fs 6 10 3 1041 516 4
+route begin close-overwrite
+route end 0
+route PASS
+$ vfsroute fat-seed /rtmnt/rt.bin 3
+route fs 6 11 1 45 0 64
+route fs 6 11 1 45 64 56
+route fs 6 11 1 45 120 56
+route fs 6 11 1 45 4096 1024
+route fs 6 11 1 45 5120 1024
+route fs 6 11 1 45 6144 1024
+route fs 6 11 1 45 7168 1024
+route fs 6 11 1 45 8192 849
+route fs 6 11 1 45 176 56
+route actors 11 6 5
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 1 3 1042 1
+route blk 11 5 2 3 1042 1
+route blk 11 5 2 3 1040 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 2 3 1042 1
+route blk 11 5 2 3 1040 1
+route blk 11 5 2 3 1042 1
+route blk 11 5 2 3 1040 1
+route blk 11 5 2 3 1042 1
+route blk 11 5 2 3 1040 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 1 3 1043 1
+route blk 11 5 2 3 1043 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 2 3 1043 1
+route blk 11 5 2 3 1040 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 2 3 1043 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 2 3 1043 1
+route blk 11 5 2 3 1040 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 1 3 1044 1
+route blk 11 5 2 3 1044 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 2 3 1044 1
+route blk 11 5 2 3 1040 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 2 3 1044 1
+route blk 11 5 2 3 16 1
+route blk 11 5 2 3 528 1
+route blk 11 5 2 3 1044 1
+route blk 11 5 2 3 1040 1
+route fs 6 11 3 1042 0 509
+route begin cross-write
+route blk 11 5 2 3 1042 1
+route blk 11 5 2 3 1043 1
+route blk 11 5 2 3 1040 1
+route end 8
+route fs 6 11 3 1043 5 1
+route PASS
+$

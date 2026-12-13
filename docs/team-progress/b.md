@@ -1,5 +1,11 @@
 # B · 文件系统与恢复
 
+## 2026-12-13 · FAT32 已有范围覆写
+
+[任务 #17](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/17) 第一步候选 `062b2fc` 从 `490ce24` 开发，复用写门，未改 IPC、监管和排队规则。两架构通过四字节覆写、非连续簇、别名偏移和两个退出窗口。兼容性 22/22，完整 usertests 各 69/69。[操作范围、复跑命令、退出结果和串口](../proj7-b-fat32-overwrite.md)
+
+上轮 #12、#13 已合入，#10 已关闭。本轮下一项是三后端创建和首写。
+
 ## 2026-12-12 · FAT32 普通文件冷读
 
 `b-fat32-read` 的生产候选 `045b162` 在 RISC-V 和 LoongArch 上均验证冷启动读回 `NEXTDATA`，SVC_FS 收到读请求，SVC_BLOCK 完成设备 3 的对应数据块读取。非对齐跨三个簇、`dup` 共享偏移和 EOF 无 I/O 均通过。FAT32 专项、服务回归及三后端对照均通过。[复跑命令与串口](../proj7-b-fat32-read.md)

@@ -1,0 +1,18 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/ext2-overwrite-vsyk9ken/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-issue17.IRb6F2pz/fault-loongarch-fat32/observed-1/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mount fat32 /mnt
+mount: fat32 on /mnt dev 3
+$ ext2overwrite cold 1 3
+ext2overwrite: cold seedDATA EOF 0
+ext2overwrite: PASS
+$

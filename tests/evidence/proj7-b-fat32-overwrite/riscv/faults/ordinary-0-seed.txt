@@ -1,0 +1,18 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/ext2-overwrite-i9tts3yb/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-issue17.IRb6F2pz/fault-riscv-fat32/ordinary-0/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mkdir /mnt
+$ mount fat32 /mnt
+mount: fat32 on /mnt dev 3
+$ ext2overwrite seed 0 3
+ext2overwrite: PASS
+$
