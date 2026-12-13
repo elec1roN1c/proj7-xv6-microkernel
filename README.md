@@ -2,6 +2,8 @@
 
 2026 年全国大学生计算机系统能力大赛操作系统设计赛 · 中西部与华南区域赛 · 功能挑战赛道。三人分工、恢复实验及 12 月 27 日前的验收节点见[团队实施方案](docs/proj7-plan.md)。
 
+**本队验收与答辩**　[总集成复跑](tests/integration/README.md) ｜ [双架构实测记录](tests/evidence/proj7-a-integration-1213/README.md) ｜ [三人讲稿、现场演示与问答](docs/proj7-defense/README.md)
+
 **队员进度**　[A · 内核、IPC 与联调](docs/team-progress/a.md) ｜ [B · 文件系统与恢复](docs/team-progress/b.md) ｜ [C · 驱动与验证](docs/team-progress/c.md)
 
 请 B、C 两位队员打开各自的进度页，在页首写下当前正在做的事和下一项验收目标。此后每人在 `main` 维护自己的页，验收通过、接口变更或需要队友配合时，加一条带日期的记录，附上对应的提交或测试日志，并写明下一步和需要谁配合。

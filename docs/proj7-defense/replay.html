@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>写入与服务换代 · proj7 实验回放</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f6f2;color:#112e37;font:17px/1.55 "Microsoft YaHei",sans-serif}
+main{width:min(1120px,94%);margin:auto;padding:24px 0}
+header,nav,footer,.split{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{font-size:14px;color:#405e67}
+header{border-bottom:1px solid #afc1c2;padding-bottom:14px}
+strong{color:#126959;letter-spacing:.05em}
+h1{font-size:clamp(26px,3vw,38px);line-height:1.25;letter-spacing:-.03em;margin:18px 0 6px}
+h2{margin:0;font-size:20px}
+p{margin:6px 0 16px}
+nav{justify-content:flex-start;gap:7px}
+button{font:inherit;font-size:16px;border:1px solid #8fa7aa;color:#143842;background:transparent;border-radius:5px;padding:7px 16px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#125a54;border-color:#125a54}
+button:hover,button:focus-visible{outline:2px solid #cc721c;outline-offset:1px}
+#outcome{font-size:20px;margin:16px 0 0}
+dl{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0 20px;background:#fff;border-top:3px solid #126959;border-bottom:1px solid #c0ccca}
+dl div{padding:12px 18px}dt{font-size:15px;color:#45626a}dd{margin:0;font:bold 30px/1.45 Consolas,monospace}
+#last{color:#116555}
+pre{font:16px/1.65 Consolas,monospace;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#0d2930;color:#e0efec;padding:14px 18px;margin:10px 0;border-radius:6px}
+mark{background:none;color:#ffd182;font-weight:bold}
+small,summary{font-size:15px;color:#37555e}summary{cursor:pointer;padding:5px 0}
+footer{padding-top:12px;margin-top:12px;border-top:1px solid #afc1c2}
+@media(min-width:950px) and (max-height:760px){main{padding:12px 0}h1{margin-top:10px;font-size:32px}p{margin-bottom:9px}#outcome{margin-top:10px}dl{margin:10px 0 12px}dl div{padding:8px 16px}pre{line-height:1.5}footer{margin-top:6px}}
+@media(max-width:760px){dl{grid-template-columns:1fr 1fr}dd{font-size:23px}dl div{padding:9px}pre{font-size:13px}button{padding:6px 9px}#outcome{font-size:17px}}
+</style>
+<main>
+<header><strong>PROJ7　/　xv6 根盘写入恢复</strong><span>QEMU 实测回放　·　6034be8　·　2026-12-13</span>
+<nav aria-label="架构" id="arch"><button data-a="riscv">RISC-V</button><button data-a="loongarch">LoongArch</button></nav></header>
+<h1>文件服务突然退出，这 4 个字节写进去了吗？</h1>
+<p>文件初始内容为 <b>head</b>。应用在偏移 4 写入 <b>tail</b>，再用共享偏移的另一个描述符写入 <b>!</b>。</p>
+<nav id="mode" aria-label="服务退出时点"><button data-i="0">① 提交前</button><button data-i="1">② 已提交，回复丢失</button><button data-i="2">③ 已确认，回复丢失</button></nav>
+<p aria-live="polite" id="outcome"></p>
+<dl>
+<div><dt>中断时的磁盘内容</dt><dd id="at"></dd></div>
+<div><dt>应用 write 返回</dt><dd id="ret"></dd></div>
+<div><dt>写入 ! 的偏移</dt><dd id="off"></dd></div>
+<div><dt>同盘重启读回</dt><dd id="last"></dd></div>
+</dl>
+<div class="split"><h2 id="pid"></h2><small>17922 写入　17923 查询　17924 确认</small></div>
+<pre id="key"></pre>
+<small id="ids"></small>
+<details><summary>查看原始串口节选和磁盘核验记录</summary><pre id="raw"></pre></details>
+<footer><span>范围仅限 xv6 根盘已有块内的小写入。每次实验使用独立镜像。</span><span id="source"></span></footer>
+</main>
+<script>
+const logs={
+  "riscv": [
+    {
+      "ret": "-1",
+      "old": "6",
+      "new": "9",
+      "at": "head",
+      "final": "head!",
+      "off": "4",
+      "orig": "4294967297",
+      "alias": "4294967298",
+      "events": [
+        "fswcheck: begin pid=8 fs=6 ino=47",
+        "fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: cut-before fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=-2",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2",
+        "fswcheck: end ret=-1 fs=9",
+        "fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=0",
+        "fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=1",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1",
+        "fswcheck: run-before PASS"
+      ],
+      "audit": [
+        "before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298",
+        "at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0",
+        "disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0"
+      ]
+    },
+    {
+      "ret": "4",
+      "old": "6",
+      "new": "9",
+      "at": "headtail",
+      "final": "headtail!",
+      "off": "8",
+      "orig": "4294967297",
+      "alias": "4294967298",
+      "events": [
+        "fswcheck: begin pid=8 fs=6 ino=47",
+        "fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: cut fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswcheck: end ret=4 fs=9",
+        "fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=0",
+        "fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1",
+        "fswcheck: run PASS"
+      ],
+      "audit": [
+        "commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298",
+        "at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0",
+        "disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0"
+      ]
+    },
+    {
+      "ret": "4",
+      "old": "6",
+      "new": "9",
+      "at": "headtail",
+      "final": "headtail!",
+      "off": "8",
+      "orig": "4294967297",
+      "alias": "4294967298",
+      "events": [
+        "fswcheck: begin pid=8 fs=6 ino=47",
+        "fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: reply fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: recv fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: cut-ack fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswcheck: end ret=4 fs=9",
+        "fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=0",
+        "fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1",
+        "fswcheck: run PASS"
+      ],
+      "audit": [
+        "ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298",
+        "at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0",
+        "disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0"
+      ]
+    }
+  ],
+  "loongarch": [
+    {
+      "ret": "-1",
+      "old": "6",
+      "new": "9",
+      "at": "head",
+      "final": "head!",
+      "off": "4",
+      "orig": "4294967297",
+      "alias": "4294967298",
+      "events": [
+        "fswcheck: begin pid=8 fs=6 ino=47",
+        "fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: cut-before fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=-2",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2",
+        "fswcheck: end ret=-1 fs=9",
+        "fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=0",
+        "fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=1",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1",
+        "fswcheck: run-before PASS"
+      ],
+      "audit": [
+        "before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298",
+        "at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0",
+        "disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0"
+      ]
+    },
+    {
+      "ret": "4",
+      "old": "6",
+      "new": "9",
+      "at": "headtail",
+      "final": "headtail!",
+      "off": "8",
+      "orig": "4294967297",
+      "alias": "4294967298",
+      "events": [
+        "fswcheck: begin pid=8 fs=6 ino=47",
+        "fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: cut fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswcheck: end ret=4 fs=9",
+        "fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=0",
+        "fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1",
+        "fswcheck: run PASS"
+      ],
+      "audit": [
+        "commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298",
+        "at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0",
+        "disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0"
+      ]
+    },
+    {
+      "ret": "4",
+      "old": "6",
+      "new": "9",
+      "at": "headtail",
+      "final": "headtail!",
+      "off": "8",
+      "orig": "4294967297",
+      "alias": "4294967298",
+      "events": [
+        "fswcheck: begin pid=8 fs=6 ino=47",
+        "fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0",
+        "fswtrace: reply fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: recv fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: cut-ack fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4",
+        "fswcheck: end ret=4 fs=9",
+        "fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=0",
+        "fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1",
+        "fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1",
+        "fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1",
+        "fswcheck: run PASS"
+      ],
+      "audit": [
+        "ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298",
+        "at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0",
+        "disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0"
+      ]
+    }
+  ]
+};
+const el=id=>document.getElementById(id);
+let arch='riscv', mode=1;
+function show(){
+  const d=logs[arch][mode];
+  document.querySelectorAll('[data-a]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.a===arch));
+  document.querySelectorAll('[data-i]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.i)===mode));
+  el('outcome').textContent=[
+    '新服务确认原写入未提交。应用收到失败，下一笔仍从偏移 4 开始。',
+    '新服务按原请求号查到已提交的收据。应用收到 4，偏移只前进一次。',
+    '原服务已写入确认记录。新服务再次确认同一请求，文件内容没有重复追加。'
+  ][mode];
+  for(const k of ['at','ret','off']) el(k).textContent=d[k];
+  el('last').textContent=d.final;
+  el('ids').textContent='请求 '+d.orig+' 写入 tail，请求 '+d.alias+' 写入 !。同一请求号跨服务换代保持不变。';
+  el('pid').textContent=(arch==='riscv'?'RISC-V':'LoongArch')+' 串口记录　原服务 PID '+d.old+'，新服务 PID '+d.new;
+  el('key').replaceChildren();
+  for(const s of d.events){
+    if(!/cut|end ret|recv .*op=17922 |reply .*op=17923 |reply .*op=17924 .*len=4/.test(s)) continue;
+    const line=document.createElement(/cut|end ret/.test(s)?'mark':'span');
+    line.textContent=s.replace(/^fsw(trace|check): /,'')+'\n';
+    el('key').append(line);
+  }
+  el('raw').textContent=d.events.join('\n')+'\n\n'+d.audit.join('\n');
+  el('source').textContent='stage-'+arch+'/root/'+['before','observed','ack'][mode]+'/run.log';
+}
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{arch=b.dataset.a;show()});
+document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{mode=Number(b.dataset.i);show()});
+show();
+</script>
+</html>

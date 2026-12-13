@@ -1,5 +1,17 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-13 · 总集成首轮与三人答辩排练
+
+**已派单**　[B #17](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/17) 已指派 Ririko2，完成 FAT32 已有块覆写和三后端创建、首次写入。[C #11](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/11#issuecomment-7671615656) 由 newpeoplecoming 负责，已追加普通交互、编辑回显、在途退出和字节核对要求。北京时间 12 月 14 日 20:00 前交 RISC-V 首版，16 日 20:00 前交双架构候选，17 日由 A 集成。以上为组内目标，尚未收到两人确认。
+
+**已完成**　`6034be8` 将 A 原测试与 B 三窗口补丁整理到主线。[总集成入口](../../tests/integration/README.md) 已在只含一个提交的干净检出上复跑，两个架构各三种文件服务退出和三种块服务退出均通过。提交前返回 -1 并读回 head!，提交后或确认后丢失回复返回 4 并读回 headtail!。旧版负对照在 /init 缺少文件服务接收时按预期失败。
+
+同一生产树 `b88b9d2` 分组回归 22/22，完整用户测试各 69/69，A 的代理用例各 20/20，块服务在途读写各 8/8，控制台输出和文件读取中断恢复通过。[原始证据](../../tests/evidence/proj7-a-integration-1213/README.md) 留存每端 42 行普通文件与 7 行装载结果，前后两轮表格一致。每端仍有 7 个操作未观察到文件服务接收，控制台输入等待恢复未验收。
+
+**答辩准备**　[三人讲稿和短版流程](../proj7-defense/README.md)、[评委问答](../proj7-defense/questions.md)、[离线回放](../proj7-defense/replay.html) 已就绪。回放来自 6034be8 六次真实运行，展示时标注实测回放。AI 协作任务原文为“给B、C派发下一阶段的任务，明确需要完成的内容和验收标准，然后开始推进我这边的总集成和答辩材料准备工作。” Codex 复跑、归档和编写材料，尚待全队盲复现。
+
+**下一步**　A 收到 B、C 候选后分别验证旧版失败、新版通过。对 B 逐项核查缺失接收、目标设备和冷读数据，对 C 检查独立计数、字节差异与等待者返回。共同版本重新跑总集成和完整回归，更新回放与讲稿，未通过项继续保留。
+
 ## 2026-12-13 · 写者排队、程序装载和故障恢复联合验收
 
 [#15](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/15) 已合入 `8a4d710`，解除此前的性能暂缓。与 [#16](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/16) 组成的版本通过本阶段 A 的独立验收。[原始串口、全部样本、复跑方法及合并后对照](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/98c9cb380c5b890f3a59b455ae36e346e3af717c/tests/evidence/proj7-a-fifo-recheck/README.md)。
