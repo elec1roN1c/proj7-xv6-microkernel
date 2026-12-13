@@ -32,3 +32,17 @@ bash tests/console_svc/run.sh loongarch
 `CONSOLE_INPUT_AFTER`；不得出现普通进程越权成功的串或 `panic:`。
 
 原始日志在 `logs/<架构>.log`。
+
+## 输出在途退出（issue #11）
+
+`run_inflight.py` 在临时副本中注入：服务写出 `KILLNOW` 前两个字节后退出，
+剩余字节留在内核环形缓冲，由新代补写。`coninflight` 同时用管道计数验证
+独立进程在停机期间继续运行。
+
+```sh
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-rv --arch riscv
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-la --arch loongarch
+```
+
+断言：`svcconsole: inflight exit`、`KILLNOW`、`RECOVERED`、`coninflight: PASS`
+各一次，计数=64。

@@ -28,6 +28,24 @@
 
 原始串口：[RISC-V](riscv.txt) · [LoongArch](loongarch.txt)
 
+## 输出在途退出
+
+`run_inflight.py` 在测试构建的 `svcconsole` 中注入：服务写出 `KILLNOW`
+的前两个字节后退出，剩余字节留在内核环形缓冲；新代必须把它们恰好补写
+一次。独立子进程通过管道计数 64 次，证明服务停机期间其他进程继续运行。
+
+| 架构 | `KILLNOW` 次数 | `RECOVERED` | 独立计数 | 旧/新 PID |
+|---|---|---|---|---|
+| RISC-V | 1 | 1 | 64 | 4 → 10 |
+| LoongArch | 1 | 1 | 64 | 4 → 10 |
+
+串口：[RISC-V](riscv-inflight.txt) · [LoongArch](loongarch-inflight.txt)
+
+```sh
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-rv --arch riscv
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-la --arch loongarch
+```
+
 ## 复跑
 
 ```sh

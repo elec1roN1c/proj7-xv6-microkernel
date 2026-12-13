@@ -144,12 +144,13 @@ service_input(void)
 static void
 drain_output(void)
 {
-  char buf[64];
-  int n;
+  char c;
 
-  while((n = console_readlog(buf, sizeof(buf))) > 0)
-    for(int i = 0; i < n; i++)
-      putc(buf[i]);
+  // Consume one byte at a time: if this generation dies mid-write, the
+  // bytes not yet taken from the kernel ring stay there for the next
+  // generation instead of being lost with a local buffer.
+  while(console_readlog(&c, 1) == 1)
+    putc((unsigned char)c);
 }
 
 static void

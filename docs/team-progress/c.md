@@ -1,5 +1,27 @@
 # C · 驱动与验证
 
+## 2026-12-13 · 控制台输出在途退出与字节核对
+
+按 issue #11 追加要求补充在途退出验收：测试构建的 `svcconsole` 写出
+`KILLNOW` 前两个字节后退出，剩余字节留在内核环形缓冲，由新代恰好补写
+一次；`coninflight` 另用管道让独立子进程计数 64 次，验证停机期间其他
+任务继续运行。
+
+过程中发现并修复一个真实恢复缺陷：服务原先一次从环形缓冲读 64 字节到
+本地再逐字节写，退出时本地剩余字节会丢失。现改为每次只从内核取 1 字节，
+退出后未写出的字节仍在缓冲中。
+
+结果：RISC-V 与 LoongArch 均 `KILLNOW` 出现 1 次、`RECOVERED` 1 次、
+计数 64、旧/新 PID 4→10。串口在
+[证据目录](../../tests/evidence/proj7-c-console-full/README.md)。
+
+**复跑**
+
+```sh
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-rv --arch riscv
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-la --arch loongarch
+```
+
 ## 2026-12-12 · 控制台完整用户态（issue #11）
 
 `SVC_CONSOLE` 现在真正拥有 UART：读取输入、行编辑与回显、向 UART 写输出
