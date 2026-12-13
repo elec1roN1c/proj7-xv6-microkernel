@@ -1,5 +1,19 @@
 # C · 驱动与验证
 
+## 2026-12-13 · 等待输入期间控制台换代
+
+补充 A 要求的“等待输入期间退出、等待者返回”：`waitread` 在前台杀死控制台
+服务，子进程阻塞在 `read(0)`；换代就绪后输入一行，等待者返回完整
+`HELLO_INPUT`。另一子场景由 `coninflight` 覆盖输出在途退出与独立计数。
+
+双架构结果：旧/新 PID 均为 4→10，等待者均返回 `HELLO_INPUT`。串口在
+[证据目录](../../tests/evidence/proj7-c-console-full/README.md)。
+
+```sh
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-rv --arch riscv
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-la --arch loongarch
+```
+
 ## 2026-12-13 · 控制台输出在途退出与字节核对
 
 按 issue #11 追加要求补充在途退出验收：测试构建的 `svcconsole` 写出

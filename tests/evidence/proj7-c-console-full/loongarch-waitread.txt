@@ -1,0 +1,22 @@
+qemu-system-loongarch64 -machine virt -kernel kernel/kernel -m 1G -smp 3 -nographic -no-reboot -net none -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ waitread
+svc: svcconsole: mapped
+svc: svcconsole: ready
+waitread: killed=4 now=10
+HELLO_INPUT
+waitread: got HELLO_INPUT
+waitread: PASS
+$ 

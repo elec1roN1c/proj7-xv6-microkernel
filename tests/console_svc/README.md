@@ -46,3 +46,13 @@ python3 tests/console_svc/run_inflight.py /tmp/c-inflight-la --arch loongarch
 
 断言：`svcconsole: inflight exit`、`KILLNOW`、`RECOVERED`、`coninflight: PASS`
 各一次，计数=64。
+
+## 等待输入期间换代
+
+`run_waitread.py` 前台运行 `waitread`，杀死控制台服务后子进程阻塞在
+`read(0)`；换代就绪后输入一行，要求等待者返回完整 `HELLO_INPUT`。
+
+```sh
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-rv --arch riscv
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-la --arch loongarch
+```
