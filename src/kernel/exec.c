@@ -35,6 +35,9 @@ kexec(char *path, char **argv)
   pagetable_t pagetable = 0, oldpagetable;
   struct proc *p = myproc();
 
+  // A serviced writer may need an exclusive log transaction. Take the
+  // read gate before reserving log space or locking the executable.
+  root_io_enter(0);
   begin_op();
 
   // Open the executable file.
@@ -57,12 +60,13 @@ kexec(char *path, char **argv)
   }
   if(ip == 0){
     end_op();
+    root_io_leave(0);
     return -1;
   }
   ilock(ip);
 
   // Read the ELF header.
-  if(vfs_readi(ip, 0, (uint64)&elf, 0, sizeof(elf)) != sizeof(elf))
+  if(read_service_file(ip, 0, (uint64)&elf, 0, sizeof(elf)) != sizeof(elf))
     goto bad;
 
   // Is this really an ELF file?
@@ -74,7 +78,7 @@ kexec(char *path, char **argv)
 
   // Load program into memory.
   for(i=0, off=elf.phoff; i<elf.phnum; i++, off+=sizeof(ph)){
-    if(vfs_readi(ip, 0, (uint64)&ph, off, sizeof(ph)) != sizeof(ph))
+    if(read_service_file(ip, 0, (uint64)&ph, off, sizeof(ph)) != sizeof(ph))
       goto bad;
     if(ph.type != ELF_PROG_LOAD)
       continue;
@@ -93,6 +97,7 @@ kexec(char *path, char **argv)
   }
   iunlockput(ip);
   end_op();
+  root_io_leave(0);
   ip = 0;
 
   p = myproc();
@@ -164,6 +169,7 @@ kexec(char *path, char **argv)
   if(ip){
     iunlockput(ip);
     end_op();
+    root_io_leave(0);
   }
   return -1;
 }
@@ -189,7 +195,7 @@ loadseg(pagetable_t pagetable, uint64 va, struct inode *ip, uint offset, uint sz
 #ifdef ARCH_LOONGARCH
     pa |= DMWIN_MASK;
 #endif
-    if(vfs_readi(ip, 0, (uint64)pa, offset+i, n) != n)
+    if(read_service_file(ip, 0, (uint64)pa, offset+i, n) != n)
       return -1;
   }
   

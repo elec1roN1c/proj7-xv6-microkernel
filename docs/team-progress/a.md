@@ -1,5 +1,21 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-13 · 三后端普通文件冷读与已有块覆写
+
+按 [#14](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/14)、[#12](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/12)、[#13](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/13) 顺序合入 `7141cc4`。每一步都核对远端合并结果的完整 Git 树。组合版本 `make verify-all` 通过 22/22，两架构块服务均通过，完整 usertests 各 69/69。挂载卷执行、忙卸载及重挂载已逐项核对。合入后另跑双架构三后端、ext2 写入退出窗口、inode 持久化，两张 42 行表与合入前一致。[验收表和完整回归](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/565ac60d9e9582c24c8a5cbc7270c042379d0584/tests/evidence/proj7-a-dec13/README.md)
+
+- **A**　跳过未变化的 xv6 磁盘 inode 写入，保留持久收据和 ACK，每笔已有块覆写从 12 降到 10 次块写。[专项工具](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/851b8f76ef02bc944ca524ccae6e5cd2b9fd8e9e/tests/inode_update) 复验硬链接、间接块、截断再生长和长度未变时的块地址更新。静态栈帧增加 80 字节，本负载采样未变栈前缀最小 2152 字节。范围仅限实测路径。
+- **B**　[#10](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/10) 已验收关闭。三后端普通文件冷读均由文件服务向块服务取数据。FAT32 设备 3 块 1041，非对齐跨簇读和共享偏移通过。ext2 设备 2 块 164 的已有块覆写正常返回 4，写前服务退出返回 -1，块写成功后回复前退出返回 4。尚无整机断电后查询 ext2 原请求的持久收据。
+- **C**　[#11](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/11) 仍以普通控制台输入、编辑回显和输出换代为交付目标。
+
+### A 的写者排队试验
+
+[#15](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/15) 的候选 `cecd2b7` 已推送，暂缓合入。两个独立文件各写 128 笔时，原写门允许后来者先于排队者连续获得写权限。候选保留单条持久收据，用序号按到达顺序放行写者。两端共 2,560 笔带探针写入，最大越序从 127 降到 0。另从普通内核设备记录得到每轮单一客户端最长连续提交从 128 降至 1。三写者共享偏移、取消中间写者后，10/10 轮最终内容正确。没有改变写优先规则，尚未保证持续写入下的读者等待上界。
+
+排队候选也通过 22/22、双架构块服务及每架构 69/69。无探针的 80 个样本共 20,480 笔写，重启、收据和内容均通过。双客户端吞吐中位数变化为 RISC-V -0.1%、LoongArch -1.0%。RISC-V 单客户端 10 对均慢于基线，两组中位数分别为 136.4 和 122.5 次/秒，降幅 10.2%。追加计时未发现单客户端排队等待增加，原因尚未定位。[公平性、回归、吞吐、分段计时和复跑方法](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/fe91469b7a4f6a43e44564807c837f3c70f853ef/tests/evidence/proj7-a-writer-fifo/README.md)
+
+**下一步**　A 先在固定 CPU 调度条件下复查 RISC-V 无竞争写入和设备延迟，保留 `7141cc4` 作为生产基线。同时对接 B 优先补 FAT32 已有块覆写和三后端首写，A 核验从挂载卷执行程序时 ELF 的实际读取路径。当前创建、首写和 `exec` 装载仍由内核处理。C 交付后由 A 联测等待输入和输出期间服务换代。
+
 ## 2026-12-12 · 合并后全量回归通过，四字节覆写试验完成
 
 主线 `725e624` 与独立试验分支 [a-inode-log-trial](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/b00b14db98b540ec0ffec4a3639aff128fcdc175) 均通过 `make verify-all`。每版 22/22 套件、双架构块服务测试、每架构 69/69 项完整 usertests 全部通过。主线 `7d77631` 发布的三后端脚本也已从干净检出复跑，结果与合并时的两张表一致。[主线三后端及全量回归](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/142ede611725dabd144a771b69034efff23860b7/tests/evidence/proj7-a-ext2-integration/README.md) · [性能对照、收据和恢复证据](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/142ede611725dabd144a771b69034efff23860b7/tests/evidence/proj7-a-inode-log-trial/README.md)
