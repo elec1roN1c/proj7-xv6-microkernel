@@ -1,0 +1,12 @@
+riscv 17f32d560a3a143a175c0e56497d2eae0c8bd7df
+round 1 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+round 2 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+round 3 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+round 4 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+round 5 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+loongarch 17f32d560a3a143a175c0e56497d2eae0c8bd7df
+round 1 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+round 2 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+round 3 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+round 4 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl
+round 5 PASS 9 -> cancel 10 -> 11, NEXTNEXTijkl

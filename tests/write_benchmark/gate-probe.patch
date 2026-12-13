@@ -1,0 +1,62 @@
+--- a/src/kernel/file.c
++++ b/src/kernel/file.c
+@@ -41,2 +41,26 @@
+
++// Test only. writebench prepare takes four write gates (truncate and fill
++// twice) before the two children contend for 256 four-byte writes.
++struct gate_sample {
++  int pid;
++  int arrival;
++  uint64 start;
++  uint64 admitted;
++  uint64 end;
++};
++static struct gate_sample samples[260];
++static int arrivals, grants;
++
++static uint64
++gate_time(void)
++{
++#ifdef ARCH_LOONGARCH
++  uint64 tick;
++  asm volatile("rdtime.d %0, $zero" : "=r"(tick) :: "memory");
++  return tick;
++#else
++  return r_time();
++#endif
++}
++
+ void
+@@ -44,3 +68,6 @@
+ {
++  int trace = write && strncmp(myproc()->name, "writebench", 16) == 0;
+   acquire(&root_io.lock);
++  int arrival = trace ? arrivals++ : -1;
++  uint64 start = trace ? gate_time() : 0;
+   if(write){
+@@ -56,2 +83,7 @@
+   }
++  if(trace){
++    if(grants >= 260)
++      panic("unexpected writebench gate");
++    samples[grants++] = (struct gate_sample){myproc()->pid, arrival, start, gate_time(), 0};
++  }
+   release(&root_io.lock);
+@@ -62,3 +94,7 @@
+ {
++  int trace = write && strncmp(myproc()->name, "writebench", 16) == 0;
+   acquire(&root_io.lock);
++  int dump = trace && grants == 260;
++  if(trace)
++    samples[grants-1].end = gate_time();
+   if(write)
+@@ -70,2 +106,9 @@
+   release(&root_io.lock);
++  if(dump){
++    for(int i = 0; i < 260; i++){
++      struct gate_sample *s = &samples[i];
++      printf("wbphase gate %d %d %d %lu %lu %lu\n",
++             s->pid, s->arrival, i, s->start, s->admitted, s->end);
++    }
++  }
+ }

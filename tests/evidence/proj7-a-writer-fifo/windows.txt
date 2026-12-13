@@ -1,0 +1,88 @@
+candidate 94d5c050a7af27c047a520de3adfa1b3fed8ec73
+disk (1, 4294967297, 47, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 47, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 48, 0, 1, 1) (b'headtail!', b'?ASE')
+riscv owner handoff PASS
+riscv late completion PASS
+Logs: /audit/out/window-combined-riscv
+Production src/: 94d5c050a7af27c047a520de3adfa1b3fed8ec73
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: svcfs reply loss, supervised recovery and ordinary reboot PASS
+riscv: before window and ordinary reboot PASS
+riscv: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+candidate 94d5c050a7af27c047a520de3adfa1b3fed8ec73
+disk (1, 4294967297, 47, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 47, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 48, 0, 1, 1) (b'headtail!', b'?ASE')
+loongarch owner handoff PASS
+loongarch late completion PASS
+Logs: /audit/out/window-combined-loongarch
+Production src/: 94d5c050a7af27c047a520de3adfa1b3fed8ec73
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+candidate 17f32d560a3a143a175c0e56497d2eae0c8bd7df
+disk (1, 4294967297, 47, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 47, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 48, 0, 1, 1) (b'headtail!', b'?ASE')
+riscv owner handoff PASS
+riscv late completion PASS
+Logs: /audit/out/window-trial-riscv
+Production src/: 17f32d560a3a143a175c0e56497d2eae0c8bd7df
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: svcfs reply loss, supervised recovery and ordinary reboot PASS
+riscv: before window and ordinary reboot PASS
+riscv: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+candidate 17f32d560a3a143a175c0e56497d2eae0c8bd7df
+disk (1, 4294967297, 47, 4, 4, 4) (b'headtail', b'BASE')
+disk (2, 4294967298, 47, 8, 1, 1) (b'headtail!', b'BASE')
+disk (2, 8589934593, 48, 0, 1, 1) (b'headtail!', b'?ASE')
+loongarch owner handoff PASS
+loongarch late completion PASS
+Logs: /audit/out/window-trial-loongarch
+Production src/: 17f32d560a3a143a175c0e56497d2eae0c8bd7df
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
