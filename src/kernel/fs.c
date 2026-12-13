@@ -231,6 +231,7 @@ iupdate(struct inode *ip)
 
   bp = bread(ip->dev, IBLOCK(ip->inum, sb));
   dip = (struct dinode*)bp->data + ip->inum%IPB;
+  struct dinode before = *dip;
   dip->type = ip->type;
   dip->major = ip->major;
   dip->minor = ip->minor;
@@ -241,7 +242,10 @@ iupdate(struct inode *ip)
   // double-indirect pointer, which must not spill into the next
   // dinode in the block.
   memmove(dip->addrs, ip->addrs, sizeof(dip->addrs));
-  log_write(bp);
+  // An in-place overwrite can leave the entire on-disk inode unchanged.
+  // Compare the addresses too: bmap may allocate without growing the file.
+  if(memcmp(&before, dip, sizeof(before)) != 0)
+    log_write(bp);
   brelse(bp);
 }
 
