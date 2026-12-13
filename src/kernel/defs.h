@@ -24,7 +24,7 @@ void            fs_write_init(void);
 void            fs_write_seed(void);
 int             fs_write_eligible(struct inode*, uint, uint);
 int             fs_write_request(struct file*, uint64, int);
-int             fs_ext2_overwrite(struct file*, uint64, uint, uint);
+int             fs_mapped_overwrite(struct file*, uint64, uint, uint, uint);
 int             ext2_file_read_block(struct inode*, uint, uint*);
 
 // block.c

@@ -103,7 +103,8 @@ main(void)
       uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
       if(read_mapped_request(&request, dev) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FS_WRITE_EXT2 || request.op == SVC_FILE_WRITE ||
+    } else if(request.op == SVC_FS_WRITE_EXT2 || request.op == SVC_FS_WRITE_FAT32 ||
+              request.op == SVC_FILE_WRITE ||
               request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
       int result = fs_write_request(&request);
       if(result == SVC_RESULT_UNKNOWN)

@@ -13,6 +13,10 @@
 #define SVC_FS_WRITE_EXT2 0x4605
 #endif
 
+#ifndef SVC_FS_WRITE_FAT32
+#define SVC_FS_WRITE_FAT32 0x4606
+#endif
+
 extern uint64 __real_sys_fs_write_request(void);
 
 uint64
@@ -22,16 +26,17 @@ __wrap_sys_fs_write_request(void)
   uint64 addr;
   argaddr(0, &addr);
   if(copyin(myproc()->pagetable, (char *)&msg, addr, sizeof(msg)) < 0 ||
-     msg.op != SVC_FS_WRITE_EXT2)
+     (msg.op != SVC_FS_WRITE_EXT2 && msg.op != SVC_FS_WRITE_FAT32))
     return __real_sys_fs_write_request();
 
-  if(msg.args[1] == 1){
+  uint start = msg.op == SVC_FS_WRITE_FAT32 ? msg.args[1] % 512 : msg.args[1];
+  if(start == 1){
     printf("ext2overwrite: cut before token %lu\n", msg.token);
     setkilled(myproc());
     return -1;
   }
   uint64 result = __real_sys_fs_write_request();
-  if(msg.args[1] == 2 && (int)result == 4){
+  if(start == 2 && (int)result == 4){
     printf("ext2overwrite: cut after token %lu\n", msg.token);
     setkilled(myproc());
   }

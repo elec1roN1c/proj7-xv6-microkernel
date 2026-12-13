@@ -221,7 +221,7 @@ fileread(struct file *f, uint64 addr, int n)
       return -1;
     r = devsw[f->major].read(1, addr, n);
   } else if(f->type == FD_INODE){
-    // A root write in svcfs may wait for log operations that need an
+    // A root write in svcfs may wait for log operations that need a
     // mounted inode. Acquire the shared gate before locking the inode.
     int service_dev = f->ip->dev == ROOTDEV || f->ip->dev == EXT2DEV || f->ip->dev == FAT32DEV;
     if(service_dev)
@@ -241,6 +241,26 @@ fileread(struct file *f, uint64 addr, int n)
   }
 
   return r;
+}
+
+// The inode is locked and the entire range is within the file. Resolve
+// every FAT span independently, including clusters sharing a cache block.
+// Each completed span advances the shared offset exactly once.
+static int
+fat32_overwrite(struct file *f, uint64 addr, int n)
+{
+  int done = 0;
+  while(done < n){
+    uint block, start, count = n - done;
+    if(fat32_file_read_span(f->ip, f->off, &block, &start, &count) < 0 ||
+       !block || !count)
+      return done ? done : -1;
+    int rc = fs_mapped_overwrite(f, addr + done, count, block, start);
+    if(rc <= 0)
+      return done ? done : rc;
+    done += rc;
+  }
+  return done;
 }
 
 // Write to file f.
@@ -264,21 +284,28 @@ filewrite(struct file *f, uint64 addr, int n)
   } else if(f->type == FD_INODE){
     int root = f->ip->dev == ROOTDEV;
     int ext2 = f->ip->dev == EXT2DEV && f->ip->fstype == FS_EXT2;
-    if(root || ext2){
+    int fat32 = f->ip->dev == FAT32DEV && f->ip->fstype == FS_FAT32;
+    if(root || ext2 || fat32){
       root_io_enter(1);
       ilock(f->ip);
       uint block = 0;
       int routed = root && n > 0 && fs_write_eligible(f->ip, f->off, n);
-      int overwrite = ext2 && f->ip->type == T_FILE && n > 0 &&
-                      f->off < f->ip->size && n <= f->ip->size - f->off &&
-                      n <= BSIZE - f->off % BSIZE;
+      int existing = f->ip->type == T_FILE && n > 0 &&
+                     f->off < f->ip->size && n <= f->ip->size - f->off;
+      if(fat32 && existing){
+        ret = fat32_overwrite(f, addr, n);
+        iunlock(f->ip);
+        root_io_leave(1);
+        return ret;
+      }
+      int overwrite = ext2 && existing && n <= BSIZE - f->off % BSIZE;
       if(overwrite && ext2_file_read_block(f->ip, f->off, &block) < 0){
         iunlock(f->ip);
         root_io_leave(1);
         return -1;
       }
       if(block){
-        ret = fs_ext2_overwrite(f, addr, n, block);
+        ret = fs_mapped_overwrite(f, addr, n, block, f->off % BSIZE);
         iunlock(f->ip);
         root_io_leave(1);
         return ret;
@@ -315,7 +342,7 @@ filewrite(struct file *f, uint64 addr, int n)
       i += r;
     }
     ret = (i == n ? n : -1);
-    if(root || ext2)
+    if(root || ext2 || fat32)
       root_io_leave(1);
   } else {
     panic("filewrite");

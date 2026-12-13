@@ -43,6 +43,13 @@ struct file *filedup(struct file *f) { f->ref++; return f; }
 void fileclose(struct file *f) { f->ref--; }
 
 int
+block_write_bytes(uint dev, uint off, uchar *src, uint n)
+{
+  check(0, "root writes must never use the mounted volume write path");
+  return -1;
+}
+
+int
 vfs_writei(struct inode *ip, int user, uint64 src, uint off, uint size)
 {
   writes++;
