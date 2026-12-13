@@ -1,0 +1,86 @@
+"""Check the paired data and emit rate/latency summaries from an evidence directory."""
+import argparse
+import csv
+from itertools import permutations
+import json
+from pathlib import Path
+from statistics import median
+import struct
+import sys
+
+from run import BASE, CURRENT, READS, WRITES, require
+
+
+def load(folder, arch):
+    config = json.loads((folder / "build.json").read_text())
+    with (folder / "samples.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    require((config["arch"], config["base"], config["current"]) == (arch, BASE, CURRENT), config)
+    groups = {c: {} for c in READS + WRITES}
+    for row in rows:
+        mode, chunk, clients = row["mode"], int(row["chunk"]), int(row["clients"])
+        key = (mode, chunk, clients)
+        rnd, name, slot = int(row["round"]), row["variant"], int(row["slot"])
+        group = groups[key]
+        require((rnd, name) not in group and row["image"] == config["hashes"]["image"]
+                and arch == row["arch"] and slot in (1, 2, 3), row)
+        calls = int(row["calls"])
+        expected = {"cold": 128, "hot": 2097152//chunk, "write": 256 if chunk == 4 else 64}
+        require(calls == expected[mode] and int(row["host_ns"]) > 0, row)
+        if mode == "write":
+            raw = bytes.fromhex(row["receipt"])
+            if name == "team":
+                magic, state, req, ino, off, n, result = struct.unpack("<IIQIIIi", raw)
+                count = calls//clients
+                require((magic, state, req & 0xffffffff, off, n, result) ==
+                        (0x31525746, 2, count, (count-1)*chunk, chunk, chunk)
+                        and req >> 32 and ino > 1, row)
+            else:
+                require(raw == bytes(32), row)
+            require(int(row["wr_bytes"]) >= calls*chunk, row)
+        else:
+            require(not row["receipt"] and int(row["wr_operations"]) == 0, row)
+            size = int(row["rd_bytes"])
+            require(size == 0 if mode == "hot" else size >= 128*1024, row)
+        group[rnd, name] = row
+
+    for key, group in groups.items():
+        orders = []
+        for rnd in range(1, 7):
+            order = sorted((int(r["slot"]), n) for (i, n), r in group.items() if i == rnd)
+            require([slot for slot, _ in order] == [1, 2, 3], key)
+            orders.append(tuple(n for _, n in order))
+        require(len(group) == 18 and set(orders) == set(permutations(("buaa", "team", "control"))), key)
+    return groups
+
+
+def summary(folder):
+    for arch in ("riscv", "loongarch"):
+        groups = load(folder / arch, arch)
+        for (mode, chunk, clients), group in groups.items():
+            for name in ("buaa", "team", "control"):
+                rows = [group[i, name] for i in range(1, 7)]
+                calls = int(rows[0]["calls"])
+                unit = "MiB/s" if mode != "write" else "writes/s"
+                size = calls*chunk/1048576 if mode != "write" else calls
+                times = [int(r["host_ns"]) for r in rows]
+                rates = [size*1e9/t for t in times]
+                base = [int(group[i, "buaa"]["host_ns"]) for i in range(1, 7)]
+                io = "wr_operations" if mode == "write" else "rd_operations"
+                yield dict(arch=arch, mode=mode, chunk=chunk, clients=clients, variant=name,
+                           unit=unit, median_rate=median(rates), min_rate=min(rates),
+                           max_rate=max(rates), median_ms=median(times)/1e6,
+                           us_per_call=median(times)/calls/1000,
+                           rate_change_pct=100*(median(rates)/median(size*1e9/t for t in base)-1),
+                           slower_pairs=sum(t > b for t, b in zip(times, base)),
+                           median_device_ops=median(int(r[io]) for r in rows))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    results = list(summary(parser.parse_args().folder))
+    writer = csv.DictWriter(sys.stdout, fieldnames=results[0], lineterminator="\n")
+    writer.writeheader()
+    for row in results:
+        writer.writerow({k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()})
