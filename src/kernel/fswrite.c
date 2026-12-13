@@ -50,6 +50,17 @@ static struct root_write pending;
 static uint last_key;
 static uint64 boot_receipt_id;
 
+// The writer gate serializes ext2 overwrites. The caller holds the inode
+// lock until the admitted service operation finishes.
+static struct {
+  int caller;
+  uint block;
+  uint offset;
+  uint count;
+  int active;
+  int result;
+} ext2_write;
+
 void
 fs_write_init(void)
 {
@@ -163,6 +174,34 @@ resolve_write(struct root_write *request, int op, long expected)
   return result;
 }
 
+static int
+ext2_overwrite_request(struct ipc_msg *msg, char *data)
+{
+  acquire(&request_lock);
+  if(ext2_write.caller != msg->sender || !ext2_write.caller || ext2_write.active ||
+     ext2_write.result != SVC_NOT_COMMITTED || ext2_write.block != msg->args[0] ||
+     ext2_write.offset != msg->args[1] || ext2_write.count != msg->args[2] ||
+     kipc_accept_request(msg, data, ext2_write.count) < 0){
+    release(&request_lock);
+    return SVC_RESULT_UNKNOWN;
+  }
+  ext2_write.active = 1;
+  uint block = ext2_write.block, start = ext2_write.offset, count = ext2_write.count;
+  release(&request_lock);
+
+  // Only data bytes change. Size, allocation, and the on-disk inode are
+  // unchanged. Keep the buffer cache coherent with VFS readers.
+  int result = block_write_bytes(EXT2DEV, block * BSIZE + start, (uchar *)data, count);
+
+  acquire(&request_lock);
+  ext2_write.result = result == count ? result : SVC_RESULT_UNKNOWN;
+  result = ext2_write.result;
+  ext2_write.active = 0;
+  wakeup(&ext2_write);
+  release(&request_lock);
+  return result;
+}
+
 uint64
 sys_fs_write_request(void)
 {
@@ -175,6 +214,9 @@ sys_fs_write_request(void)
   if(svc_lookup(SVC_FS) != p->pid ||
      copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0)
     return SVC_RESULT_UNKNOWN;
+
+  if(msg.op == SVC_FS_WRITE_EXT2)
+    return ext2_overwrite_request(&msg, data);
 
   int size = 0;
   if(msg.op == SVC_FILE_WRITE){
@@ -309,5 +351,46 @@ fs_write_request(struct file *file, uint64 addr, int count)
 
   int result = exchange(&pending, SVC_FILE_WRITE, 0, data);
   result = finish_write(&pending, result);
+  return result == SVC_NOT_COMMITTED ? -1 : result;
+}
+
+// The caller holds the writer gate and the inode lock for this mapping.
+// Never resend this file write after delivery. Within this boot, the
+// kernel can settle it from the admitted operation's completion.
+int
+fs_ext2_overwrite(struct file *file, uint64 addr, uint count, uint block)
+{
+  struct proc *p = myproc();
+  char data[BSIZE];
+  if(copyin(p->pagetable, data, addr, count) < 0)
+    return -1;
+
+  acquire(&request_lock);
+  ext2_write.caller = p->pid;
+  ext2_write.block = block;
+  ext2_write.offset = file->off % BSIZE;
+  ext2_write.count = count;
+  ext2_write.result = SVC_NOT_COMMITTED;
+  release(&request_lock);
+
+  while(!killed(p)){
+    int pid = svc_wait_ready(SVC_FS);
+    if(pid < 0)
+      break;
+    struct ipc_msg msg = {
+      .op = SVC_FS_WRITE_EXT2, .args = {block, file->off % BSIZE, count},
+    };
+    if(kipc_guarded(pid, &msg, data, count, IPC_TO_SERVER, 0) != IPC_UNDELIVERED)
+      break;
+  }
+
+  acquire(&request_lock);
+  ext2_write.caller = 0;
+  while(ext2_write.active)
+    sleep(&ext2_write, &request_lock);
+  int result = ext2_write.result;
+  release(&request_lock);
+  if(result > 0)
+    file->off += result;
   return result == SVC_NOT_COMMITTED ? -1 : result;
 }

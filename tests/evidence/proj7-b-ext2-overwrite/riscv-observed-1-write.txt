@@ -1,0 +1,28 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/ext2-overwrite-zo9bib9e/src/kernel/kernel-overwrite -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/proj7-issue10.af61kD69/ext-delivery-riscv/observed-1/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ ext2overwrite write 1
+route fs 6 9 2 164 0 1
+route blk 6 5 1 2 164 1
+ext2overwrite: app 9 fs 6 blk 5 inode 15
+ext2overwrite: begin 1
+route fs 6 9 17925 164 1 4
+ext2overwrite: cut before token 9223372036854775967
+ext2overwrite: write -1
+route fs 10 9 2 164 1 7
+ext2overwrite: alias eedDATA EOF 0
+route fs 10 9 2 164 0 8
+ext2overwrite: reopen seedDATA EOF 0
+ext2overwrite: PASS
+$

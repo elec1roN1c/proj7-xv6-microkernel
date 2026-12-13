@@ -8,6 +8,7 @@
 #define SVC_FILE_WRITE  0x4602
 #define SVC_FILE_STATUS 0x4603
 #define SVC_FILE_ACK    0x4604
+#define SVC_FS_WRITE_EXT2 0x4605 // args: mapped block, block offset, length
 #define SVC_NOT_COMMITTED (-2)
 // Data-fd result when a delivered WRITE still needs authoritative evidence.
 #define SVC_RESULT_UNKNOWN (-3)
