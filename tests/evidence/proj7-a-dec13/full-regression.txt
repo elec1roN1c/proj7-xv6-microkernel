@@ -1,0 +1,7 @@
+src tree 3789f2bdb110168d6e7931832b139f3c782d6f6a
+2026-12-13T18:37:22+08:00 to 2026-12-13T19:02:19+08:00
+make verify-all exit 0, run_all PASS 22/22
+236 tracked source, test and build files match Git blobs
+riscv: 69/69 full usertests, ALL TESTS PASSED, blkprobe/blkfault PASS, mounted exec/remount/busy checks PASS
+loongarch: 69/69 full usertests, ALL TESTS PASSED, blkprobe/blkfault PASS, mounted exec/remount/busy checks PASS
+sha256:cb8dcc0527b23f13dcd6532539cb8369340dc193bd3a83a24a2d09d26170bcc8

@@ -1,0 +1,32 @@
+7141cc4 xv6: ordinary and traced boots verified
+7141cc4 ext2: ordinary and traced boots verified
+7141cc4 fat32: ordinary and traced boots verified
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+riscv ordinary-0: PASS, ext2 block -
+riscv observed-0: PASS, ext2 block 164
+riscv observed-1: PASS, ext2 block 164
+riscv observed-2: PASS, ext2 block 164
+7141cc4dc4b0780b395c2e941d2fd4f7f35fa0be riscv stack=False
+riscv iupdate frame 112 bytes
+empty inode 49, block 1542 allocated, size 0
+seed PASS
+truncate PASS
+regrow PASS
+verify PASS
+7141cc4 xv6: ordinary and traced boots verified
+7141cc4 ext2: ordinary and traced boots verified
+7141cc4 fat32: ordinary and traced boots verified
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+loongarch ordinary-0: PASS, ext2 block -
+loongarch observed-0: PASS, ext2 block 164
+loongarch observed-1: PASS, ext2 block 164
+loongarch observed-2: PASS, ext2 block 164
+7141cc4dc4b0780b395c2e941d2fd4f7f35fa0be loongarch stack=False
+loongarch iupdate frame 112 bytes
+empty inode 49, block 1717 allocated, size 0
+seed PASS
+truncate PASS
+regrow PASS
+verify PASS

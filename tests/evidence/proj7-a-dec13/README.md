@@ -1,5 +1,9 @@
 # 12 月 13 日三项改动的联合验收
 
+已按 #14、#12、#13 顺序合入主线 [7141cc4](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/7141cc4dc4b0780b395c2e941d2fd4f7f35fa0be)，完整 Git 树 `299f5e21cff21413439b9930fcedd93165fc73db` 与临时组合提交逐文件相同。全量回归 22/22，两架构的块服务、挂载卷执行、忙卸载及重挂载检查通过，完整 usertests 每架构 69/69。已核对 236 份源码、测试和构建文件。[结果摘要](full-regression.txt) · [回归原始输出](full-regression.tar.gz)
+
+合并后又从真实提交在双架构复跑三后端、ext2 覆写和 inode 四次启动。两张 CSV 与合并前对应文件逐字节一致。[合入后复跑](landed.txt)
+
 基线 `638ed5a`。本地按 `b00b14d`、`3f8398a`（#12）、`7650d66`（#13）顺序合并，均无冲突。部分日志中的 `94d5c05` 为临时合并提交。复跑以源码树 `3789f2bdb110168d6e7931832b139f3c782d6f6a` 和下面列出的原分支头为准。[原始串口](integration.tar.gz)
 
 ## A 的 inode 更新
