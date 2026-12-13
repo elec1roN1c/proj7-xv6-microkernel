@@ -1,5 +1,13 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-13 · ELF 装载与中途换代
+
+[#16](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/16) 合入 `bd070f8`。根盘、ext2、FAT32 的 ELF 文件头、程序头和段内容已由正式文件服务读取。路径解析、挂载卷块映射、ELF 解释与建页表保留在内核。两架构均验证 /init 和三份冷启动程序，段读取途中共 6 次服务换代，全部由新 PID 接收同一请求并执行成功。缺失文件与损坏 ELF 返回失败后仍可写读。旧版 `b4ccb16` 在两架构均被检测出 /init 缺少服务请求。
+
+生产代码 `d5f50c3` 分组实跑 22/22、双架构块服务、完整用户测试各 69/69，另测启动门、读写换代和迟到完成。合入后核对源码树并重跑 exec 专项。[复现步骤、双架构文件表与串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/d8854bfd3f6fa241b088585e4514aa68b0fdd043/tests/evidence/proj7-a-exec-service/README.md)。
+
+**下一步**　以该版本为对照，复查 #15 写者排队、取消、收据顺序与吞吐，组合版本重复执行三后端装载换代并复跑全套。B 的创建、首写和 FAT32 覆写，C 的常规控制台仍待联调。
+
 ## 2026-12-13 · 三后端普通文件冷读与已有块覆写
 
 按 [#14](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/14)、[#12](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/12)、[#13](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/13) 顺序合入 `7141cc4`。每一步都核对远端合并结果的完整 Git 树。组合版本 `make verify-all` 通过 22/22，两架构块服务均通过，完整 usertests 各 69/69。挂载卷执行、忙卸载及重挂载已逐项核对。合入后另跑双架构三后端、ext2 写入退出窗口、inode 持久化，两张 42 行表与合入前一致。[验收表和完整回归](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/565ac60d9e9582c24c8a5cbc7270c042379d0584/tests/evidence/proj7-a-dec13/README.md)
