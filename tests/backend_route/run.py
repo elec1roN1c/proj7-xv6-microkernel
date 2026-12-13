@@ -74,6 +74,26 @@ def inspect(raw, backend, dev, boot, traced):
     return rows
 
 
+def seed_trial(src, out, backend, dev, work, arch):
+    # Independent image: reboot before any overwrite can mask a missing first write.
+    disk = work / "seed.img"
+    shutil.copyfile(src / "fs.img", disk)
+    path = "/rt.bin" if dev == 1 else "/rtmnt/rt.bin"
+    for boot in ("seed-only", "seed-cold"):
+        log = out / f"kernel-{backend}-{boot}.txt"
+        with Guest(arch, src / "kernel/kernel", disk, log, cpus=3) as guest:
+            guest.wait_for(b"\n$ ")
+            if dev != 1:
+                if boot == "seed-only":
+                    guest.shell("mkdir /rtmnt")
+                reply = guest.shell(f"mount {backend} /rtmnt")
+                if f"mount: {backend} on /rtmnt dev {dev}\n".encode() not in reply:
+                    raise ValueError(f"seed mount failed: {log}")
+            raw = guest.shell(f"vfsroute {boot} {path} {dev}")
+            if raw.splitlines()[-2:] != [b"route PASS", b"$ "]:
+                raise ValueError(f"seed readback failed: {log}")
+
+
 def trial(src, out, kernel, backend, dev, traced, work, arch):
     disk = work / "trial.img"
     shutil.copyfile(src / "fs.img", disk)
@@ -133,6 +153,7 @@ def main():
                 traced = trial(src, out, "kernel-route", backend, dev, True, work, args.arch)
                 if [r[:4] for r in plain] != [r[:4] for r in traced]:
                     raise ValueError(f"{backend}: observer changed application results")
+                seed_trial(src, out, backend, dev, work, args.arch)
                 writer.writerows(traced)
                 table.flush()
                 print(f"{sha[:7]} {backend}: ordinary and traced boots verified", flush=True)

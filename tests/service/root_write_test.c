@@ -42,6 +42,13 @@ void brelse(struct buf *bp) {}
 struct file *filedup(struct file *f) { f->ref++; return f; }
 void fileclose(struct file *f) { f->ref--; }
 
+struct inode*
+fs_create_file(struct inode *dp, char *name)
+{
+  check(0, "unexpected create during receipt recovery");
+  return 0;
+}
+
 int
 block_write_bytes(uint dev, uint off, uchar *src, uint n)
 {
