@@ -150,12 +150,15 @@ filestat(struct file *f, uint64 addr)
   return -1;
 }
 
-// The inode lock keeps the mapping, data and shared offset stable while
-// svcfs reads through the buffer cache.
-static int
-read_service_file(struct inode *ip, uint64 addr, uint off, uint n)
+// Caller holds the shared I/O gate and inode lock. Only a validated
+// reply may populate the caller's buffer or an exec image under construction.
+int
+read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
 {
   char data[BSIZE];
+  if(ip->type != T_FILE ||
+     (ip->fstype != FS_XV6 && ip->fstype != FS_EXT2 && ip->fstype != FS_FAT32))
+    return -1;
   if(off > ip->size || off + n < off)
     return 0;
   if(n > ip->size - off)
@@ -192,7 +195,7 @@ read_service_file(struct inode *ip, uint64 addr, uint off, uint n)
     }
     if(msg.op != request.op || msg.args[0] != request.args[0] ||
        msg.args[1] != request.args[1] || msg.args[2] != chunk ||
-       copyout(myproc()->pagetable, addr + done, data, chunk) < 0)
+       either_copyout(user_dst, addr + done, data, chunk) < 0)
       return -1;
     done += chunk;
   }
@@ -224,9 +227,8 @@ fileread(struct file *f, uint64 addr, int n)
     if(service_dev)
       root_io_enter(0);
     ilock(f->ip);
-    if(service_dev && f->ip->type == T_FILE &&
-       (f->ip->fstype == FS_XV6 || f->ip->fstype == FS_EXT2 || f->ip->fstype == FS_FAT32))
-      r = read_service_file(f->ip, addr, f->off, n);
+    if(service_dev && f->ip->type == T_FILE)
+      r = read_service_file(f->ip, 1, addr, f->off, n);
     else
       r = vfs_readi(f->ip, 1, addr, f->off, n);
     if(r > 0)
