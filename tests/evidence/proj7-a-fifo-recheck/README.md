@@ -2,6 +2,8 @@
 
 2026-12-13，基线 [bd070f8](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/bd070f8183c527169dcca441bdce1ce3af007930) 已合入 #16。候选 [255851c](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/255851c27c103e9c40db7b612eb425c13ceba090) 只改 `src/kernel/file.c` 的写者准入顺序，src 树为 `a28d23efcfb73b049dc1230a70acc737340548d8`。只有取得票号的写者之间按序，不承诺读者等待上限，也没有增加并行写事务数。
 
+[合入主线 8a4d710](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/8a4d710a27fc0755a699429464ae21424f649a61) 后，src 与 tests 两棵树均与候选一致。重新从合并提交构建，双架构各 7 行 ELF 表和各 42 行普通文件表与候选逐字节一致。三个写者与 exec 交叉场景再次通过 10/10。[合入后复跑串口与表格](merged.tar.gz)
+
 ## 正确性
 
 - 两架构各 5 轮，每轮双客户端共 256 次四字节覆写。记录到达和获准序号，旧版 [RISC-V](pre-gate-riscv.csv) 有 6 笔被超越，[LoongArch](pre-gate-loongarch.csv) 有 5 笔，单笔最多落后 127 位。候选 [RISC-V](fifo-gate-riscv.csv) 和 [LoongArch](fifo-gate-loongarch.csv) 合计 2,560 笔全部按序。另取每架构 256 笔，逐项核对两个文件的 512 条提交和确认记录。
