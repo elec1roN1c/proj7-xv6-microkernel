@@ -1,0 +1,8 @@
+riscv ordinary-0: PASS, ext2 block -
+riscv observed-0: PASS, ext2 block 164
+riscv observed-1: PASS, ext2 block 164
+riscv observed-2: PASS, ext2 block 164
+loongarch ordinary-0: PASS, ext2 block -
+loongarch observed-0: PASS, ext2 block 164
+loongarch observed-1: PASS, ext2 block 164
+loongarch observed-2: PASS, ext2 block 164

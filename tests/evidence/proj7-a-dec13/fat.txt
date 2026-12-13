@@ -1,0 +1,10 @@
+3f8398a xv6: ordinary and traced boots verified
+3f8398a ext2: ordinary and traced boots verified
+3f8398a fat32: ordinary and traced boots verified
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+3f8398a xv6: ordinary and traced boots verified
+3f8398a ext2: ordinary and traced boots verified
+3f8398a fat32: ordinary and traced boots verified
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5

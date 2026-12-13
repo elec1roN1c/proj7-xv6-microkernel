@@ -1,0 +1,44 @@
+638ed5a riscv
+kernel/file.c:156:1:read_service_file	1216	static
+kernel/file.c:241:1:filewrite	96	static
+kernel/fs.c:227:1:iupdate	32	static
+kernel/fs.c:591:1:writei	112	static
+kernel/fswrite.c:167:1:sys_fs_write_request	1168	static
+kernel/fswrite.c:286:1:fs_write_request	1072	static
+638ed5a loongarch
+kernel/file.c:156:1:read_service_file	1232	static
+kernel/file.c:241:1:filewrite	80	static
+kernel/fs.c:227:1:iupdate	32	static
+kernel/fs.c:591:1:writei	112	static
+kernel/fswrite.c:167:1:sys_fs_write_request	1168	static
+kernel/fswrite.c:286:1:fs_write_request	1072	static
+b00b14d riscv
+kernel/file.c:156:1:read_service_file	1216	static
+kernel/file.c:241:1:filewrite	96	static
+kernel/fs.c:227:1:iupdate	112	static
+kernel/fs.c:595:1:writei	112	static
+kernel/fswrite.c:167:1:sys_fs_write_request	1168	static
+kernel/fswrite.c:286:1:fs_write_request	1072	static
+b00b14d loongarch
+kernel/file.c:156:1:read_service_file	1232	static
+kernel/file.c:241:1:filewrite	80	static
+kernel/fs.c:227:1:iupdate	112	static
+kernel/fs.c:595:1:writei	112	static
+kernel/fswrite.c:167:1:sys_fs_write_request	1168	static
+kernel/fswrite.c:286:1:fs_write_request	1072	static
+HEAD riscv
+kernel/file.c:156:1:read_service_file	1216	static
+kernel/file.c:247:1:filewrite	112	static
+kernel/fs.c:227:1:iupdate	112	static
+kernel/fs.c:595:1:writei	112	static
+kernel/fswrite.c:206:1:sys_fs_write_request	1168	static
+kernel/fswrite.c:328:1:fs_write_request	1072	static
+kernel/fswrite.c:361:1:fs_ext2_overwrite	1152	static
+HEAD loongarch
+kernel/file.c:156:1:read_service_file	1232	static
+kernel/file.c:247:1:filewrite	112	static
+kernel/fs.c:227:1:iupdate	112	static
+kernel/fs.c:595:1:writei	112	static
+kernel/fswrite.c:206:1:sys_fs_write_request	1168	static
+kernel/fswrite.c:328:1:fs_write_request	1072	static
+kernel/fswrite.c:361:1:fs_ext2_overwrite	1168	static

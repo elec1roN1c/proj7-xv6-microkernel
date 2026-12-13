@@ -1,0 +1,57 @@
+638ed5a218568b5a2b95e3156adb7d001f280f68 riscv stack=False
+riscv iupdate frame 32 bytes
+empty inode 49, block 1542 allocated, size 0
+seed PASS
+truncate PASS
+regrow PASS
+verify PASS
+638ed5a218568b5a2b95e3156adb7d001f280f68 riscv stack=True
+riscv iupdate frame 32 bytes
+empty inode 49, block 1542 allocated, size 0
+seed inodecheck untouched prefix 2264 bytes
+seed svcfs untouched prefix 2200 bytes
+seed PASS
+truncate inodecheck untouched prefix 2264 bytes
+truncate PASS
+regrow inodecheck untouched prefix 2264 bytes
+regrow PASS
+verify inodecheck untouched prefix 2264 bytes
+verify PASS
+b00b14db98b540ec0ffec4a3639aff128fcdc175 riscv stack=False
+riscv iupdate frame 112 bytes
+empty inode 49, block 1542 allocated, size 0
+seed PASS
+truncate PASS
+regrow PASS
+verify PASS
+b00b14db98b540ec0ffec4a3639aff128fcdc175 riscv stack=True
+riscv iupdate frame 112 bytes
+empty inode 49, block 1542 allocated, size 0
+seed inodecheck untouched prefix 2264 bytes
+seed svcfs untouched prefix 2200 bytes
+seed PASS
+truncate inodecheck untouched prefix 2264 bytes
+truncate PASS
+regrow inodecheck untouched prefix 2264 bytes
+regrow PASS
+verify inodecheck untouched prefix 2264 bytes
+verify PASS
+94d5c050a7af27c047a520de3adfa1b3fed8ec73 riscv stack=False
+riscv iupdate frame 112 bytes
+empty inode 49, block 1542 allocated, size 0
+seed PASS
+truncate PASS
+regrow PASS
+verify PASS
+94d5c050a7af27c047a520de3adfa1b3fed8ec73 riscv stack=True
+riscv iupdate frame 112 bytes
+empty inode 49, block 1542 allocated, size 0
+seed inodecheck untouched prefix 2264 bytes
+seed svcfs untouched prefix 2200 bytes
+seed PASS
+truncate inodecheck untouched prefix 2264 bytes
+truncate PASS
+regrow inodecheck untouched prefix 2264 bytes
+regrow PASS
+verify inodecheck untouched prefix 2264 bytes
+verify PASS

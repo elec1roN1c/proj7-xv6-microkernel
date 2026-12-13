@@ -1,0 +1,2 @@
+ValueError: lost allocation with unchanged size
+ValueError: lost allocation with unchanged size
