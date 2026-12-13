@@ -16,7 +16,7 @@ READ_FIXTURE = "cat b-data b-receipt"
 
 
 class Guest:
-    def __init__(self, arch, kernel, image, serial, cpus=1, write_log=None):
+    def __init__(self, arch, kernel, image, serial, cpus=1, write_log=None, qmp=None):
         command = [f"qemu-system-{'riscv64' if arch == 'riscv' else 'loongarch64'}",
                    "-machine", "virt", "-kernel", str(kernel), "-smp", str(cpus),
                    "-nographic", "-monitor", "none"]
@@ -33,6 +33,8 @@ class Guest:
                      f"log.driver=file,log.filename={write_log},log-super-update-interval=1,"
                      "if=none,id=x0,cache=directsync")
         command += ["-drive", drive]
+        if qmp is not None:
+            command += ["-qmp", f"unix:{qmp},server=on,wait=off"]
         self.serial = serial
         self.output = bytearray()
         self.log = serial.open("wb")

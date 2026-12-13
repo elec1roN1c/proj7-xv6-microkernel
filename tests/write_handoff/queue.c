@@ -19,7 +19,7 @@ main(int argc, char **argv)
   if(strcmp(argv[1], "seed") == 0){
     int fd = open("queued", O_CREATE | O_WRONLY);
     check(fd >= 0 && write(fd, "abcdefghijkl", 12) == 12 && close(fd) == 0, "seed");
-  } else if(strcmp(argv[1], "run") == 0){
+  } else if(strcmp(argv[1], "run") == 0 || strcmp(argv[1], "mixed") == 0){
     int fd = open("queued", O_RDWR);
     int alias = dup(fd);
     check(fd >= 0 && alias >= 0, "open");
@@ -29,11 +29,26 @@ main(int argc, char **argv)
       if(child == 0)
         exit(write(fd, "NEXT", 4) == 4 ? 0 : 1);
     }
+    int reader = -1;
+    if(strcmp(argv[1], "mixed") == 0){
+      reader = fork();
+      check(reader >= 0, "reader fork");
+      if(reader == 0){
+        char *args[] = {"echo", 0};
+        exec("/echo", args);
+        exit(1);
+      }
+    }
     int cancelled = 0;
-    for(int i = 0; i < 3; i++){
+    for(int i = 0; i < 3 + (reader > 0); i++){
       int status;
       int pid = wait(&status);
       check(pid > 0 && (status == 0 || status == -1), "child result");
+      if(pid == reader){
+        check(status == 0, "exec");
+        printf("queue exec %d done\n", pid);
+        continue;
+      }
       printf("queue child %d status %d\n", pid, status);
       if(status == -1)
         cancelled++;
