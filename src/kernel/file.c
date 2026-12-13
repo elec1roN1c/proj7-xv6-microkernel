@@ -23,8 +23,10 @@ struct devsw devsw[NDEV];
 static struct {
   struct spinlock lock;
   int readers;
-  int writer;
-  int writers_waiting;
+  // Outstanding tickets include the active writer. Do not let a caller
+  // reacquire the single receipt slot ahead of an already queued writer.
+  uint64 next_writer;
+  uint64 serving;
 } root_io;
 struct {
   struct spinlock lock;
@@ -44,13 +46,11 @@ root_io_enter(int write)
 {
   acquire(&root_io.lock);
   if(write){
-    root_io.writers_waiting++;
-    while(root_io.writer || root_io.readers)
+    uint64 ticket = root_io.next_writer++;
+    while(ticket != root_io.serving || root_io.readers)
       sleep(&root_io, &root_io.lock);
-    root_io.writers_waiting--;
-    root_io.writer = 1;
   } else {
-    while(root_io.writer || root_io.writers_waiting)
+    while(root_io.next_writer != root_io.serving)
       sleep(&root_io, &root_io.lock);
     root_io.readers++;
   }
@@ -62,7 +62,7 @@ root_io_leave(int write)
 {
   acquire(&root_io.lock);
   if(write)
-    root_io.writer = 0;
+    root_io.serving++;
   else
     root_io.readers--;
   if(!root_io.readers)
