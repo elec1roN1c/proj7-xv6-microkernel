@@ -1,0 +1,47 @@
+a38df7bc38d6837c512367a5c455d385dd73943a
+== host build/test tools ==
+[OK]      make                         make
+[OK]      host gcc                     gcc
+[OK]      python3                      python3
+[OK]      mkfs.ext2                    mkfs.ext2
+[OK]      debugfs                      debugfs
+== RISC-V toolchain ==
+[OK]      riscv gcc                    riscv64-unknown-elf-gcc
+[OK]      riscv objdump                riscv64-unknown-elf-objdump
+== LoongArch64 toolchain ==
+[OK]      loongarch gcc                loongarch64-linux-gnu-gcc-14
+[OK]      loongarch objdump            loongarch64-linux-gnu-objdump
+== QEMU ==
+[OK]      qemu riscv64                 qemu-system-riscv64
+[OK]      qemu loongarch64             qemu-system-loongarch64
+
+environment OK
+00:03:16 loongarch-mount_storm PASS
+00:03:20 riscv-mount_storm PASS
+00:03:52 riscv-persist PASS
+00:03:58 loongarch-persist PASS
+00:04:05 riscv-test_baseline PASS
+00:04:08 riscv-public_vfs PASS
+00:04:09 loongarch-test_baseline PASS
+00:04:13 loongarch-smp PASS
+00:04:15 loongarch-public_vfs PASS
+00:04:24 riscv-smp PASS
+00:04:39 riscv-ext2 PASS
+00:04:44 riscv-fat32 PASS
+00:04:45 loongarch-ext2 PASS
+00:04:49 riscv-semantics PASS
+00:04:53 loongarch-semantics PASS
+00:04:54 loongarch-fat32 PASS
+00:05:07 riscv-error PASS
+00:05:12 loongarch-error PASS
+00:05:17 riscv-block_svc PASS
+00:05:23 loongarch-block_svc PASS
+00:05:29 riscv-service PASS
+00:05:30 loongarch-full PASS
+00:05:35 riscv-mount_lifecycle PASS
+00:05:36 loongarch-service PASS
+00:05:41 loongarch-mount_lifecycle PASS
+00:06:01 riscv-remount_io PASS
+00:06:01 loongarch-remount_io PASS
+00:06:29 riscv-full PASS
+passed 28 of 28

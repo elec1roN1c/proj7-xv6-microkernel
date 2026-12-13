@@ -21,6 +21,18 @@ for dev, backend in enumerate(("xv6", "ext2", "fat32"), 1):
     app, fs, blk = actors
     inode, = set(line.split()[3] for line in main.splitlines()
                  if line.startswith(f"route inode {dev} "))
+    for boot in ("new", "cold"):
+        phases = {row["phase"]: row for row in rows if (row["backend"], row["boot"]) == (backend, boot)}
+        read, eof = phases["read"], phases["eof"]
+        require(read["app_rc"] == "8" and read["fs_received"] == ("READ" if dev == 1 else str(dev)),
+                f"{backend} {boot} missing eight-byte service read")
+        require(eof["app_rc"] == "0" and not eof["fs_received"] and
+                all(eof[k] == "0" for k in ("block_reads", "block_writes", "block_from_fs", "other_device_io")),
+                f"{backend} {boot} unexpected EOF activity")
+        if dev == 1 and boot == "new":
+            overwrite = phases["overwrite"]
+            require(overwrite["fs_received"] == "WRITE+ACK" and overwrite["app_rc"] == "4" and
+                    int(overwrite["block_writes"]) > 0, "missing root overwrite or acknowledgment")
     tokens = set()
     for phase, op, size in [("create", 0x4607, 14), ("first-write", 0x4608, 8)]:
         label = f"{backend} {phase}"
@@ -37,7 +49,7 @@ for dev, backend in enumerate(("xv6", "ext2", "fat32"), 1):
         tokens.add(token)
         req, = [line for line in lines if line.startswith("route fs ")]
         index = lines.index(req)
-        number = req.split()[5]
+        number = req.split()[6]
         require(index > 0 and lines[index-1] == token and
                 req == f"route fs {fs} {app} {op} {dev} {number} {size}" and
                 (int(number) > 0 if phase == "create" else number == inode),

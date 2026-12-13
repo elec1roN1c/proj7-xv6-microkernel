@@ -1,5 +1,11 @@
 # B · 文件系统与恢复
 
+## 2026-12-14 · xv6、ext2、FAT32 创建与首写
+
+[任务 #17](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/17) 第二步从 [PR #19](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/19) 的 `adafbea` 继续，生产候选 `a38df7b`。两架构三后端都能从文件服务收到创建和首写请求，目标卷块写成功，覆写前、后分别重启验证 `seedDATA`、`NEXTDATA` 和 EOF。另通过 24 次创建及首写时的服务退出。兼容性 22/22，完整 usertests 各 69/69，根盘恢复、exec、块服务换代和挂载盘覆写复验通过。[设计与证据](../proj7-b-create-first-write.md)
+
+两份候选待 A 按顺序复验。当前创建保留内核父目录解析，首写首个 1 KiB 通过服务，分配与日志仍在内核。
+
 ## 2026-12-13 · FAT32 已有范围覆写
 
 [任务 #17](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/17) 第一步候选 `062b2fc` 从 `490ce24` 开发，复用写门，未改 IPC、监管和排队规则。两架构通过四字节覆写、非连续簇、别名偏移和两个退出窗口。兼容性 22/22，完整 usertests 各 69/69。[操作范围、复跑命令、退出结果和串口](../proj7-b-fat32-overwrite.md)
