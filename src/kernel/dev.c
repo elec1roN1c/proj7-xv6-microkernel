@@ -21,6 +21,7 @@ struct devslot {
   uint64 mmio_pa;
   uint64 mmio_size;
   uint64 mmio_va;
+  uint32 mmio_off;
   uint64 common_off;
   uint32 notify_mult;
   uint64 dma_va;
@@ -90,6 +91,8 @@ resetstatus(struct devslot *s)
 static void
 resetdevice(struct devslot *s)
 {
+  if(s->dev != DEV_BLOCK)
+    return;
 #ifdef ARCH_LOONGARCH
   virtio_pci_set_status(0);
 #else
@@ -108,6 +111,8 @@ resetdevice(struct devslot *s)
 static void
 notifydevice(struct devslot *s)
 {
+  if(s->dev != DEV_BLOCK)
+    return;
 #ifdef ARCH_LOONGARCH
   (void)s;
   virtio_pci_notify(0);
@@ -124,9 +129,27 @@ dev_init(void)
     memset(s, 0, sizeof(*s));
     initlock(&s->lock, "dev");
     s->dev = i;
-    s->dma_pages = DEV_DMA_PAGES;
+    s->dma_pages = i == DEV_BLOCK ? DEV_DMA_PAGES : 0;
     s->mmio_va = MAXVA - 0x200000;
     s->dma_va = MAXVA - 0x400000;
+  }
+
+  // The console service owns the UART register window: input, line
+  // editing and output all go through the service.  The kernel keeps
+  // only a bounded output ring and the panic/early-boot fallback.
+  {
+    struct devslot *c = &slots[DEV_CONSOLE];
+    c->irq = UART0_IRQ;
+#ifdef ARCH_LOONGARCH
+    c->mmio_pa = ((uint64)UART0) & ~DMWIN_MASK;
+#else
+    c->mmio_pa = UART0;
+#endif
+    // The 16550 lives inside a page; user mappings are page-granular,
+    // so expose the in-page offset separately.
+    c->mmio_off = c->mmio_pa & (PGSIZE - 1);
+    c->mmio_pa -= c->mmio_off;
+    c->mmio_size = PGSIZE;
   }
 
 #ifdef USER_BLOCK
@@ -218,6 +241,22 @@ dev_watchdog(void)
   release(&s->lock);
 }
 
+// Kernel console output is buffered while the console service owns the
+// UART; this wakes the current generation to drain it.
+void
+dev_klog_post(void)
+{
+  if(!dev_ready)
+    return;
+  struct devslot *s = &slots[DEV_CONSOLE];
+  acquire(&s->lock);
+  if(s->owned_pid){
+    s->events |= DEV_EV_KLOG;
+    wakeup(s);
+  }
+  release(&s->lock);
+}
+
 void
 dev_irq_post(int dev)
 {
@@ -225,7 +264,11 @@ dev_irq_post(int dev)
     return;
   struct devslot *s = &slots[dev];
   acquire(&s->lock);
-  if(!s->masked){
+  // The UART is edge-triggered on LoongArch: masking it while the
+  // service runs would drop the next character's edge.  Keep it
+  // enabled and let repeated RX interrupts re-post the event; the
+  // line is only masked when the service dies.
+  if(dev != DEV_CONSOLE && !s->masked){
     hal_irq_mask(s->irq, 1);
     s->masked = 1;
   }
@@ -294,6 +337,7 @@ fill:
   }
   memset(&info, 0, sizeof(info));
   info.mmio_va = s->mmio_va;
+  info.mmio_off = s->mmio_off;
   info.mmio_size = s->mmio_size;
   info.dma_va = s->dma_va;
   info.dma_pages = s->dma_pages;
@@ -373,6 +417,8 @@ sys_dev_ack(void)
     if(dev == DEV_BLOCK)
       virtio_pci_intr_ack();
 #endif
+    // The console line stays enabled while the service lives; it is
+    // masked only in dev_release and re-enabled at dev_map.
     if(s->masked){
       hal_irq_mask(s->irq, 0);
       s->masked = 0;

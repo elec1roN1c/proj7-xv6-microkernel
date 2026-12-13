@@ -25,5 +25,8 @@
   空闲杀死服务、监管器换代后重读同一块。RISC-V 走 virtio-mmio，LoongArch
   走 virtio-pci；内核 VFS 的块 I/O 经由该服务。入口
   `bash tests/block_svc/run.sh {riscv|loongarch}`。
+- `console_svc`（proj7 C）：双架构用户态 `SVC_CONSOLE` 拥有 UART；输入、
+  退格与 `^U` 编辑回显、输出、杀死换代和普通进程越权拒绝。入口
+  `bash tests/console_svc/run.sh {riscv|loongarch}`。
 
 测试结论的边界：`remount_io` 证明同会话内正常卸载/重挂载后的数据完整性（跨 QEMU 会话的持久性由 `persist` 承担）；它不等价于断电崩溃一致性。`mount_storm` 记录 ticks 便于复现，但不设置跨宿主机的绝对性能阈值。

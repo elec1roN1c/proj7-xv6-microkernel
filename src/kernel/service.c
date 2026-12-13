@@ -38,7 +38,9 @@ static struct service services[] = {
     CALL(svc_event) | CALL(svc_restart) | CALL(uptime) | CALL(pause) | CALL(svc_waitexit)
   },
   { SVC_CONSOLE, "svcconsole", svcconsole_start, svcconsole_end, 1,
-    CALL(ipc_recv) | CALL(ipc_data) | CALL(ipc_reply) | CALL(console_putc)
+    CALL(dev_map) | CALL(dev_wait) | CALL(dev_ack) |
+    CALL(console_readlog) | CALL(console_input) | CALL(console_ctrl) |
+    CALL(svc_ready) | CALL(svc_log)
   },
 #ifdef USER_BLOCK
   { SVC_BLOCK, "svcblock", svcblock_start, svcblock_end, 1,

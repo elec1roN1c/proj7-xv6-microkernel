@@ -121,6 +121,9 @@ extern uint64 sys_svc_ready(void);
 extern uint64 sys_journal_write_test(void);
 #endif
 extern uint64 sys_console_putc(void);
+extern uint64 sys_console_readlog(void);
+extern uint64 sys_console_input(void);
+extern uint64 sys_console_ctrl(void);
 extern uint64 sys_fs_read_block(void);
 extern uint64 sys_fs_write_request(void);
 extern uint64 sys_dev_map(void);
@@ -172,6 +175,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_journal_write_test] sys_journal_write_test,
 #endif
 [SYS_console_putc] sys_console_putc,
+[SYS_console_readlog] sys_console_readlog,
+[SYS_console_input] sys_console_input,
+[SYS_console_ctrl] sys_console_ctrl,
 [SYS_fs_read_block] sys_fs_read_block,
 [SYS_fs_write_request] sys_fs_write_request,
 [SYS_dev_map]  sys_dev_map,

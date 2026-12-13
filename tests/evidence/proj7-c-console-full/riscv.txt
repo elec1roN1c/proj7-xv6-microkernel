@@ -1,0 +1,31 @@
+qemu-system-riscv64 -machine virt -bios none -kernel kernel/kernel -m 128M -smp 3 -nographic -global virtio-mmio.force-legacy=false -drive file=fs.img,if=none,format=raw,id=x0 -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ echo CONSOLE_INPUT_BEFORE
+CONSOLE_INPUT_BEFORE
+$ echo ZZZ   EDIT_OK
+EDIT_OK
+$ echo KILL         echo KILL_OK
+KILL_OK
+$ consoletest
+consoletest: begin
+consoletest: console before restart pid=4
+consoletest: killed pid=4
+svc: svcconsole: mapped
+svc: svcconsole: ready
+consoletest: console after restart pid=12
+consoletest: PASS
+$ echo CONSOLE_INPUT_AFTER
+CONSOLE_INPUT_AFTER
+$ 

@@ -187,10 +187,20 @@ devintr()
   if(estat & ecfg & HWI_VEC) {
     uint64 irq = hal_irq_claim();
     if(irq & (1UL << UART0_IRQ)){
+#ifdef USER_BLOCK
+      if(dev_ever_owned(DEV_CONSOLE)){
+        dev_irq_post(DEV_CONSOLE);
+        hal_irq_complete(1UL << UART0_IRQ);
+      } else {
+        hal_irq_complete(1UL << UART0_IRQ);
+        uartintr();
+      }
+#else
       // Clear the latched edge before uartintr wakes another CPU's writer.
       // Its next transmit interrupt must remain pending after this handler.
       hal_irq_complete(1UL << UART0_IRQ);
       uartintr();
+#endif
     } else if(irq & (1UL << VIRTIO0_IRQ)){
 #ifdef USER_BLOCK
       // The user service owns the device; the kernel driver is not

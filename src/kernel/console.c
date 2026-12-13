@@ -23,9 +23,70 @@
 #include "proc.h"
 #include "ipc.h"
 #include "svc.h"
+#include "dev.h"
 
 #define BACKSPACE 0x100
 #define C(x)  ((x)-'@')  // Control-x
+
+// Kernel console output while the user-mode console service owns the
+// UART.  printf() must not sleep (it runs in interrupt and lock-held
+// contexts), so the ring drops bytes on overflow; write() waits.
+#define KLOG_SIZE 4096
+
+static struct {
+  struct spinlock lock;
+  char buf[KLOG_SIZE];
+  uint r, w;
+  int lost;
+} klog;
+
+extern volatile int panicking; // from printf.c
+extern volatile int panicked;  // from printf.c
+
+static int
+klog_direct(void)
+{
+  return panicking || panicked || !dev_ever_owned(DEV_CONSOLE);
+}
+
+static void
+klog_put(int c)
+{
+  if(klog_direct()){
+    uartputc_sync(c);
+    return;
+  }
+  acquire(&klog.lock);
+  if(klog.w - klog.r < KLOG_SIZE)
+    klog.buf[klog.w++ % KLOG_SIZE] = c;
+  else
+    klog.lost++;
+  release(&klog.lock);
+  // Wake on every append: the service may be masked or busy, and a
+  // missed edge here would strand buffered output until the next IRQ.
+  dev_klog_post();
+}
+
+// Called from write(), which may sleep while the ring is full.
+static void
+klog_put_wait(int c)
+{
+  if(klog_direct()){
+    uartputc_sync(c);
+    return;
+  }
+  acquire(&klog.lock);
+  while(klog.w - klog.r == KLOG_SIZE){
+    if(killed(myproc())){
+      release(&klog.lock);
+      return;
+    }
+    sleep(&klog, &klog.lock);
+  }
+  klog.buf[klog.w++ % KLOG_SIZE] = c;
+  release(&klog.lock);
+  dev_klog_post();
+}
 
 //
 // send one character to the uart.
@@ -37,9 +98,9 @@ consputc(int c)
 {
   if(c == BACKSPACE){
     // if the user typed backspace, overwrite with a space.
-    uartputc_sync('\b'); uartputc_sync(' '); uartputc_sync('\b');
+    klog_put('\b'); klog_put(' '); klog_put('\b');
   } else {
-    uartputc_sync(c);
+    klog_put(c);
   }
 }
 
@@ -60,7 +121,7 @@ struct {
 int
 consolewrite(int user_src, uint64 src, int n)
 {
-  char buf[SVC_CONSOLE_CHUNK];
+  char buf[32];
   int i = 0;
 
   while(i < n){
@@ -69,23 +130,12 @@ consolewrite(int user_src, uint64 src, int n)
       nn = n - i;
     if(either_copyin(buf, user_src, src+i, nn) == -1)
       break;
-    for(;;){
+    for(int j = 0; j < nn; j++){
       if(killed(myproc()))
         return i ? i : -1;
-      int pid = svc_wait_ready(SVC_CONSOLE);
-      if(pid < 0)
-        return i ? i : -1;
-      struct ipc_msg msg = { .op = SVC_CONSOLE_WRITE, .args = { nn } };
-      int sent = kipc_guarded(pid, &msg, buf, nn, IPC_TO_SERVER, 0);
-      if(sent == IPC_UNDELIVERED)
-        continue;
-      // Delivered bytes may already be visible even if the service exited.
-      // Replaying the chunk could duplicate console output.
-      if(sent < 0 || msg.op != SVC_CONSOLE_WRITE || msg.args[0] != nn)
-        return i ? i : -1;
-      i += nn;
-      break;
+      klog_put_wait(buf[j]);
     }
+    i += nn;
   }
 
   return i;
@@ -199,10 +249,92 @@ consoleintr(int c)
   release(&cons.lock);
 }
 
+// Only the registered console service may drain kernel output, inject
+// completed input lines, or request console control actions.
+static int
+console_service(void)
+{
+  return svc_lookup(SVC_CONSOLE) == myproc()->pid;
+}
+
+uint64
+sys_console_readlog(void)
+{
+  uint64 addr;
+  int n, cnt = 0;
+  char tmp[256];
+
+  argaddr(0, &addr);
+  argint(1, &n);
+  if(!console_service() || n <= 0 || !addr)
+    return -1;
+  if(n > (int)sizeof(tmp))
+    n = sizeof(tmp);
+
+  acquire(&klog.lock);
+  while(cnt < n && klog.r != klog.w)
+    tmp[cnt++] = klog.buf[klog.r++ % KLOG_SIZE];
+  wakeup(&klog);
+  release(&klog.lock);
+
+  if(cnt && copyout(myproc()->pagetable, addr, tmp, cnt) < 0)
+    return -1;
+  return cnt;
+}
+
+// Inject a completed input line (including its newline or ^D) into the
+// kernel line buffer.  The service has already echoed it.
+uint64
+sys_console_input(void)
+{
+  uint64 addr;
+  int n;
+
+  argaddr(0, &addr);
+  argint(1, &n);
+  if(!console_service() || n <= 0 || n > INPUT_BUF_SIZE || !addr)
+    return -1;
+
+  char buf[INPUT_BUF_SIZE];
+  if(copyin(myproc()->pagetable, buf, addr, n) < 0)
+    return -1;
+
+  acquire(&cons.lock);
+  int used = 0;
+  for(int i = 0; i < n; i++){
+    int c = buf[i];
+    if(c == 0 || cons.e - cons.r >= INPUT_BUF_SIZE)
+      break;
+    c = (c == '\r') ? '\n' : c;
+    cons.buf[cons.e++ % INPUT_BUF_SIZE] = c;
+    used++;
+    if(c == '\n' || c == C('D') || cons.e - cons.r == INPUT_BUF_SIZE){
+      cons.w = cons.e;
+      wakeup(&cons.r);
+    }
+  }
+  release(&cons.lock);
+  return used;
+}
+
+// Console control keys stay in the kernel: ^P prints the process list.
+uint64
+sys_console_ctrl(void)
+{
+  int c;
+
+  argint(0, &c);
+  if(!console_service() || c != C('P'))
+    return -1;
+  procdump();
+  return 0;
+}
+
 void
 consoleinit(void)
 {
   initlock(&cons.lock, "cons");
+  initlock(&klog.lock, "klog");
 
   uartinit();
 

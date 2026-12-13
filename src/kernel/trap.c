@@ -195,7 +195,14 @@ devintr()
     int irq = hal_irq_claim();
 
     if(irq == UART0_IRQ){
+#ifdef USER_BLOCK
+      if(dev_ever_owned(DEV_CONSOLE))
+        dev_irq_post(DEV_CONSOLE);
+      else
+        uartintr();
+#else
       uartintr();
+#endif
     } else if(irq == VIRTIO0_IRQ){
 #ifdef USER_BLOCK
       dev_irq_post(DEV_BLOCK);
