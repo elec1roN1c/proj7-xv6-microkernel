@@ -72,6 +72,59 @@ read_checked(char *path, int dev, char *expected)
   close_checked("close-read", fd);
 }
 
+// The mkfat32 fixture uses 512-byte clusters. Interleave allocations so
+// successive clusters of this file cannot be read as a contiguous range.
+static char
+fat_byte(int offset)
+{
+  return 'a' + (offset / 512 * 7 + offset % 512 % 17) % 26;
+}
+
+static void
+fat_seed(void)
+{
+  char buf[512];
+  int fd = open("/rtmnt/cross.bin", O_CREATE | O_WRONLY);
+  int gap = open("/rtmnt/gap.bin", O_CREATE | O_WRONLY);
+  check(fd >= 0 && gap >= 0);
+  for(int i = 0; i < 3; i++){
+    for(int j = 0; j < sizeof(buf); j++)
+      buf[j] = fat_byte(i * 512 + j);
+    int n = i == 2 ? 16 : sizeof(buf);
+    check(write(fd, buf, n) == n);
+    check(write(gap, buf, sizeof(buf)) == sizeof(buf));
+  }
+  check(close(gap) == 0 && close(fd) == 0);
+}
+
+static void
+fat_cross(void)
+{
+  char buf[530];
+  int fd = open("/rtmnt/cross.bin", O_RDONLY);
+  check(fd >= 0);
+  int alias = dup(fd);
+  check(alias >= 0 && read(fd, buf, 509) == 509);
+  for(int i = 0; i < 509; i++)
+    check(buf[i] == fat_byte(i));
+  begin("cross");
+  int n = read(alias, buf, 522);
+  check(n == 522);
+  for(int i = 0; i < n; i++)
+    check(buf[i] == fat_byte(509 + i));
+  end(n);
+  begin("tail");
+  n = read(fd, buf, sizeof(buf));
+  check(n == 9);
+  for(int i = 0; i < n; i++)
+    check(buf[i] == fat_byte(1031 + i));
+  end(n);
+  begin("cross-eof");
+  check(read(alias, buf, 1) == 0);
+  end(0);
+  check(close(alias) == 0 && close(fd) == 0);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -88,6 +141,12 @@ main(int argc, char **argv)
     fd = open_checked("open-overwrite", path, O_WRONLY, dev);
     write_checked("overwrite", fd, "NEXT", 4);
     close_checked("close-overwrite", fd);
+  } else if(strcmp(argv[1], "fat-seed") == 0){
+    check(dev == 3);
+    fat_seed();
+  } else if(strcmp(argv[1], "fat-cross") == 0){
+    check(dev == 3);
+    fat_cross();
   } else {
     check(strcmp(argv[1], "cold") == 0);
     read_checked(path, dev, "NEXTDATA");

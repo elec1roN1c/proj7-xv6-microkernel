@@ -66,6 +66,7 @@ check_filesystem(void)
   check(server > 0, "filesystem service ready");
   check(fs_read_block(1, block, ROOTDEV) < 0, "ordinary process bypassed filesystem service");
   check(fs_read_block(1, block, EXT2DEV) < 0, "ordinary process read ext2 through filesystem service entry");
+  check(fs_read_block(1, block, FAT32DEV) < 0, "ordinary process read FAT32 through filesystem service entry");
   unlink(path);
   int fd = open(path, O_CREATE | O_RDWR);
   check(fd >= 0, "create file for service read");

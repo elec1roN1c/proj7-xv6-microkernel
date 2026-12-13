@@ -21,7 +21,8 @@ sys_fs_read_block(void)
   argint(2, &dev);
   if(svc_lookup(SVC_FS) != myproc()->pid || block < 1 ||
      !((dev == ROOTDEV && block < FSSIZE) ||
-       (dev == EXT2DEV && block < EXT2SIZE)))
+       (dev == EXT2DEV && block < EXT2SIZE) ||
+       (dev == FAT32DEV && block < FAT32_BLOCKS)))
     return -1;
 
   struct buf *bp = bread(dev, block);

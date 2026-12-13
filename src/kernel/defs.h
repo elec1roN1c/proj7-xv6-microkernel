@@ -135,6 +135,7 @@ void            vfs_itrunc(struct inode*);
 struct fs_ops*  ext2_get_fs_ops(void);
 
 // fat32.c
+int             fat32_file_read_span(struct inode*, uint, uint*, uint*, uint*);
 struct fs_ops*  fat32_get_fs_ops(void);
 
 // ipc.c

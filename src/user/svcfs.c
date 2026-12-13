@@ -70,15 +70,16 @@ read_request(struct ipc_msg *request)
 }
 
 static int
-read_ext2_request(struct ipc_msg *request)
+read_mapped_request(struct ipc_msg *request, uint dev)
 {
   uint64 number = request->args[0], offset = request->args[1], len = request->args[2];
-  if(number >= EXT2SIZE || offset >= BSIZE || !len || len > BSIZE - offset)
+  uint limit = dev == EXT2DEV ? EXT2SIZE : FAT32_BLOCKS;
+  if(number >= limit || offset >= BSIZE || !len || len > BSIZE - offset)
     return -1;
   if(number == 0){
     for(uint i = 0; i < len; i++)
       block.data[offset + i] = 0;
-  } else if(fs_read_block(number, block.data, EXT2DEV) < 0){
+  } else if(fs_read_block(number, block.data, dev) < 0){
     return -1;
   }
   return ipc_data(request, block.data + offset, len);
@@ -98,8 +99,9 @@ main(void)
     else if(request.op == SVC_FS_READ_INODE){
       if(read_request(&request) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FS_READ_EXT2){
-      if(read_ext2_request(&request) < 0)
+    } else if(request.op == SVC_FS_READ_EXT2 || request.op == SVC_FS_READ_FAT32){
+      uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
+      if(read_mapped_request(&request, dev) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FILE_WRITE || request.op == SVC_FILE_STATUS ||
               request.op == SVC_FILE_ACK){

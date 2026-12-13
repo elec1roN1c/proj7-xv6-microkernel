@@ -177,6 +177,12 @@ read_service_file(struct inode *ip, uint64 addr, uint off, uint n)
       if(ext2_file_read_block(ip, offset, &block) < 0)
         return -1;
       msg = (struct ipc_msg){ .op = SVC_FS_READ_EXT2, .args = { block, offset % BSIZE, chunk } };
+    } else if(ip->fstype == FS_FAT32){
+      uint block, start;
+      chunk = n - done;
+      if(fat32_file_read_span(ip, offset, &block, &start, &chunk) < 0)
+        return -1;
+      msg = (struct ipc_msg){ .op = SVC_FS_READ_FAT32, .args = { block, start, chunk } };
     }
     struct ipc_msg request = msg;
     if(kipc_call_buf(pid, &msg, data, chunk, IPC_FROM_SERVER) < 0){
@@ -213,13 +219,13 @@ fileread(struct file *f, uint64 addr, int n)
     r = devsw[f->major].read(1, addr, n);
   } else if(f->type == FD_INODE){
     // A root write in svcfs may wait for log operations that need an
-    // ext2 inode. Share the same I/O gate before taking either inode lock.
-    int service_dev = f->ip->dev == ROOTDEV || f->ip->dev == EXT2DEV;
+    // mounted inode. Acquire the shared gate before locking the inode.
+    int service_dev = f->ip->dev == ROOTDEV || f->ip->dev == EXT2DEV || f->ip->dev == FAT32DEV;
     if(service_dev)
       root_io_enter(0);
     ilock(f->ip);
     if(service_dev && f->ip->type == T_FILE &&
-       (f->ip->fstype == FS_XV6 || f->ip->fstype == FS_EXT2))
+       (f->ip->fstype == FS_XV6 || f->ip->fstype == FS_EXT2 || f->ip->fstype == FS_FAT32))
       r = read_service_file(f->ip, addr, f->off, n);
     else
       r = vfs_readi(f->ip, 1, addr, f->off, n);

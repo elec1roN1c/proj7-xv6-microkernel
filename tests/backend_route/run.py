@@ -91,6 +91,11 @@ def trial(src, out, kernel, backend, dev, traced, work, arch):
                     raise ValueError(f"{backend} mount failed: {log}")
             raw = guest.shell(f"vfsroute {boot} {path} {dev}")
             rows.extend(inspect(raw, backend, dev, boot, traced))
+            if backend == "fat32":
+                mode = "fat-seed" if boot == "new" else "fat-cross"
+                raw = guest.shell(f"vfsroute {mode} {path} {dev}")
+                if raw.splitlines()[-2:] != [b"route PASS", b"$ "]:
+                    raise ValueError(f"{mode}: guest did not pass: {log}")
     return rows
 
 
