@@ -1,6 +1,5 @@
 """Run one architecture against one immutable production tree in the local repo."""
 import argparse
-import csv
 from pathlib import Path
 import subprocess
 import sys
@@ -33,18 +32,13 @@ def main():
     (out / "revision.txt").write_text(f"{arch} {sha}\n")
     print(arch, sha, flush=True)
     root_windows(arch, sha, out / "root")
-    run("tests/backend_route/run.py", sha, out / "files", "--arch", arch)
-    for backend in ("ext2", "fat32"):
-        run(f"tests/service/check_{backend}_read_route.py", out / "files")
+    # Run the route oracles and the twelve service exits on the same fixture.
+    run("tests/backend_route/run.py", sha, out / "files", "--arch", arch, "--create-exits")
     run("tests/exec_route/run.py", arch, sha, out / "exec")
-    run("tests/ext2_overwrite/run.py", arch, sha, out / "ext2")
+    for backend in ("ext2", "fat32"):
+        run("tests/ext2_overwrite/run.py", arch, sha, out / backend, "--backend", backend)
     run("tests/file_block_handoff/run.py", arch, sha, out / "block")
 
-    with (out / "files/routes.csv").open() as table:
-        rows = list(csv.DictReader(table))
-    for row in rows:
-        if row["phase"] in ("create", "first-write", "overwrite") and not row["fs_received"]:
-            print(f"NO FS RECEIPT: {row['backend']} {row['phase']}")
     print(f"{arch} integration checks PASS. See files/routes.csv for service coverage.")
 
 

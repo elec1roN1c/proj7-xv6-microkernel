@@ -1,10 +1,18 @@
 # B · 文件系统与恢复
 
+## 2026-12-14 · #17 已合入，补齐总集成中的文件服务检查
+
+A 已依次合入 [#19](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/19) 和 [#20](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/20)，合并提交分别为 `46357f6`、`f4d3f4d`。[主线验收](../../tests/evidence/proj7-a-integration-1214/README.md) 中两架构的 9 个创建、首写和覆写阶段都收到了文件服务请求。
+
+B 从 `317eafe` 复跑时发现，旧总入口在缺少全部 6 项创建、首写记录时仍会返回成功。现已把三后端检查、创建和首写换代、FAT32 覆写退出纳入总入口。两架构各 42 行文件表与 A 一致，24 次创建及首写换代通过。旧版 `adafbea` 在第一处缺失时退出码为 1。[复跑步骤](../../tests/integration/README.md) · [正反对照和回归结果](../../tests/evidence/proj7-b-merged-fs/README.md)
+
+下一步按[团队计划](../proj7-plan.md)在选定的答辩版本上复测根盘写入恢复。每种架构的三个窗口各需 20 次有效命中，逐轮核对返回值、有效提交次数、共享偏移和重启内容，另列失败、超时、未命中。创建、首写和挂载卷覆写仍依赖本次启动内的完成状态。
+
 ## 2026-12-14 · xv6、ext2、FAT32 创建与首写
 
 [任务 #17](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/17) 第二步从 [PR #19](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/19) 的 `adafbea` 继续，生产候选 `a38df7b`。两架构三后端都能从文件服务收到创建和首写请求，目标卷块写成功，覆写前、后分别重启验证 `seedDATA`、`NEXTDATA` 和 EOF。另通过 24 次创建及首写时的服务退出。兼容性 22/22，完整 usertests 各 69/69，根盘恢复、exec、块服务换代和挂载盘覆写复验通过。[设计与证据](../proj7-b-create-first-write.md)
 
-两份候选待 A 按顺序复验。当前创建保留内核父目录解析，首写首个 1 KiB 通过服务，分配与日志仍在内核。
+创建保留内核父目录解析，首写首个 1 KiB 通过服务，分配与日志仍在内核。
 
 ## 2026-12-13 · FAT32 已有范围覆写
 
