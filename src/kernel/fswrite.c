@@ -50,16 +50,17 @@ static struct root_write pending;
 static uint last_key;
 static uint64 boot_receipt_id;
 
-// The writer gate serializes ext2 overwrites. The caller holds the inode
+// The writer gate serializes mapped overwrites. The caller holds the inode
 // lock until the admitted service operation finishes.
 static struct {
   int caller;
+  int op;
   uint block;
   uint offset;
   uint count;
   int active;
   int result;
-} ext2_write;
+} mapped_write;
 
 void
 fs_write_init(void)
@@ -175,29 +176,31 @@ resolve_write(struct root_write *request, int op, long expected)
 }
 
 static int
-ext2_overwrite_request(struct ipc_msg *msg, char *data)
+mapped_overwrite_request(struct ipc_msg *msg, char *data)
 {
   acquire(&request_lock);
-  if(ext2_write.caller != msg->sender || !ext2_write.caller || ext2_write.active ||
-     ext2_write.result != SVC_NOT_COMMITTED || ext2_write.block != msg->args[0] ||
-     ext2_write.offset != msg->args[1] || ext2_write.count != msg->args[2] ||
-     kipc_accept_request(msg, data, ext2_write.count) < 0){
+  if(mapped_write.op != msg->op || mapped_write.caller != msg->sender ||
+     !mapped_write.caller || mapped_write.active ||
+     mapped_write.result != SVC_NOT_COMMITTED || mapped_write.block != msg->args[0] ||
+     mapped_write.offset != msg->args[1] || mapped_write.count != msg->args[2] ||
+     kipc_accept_request(msg, data, mapped_write.count) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
   }
-  ext2_write.active = 1;
-  uint block = ext2_write.block, start = ext2_write.offset, count = ext2_write.count;
+  mapped_write.active = 1;
+  uint block = mapped_write.block, start = mapped_write.offset, count = mapped_write.count;
   release(&request_lock);
 
   // Only data bytes change. Size, allocation, and the on-disk inode are
   // unchanged. Keep the buffer cache coherent with VFS readers.
-  int result = block_write_bytes(EXT2DEV, block * BSIZE + start, (uchar *)data, count);
+  uint dev = msg->op == SVC_FS_WRITE_EXT2 ? EXT2DEV : FAT32DEV;
+  int result = block_write_bytes(dev, block * BSIZE + start, (uchar *)data, count);
 
   acquire(&request_lock);
-  ext2_write.result = result == count ? result : SVC_RESULT_UNKNOWN;
-  result = ext2_write.result;
-  ext2_write.active = 0;
-  wakeup(&ext2_write);
+  mapped_write.result = result == count ? result : SVC_RESULT_UNKNOWN;
+  result = mapped_write.result;
+  mapped_write.active = 0;
+  wakeup(&mapped_write);
   release(&request_lock);
   return result;
 }
@@ -215,8 +218,8 @@ sys_fs_write_request(void)
      copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0)
     return SVC_RESULT_UNKNOWN;
 
-  if(msg.op == SVC_FS_WRITE_EXT2)
-    return ext2_overwrite_request(&msg, data);
+  if(msg.op == SVC_FS_WRITE_EXT2 || msg.op == SVC_FS_WRITE_FAT32)
+    return mapped_overwrite_request(&msg, data);
 
   int size = 0;
   if(msg.op == SVC_FILE_WRITE){
@@ -358,7 +361,7 @@ fs_write_request(struct file *file, uint64 addr, int count)
 // Never resend this file write after delivery. Within this boot, the
 // kernel can settle it from the admitted operation's completion.
 int
-fs_ext2_overwrite(struct file *file, uint64 addr, uint count, uint block)
+fs_mapped_overwrite(struct file *file, uint64 addr, uint count, uint block, uint start)
 {
   struct proc *p = myproc();
   char data[BSIZE];
@@ -366,11 +369,12 @@ fs_ext2_overwrite(struct file *file, uint64 addr, uint count, uint block)
     return -1;
 
   acquire(&request_lock);
-  ext2_write.caller = p->pid;
-  ext2_write.block = block;
-  ext2_write.offset = file->off % BSIZE;
-  ext2_write.count = count;
-  ext2_write.result = SVC_NOT_COMMITTED;
+  mapped_write.op = file->ip->dev == EXT2DEV ? SVC_FS_WRITE_EXT2 : SVC_FS_WRITE_FAT32;
+  mapped_write.caller = p->pid;
+  mapped_write.block = block;
+  mapped_write.offset = start;
+  mapped_write.count = count;
+  mapped_write.result = SVC_NOT_COMMITTED;
   release(&request_lock);
 
   while(!killed(p)){
@@ -378,17 +382,17 @@ fs_ext2_overwrite(struct file *file, uint64 addr, uint count, uint block)
     if(pid < 0)
       break;
     struct ipc_msg msg = {
-      .op = SVC_FS_WRITE_EXT2, .args = {block, file->off % BSIZE, count},
+      .op = mapped_write.op, .args = {block, start, count},
     };
     if(kipc_guarded(pid, &msg, data, count, IPC_TO_SERVER, 0) != IPC_UNDELIVERED)
       break;
   }
 
   acquire(&request_lock);
-  ext2_write.caller = 0;
-  while(ext2_write.active)
-    sleep(&ext2_write, &request_lock);
-  int result = ext2_write.result;
+  mapped_write.caller = 0;
+  while(mapped_write.active)
+    sleep(&mapped_write, &request_lock);
+  int result = mapped_write.result;
   release(&request_lock);
   if(result > 0)
     file->off += result;

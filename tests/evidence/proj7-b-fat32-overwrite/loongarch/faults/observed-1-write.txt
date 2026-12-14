@@ -1,0 +1,109 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/ext2-overwrite-vsyk9ken/src/kernel/kernel-overwrite -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/proj7-issue17.IRb6F2pz/fault-loongarch-fat32/observed-1/disk.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+route fs 6 1 1 19 0 64
+route blk 6 5 1 1 425 1
+route fs 6 1 1 19 64 56
+route fs 6 1 1 19 4096 1024
+route blk 6 5 1 1 429 1
+route fs 6 1 1 19 5120 1024
+route blk 6 5 1 1 430 1
+route fs 6 1 1 19 6144 1024
+route blk 6 5 1 1 431 1
+route fs 6 1 1 19 7168 1024
+route blk 6 5 1 1 432 1
+route fs 6 1 1 19 8192 700
+route blk 6 5 1 1 433 1
+route fs 6 1 1 19 120 56
+route fs 6 1 1 19 12288 16
+route blk 6 5 1 1 437 1
+route blk 6 5 1 1 438 1
+route fs 6 1 1 19 176 56
+init: starting sh
+route fs 6 7 1 30 0 64
+route blk 6 5 1 1 854 1
+route fs 6 7 1 30 64 56
+route fs 6 7 1 30 4096 1024
+route blk 6 5 1 1 858 1
+route fs 6 7 1 30 5120 1024
+route blk 6 5 1 1 859 1
+route fs 6 7 1 30 6144 1024
+route blk 6 5 1 1 860 1
+route fs 6 7 1 30 7168 1024
+route blk 6 5 1 1 861 1
+route fs 6 7 1 30 8192 1024
+route blk 6 5 1 1 862 1
+route fs 6 7 1 30 9216 1024
+route blk 6 5 1 1 863 1
+route fs 6 7 1 30 10240 1024
+route blk 6 5 1 1 864 1
+route fs 6 7 1 30 11264 1024
+route blk 6 5 1 1 865 1
+route fs 6 7 1 30 12288 1024
+route blk 6 5 1 1 866 1
+route blk 6 5 1 1 867 1
+route fs 6 7 1 30 13312 92
+route blk 6 5 1 1 868 1
+route fs 6 7 1 30 120 56
+route fs 6 7 1 30 16384 16
+route blk 6 5 1 1 871 1
+route fs 6 7 1 30 176 56
+$ mount fat32 /mnt
+route fs 6 8 1 26 0 64
+route blk 6 5 1 1 683 1
+route fs 6 8 1 26 64 56
+route fs 6 8 1 26 4096 1024
+route blk 6 5 1 1 687 1
+route fs 6 8 1 26 5120 1024
+route blk 6 5 1 1 688 1
+route fs 6 8 1 26 6144 1024
+route blk 6 5 1 1 689 1
+route fs 6 8 1 26 7168 1024
+route blk 6 5 1 1 690 1
+route fs 6 8 1 26 8192 740
+route blk 6 5 1 1 691 1
+route fs 6 8 1 26 120 56
+route fs 6 8 1 26 176 56
+mount: fat32 on /mnt dev 3
+$ ext2overwrite write 1 3
+route fs 6 9 1 46 0 64
+route blk 6 5 1 1 1703 1
+route fs 6 9 1 46 64 56
+route fs 6 9 1 46 4096 1024
+route blk 6 5 1 1 1707 1
+route fs 6 9 1 46 5120 1024
+route blk 6 5 1 1 1708 1
+route fs 6 9 1 46 6144 1024
+route blk 6 5 1 1 1709 1
+route fs 6 9 1 46 7168 1024
+route blk 6 5 1 1 1710 1
+route fs 6 9 1 46 8192 1024
+route blk 6 5 1 1 1711 1
+route fs 6 9 1 46 9216 1024
+route blk 6 5 1 1 1712 1
+route fs 6 9 1 46 10240 252
+route blk 6 5 1 1 1713 1
+route fs 6 9 1 46 120 56
+route fs 6 9 1 46 176 56
+route fs 6 9 3 1041 512 1
+route blk 6 5 1 3 1041 1
+ext2overwrite: app 9 fs 6 blk 5 inode 5
+ext2overwrite: begin 1
+route token 9223372036854776021
+route fs 6 9 17926 1041 513 4
+ext2overwrite: cut before token 9223372036854776021
+ext2overwrite: write -1
+route fs 10 9 3 1041 513 7
+ext2overwrite: alias eedDATA EOF 0
+route fs 10 9 3 1041 512 8
+ext2overwrite: reopen seedDATA EOF 0
+ext2overwrite: PASS
+$
