@@ -7,15 +7,17 @@ from statistics import median
 import struct
 import sys
 
-from run import BEFORE_ACK, BEFORE_PAIR, require
+from run import BEFORE_ACK, BEFORE_GATE, BEFORE_PAIR, require
 
 
 def summarize(root, arch):
     plain = json.loads((root / "fs" / arch / "build.json").read_text())
-    detail = plain["current"] == BEFORE_ACK
-    require(plain["current"] in (BEFORE_PAIR, BEFORE_ACK) and
+    detail = plain["current"] in (BEFORE_ACK, BEFORE_GATE)
+    require(plain["current"] in (BEFORE_PAIR, BEFORE_ACK, BEFORE_GATE) and
             plain["candidate"] != plain["current"], plain)
-    if detail:
+    if plain["current"] == BEFORE_GATE:
+        stages = (("old", BEFORE_GATE, 6, 7), ("new", plain["candidate"], 6, 7))
+    elif detail:
         stages = (("old", BEFORE_ACK, 9, 10), ("new", plain["candidate"], 6, 7))
     else:
         stages = (("base", BEFORE_PAIR, 10, 10), ("paired", plain["candidate"], 9, 10))

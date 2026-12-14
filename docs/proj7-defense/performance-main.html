@@ -36,7 +36,7 @@ footer{border-top:1px solid #b7c9c6;padding-top:12px;margin-top:18px}
 <header><strong>PROJ7　/　合并后性能复测</strong><span id="version">2026.12.14　·　主线 317eafe</span></header>
 <div class="controls">
 <nav aria-label="架构"><button data-arch="riscv">RISC-V</button><button data-arch="loongarch">LoongArch</button></nav>
-<nav aria-label="负载"><button data-mode="ack">ACK 确认</button><button data-mode="redo">日志合并写</button><button data-mode="layout">IPC 端点</button><button data-mode="files">早期根盘对照</button><button data-mode="console">控制台写入</button><button data-mode="fmt">printf 实测</button></nav>
+<nav aria-label="负载"><button data-mode="read">根盘读取</button><button data-mode="ack">ACK 确认</button><button data-mode="redo">日志合并写</button><button data-mode="layout">IPC 端点</button><button data-mode="files">早期根盘对照</button><button data-mode="console">控制台写入</button><button data-mode="fmt">printf 实测</button></nav>
 </div>
 <section aria-live="polite">
 <h1 id="headline"></h1><p id="intro"></p>
@@ -593,6 +593,20 @@ const layoutResults = {
     ["覆写 1 KiB · 单端","133.8","143.7","143.9",7.5562,0.1063,"118.0 – 141.2","118.2 – 155.3","32.0 – 151.9","2/6"]
   ]
 };
+const readResults = {
+  riscv: [
+    ["冷读 1 KiB · 单端","1.260","1.115","1.194","+7.1%","-5.2%","1.147–1.329","0.994–1.198","1.065–1.290","5/6"],
+    ["热读 512 B · 单端","2.859","2.050","2.709","+32.1%","-5.2%","2.605–3.039","1.912–2.217","2.565–2.738","6/6"],
+    ["热读 1 KiB · 单端","4.873","3.991","5.029","+26.0%","+3.2%","3.937–4.983","3.312–4.214","4.365–5.306","6/6"],
+    ["热读 1 KiB · 双端","4.904","3.604","4.114","+14.1%","-16.1%","4.179–5.123","3.253–3.966","3.367–4.446","4/6"]
+  ],
+  loongarch: [
+    ["冷读 1 KiB · 单端","3.050","2.131","2.349","+10.3%","-23.0%","2.344–3.249","1.624–2.426","1.706–2.407","3/6"],
+    ["热读 512 B · 单端","8.372","4.354","5.522","+26.8%","-34.0%","8.101–8.742","3.391–4.962","5.295–5.588","6/6"],
+    ["热读 1 KiB · 单端","14.538","8.467","10.548","+24.6%","-27.4%","14.318–15.453","6.093–9.448","9.310–10.983","6/6"],
+    ["热读 1 KiB · 双端","14.525","7.950","9.524","+19.8%","-34.4%","12.815–15.840","7.371–9.287","8.402–9.814","6/6"]
+  ]
+};
 const ackResults = {
   riscv: [
     ["覆写 4 B · 单端","230.3","177.3","239.0","+34.8%","+3.8%","178.1 – 250.3","165.7 – 188.6","214.5 – 256.2","6/6"],
@@ -605,7 +619,7 @@ const ackResults = {
     ["覆写 1 KiB · 单端","227.2","138.9","194.6","+40.1%","-14.4%","214.5 – 239.7","93.0 – 151.3","182.2 – 210.7","6/6"]
   ]
 };
-let arch='riscv',mode='ack';
+let arch='riscv',mode='read';
 const by=id=>document.getElementById(id);
 const show=n=>n.toFixed(1)+'%';
 const change=n=>Math.abs(n)<0.05?n.toFixed(2)+'%':(n>0?'+':'')+show(n);
@@ -626,16 +640,22 @@ function draw(){
   const fmt=mode==='fmt';
   by('version').textContent='2026.12.14　·　'+(fmt?'用户库 a90d30d':'主线 317eafe');
   by('reference').textContent=(fmt?'旧用户库 cb571d2':'北航 41290d3')+'　/　i7-14650HX';
-  if(mode==='ack'){
-    const rows=ackResults[arch];
-    by('version').textContent='2026.12.14　·　ACK 209eadb';
-    by('headline').textContent='双客户端四字节覆写，较上版 '+rows[1][4];
-    by('intro').textContent='上版 a15bec4。每秒成功写入笔数取六轮中位数，双客户端按总量统计。三组写入各轮均快于上版。';
+  if(mode==='ack'||mode==='read'){
+    const read=mode==='read';
+    const rows=(read?readResults:ackResults)[arch];
+    by('version').textContent=read?'2026.12.14　·　读优化 2d80a00':'2026.12.14　·　ACK 209eadb';
+    by('headline').textContent=(read?'单客户端 512 B 热读，较上版 ':'双客户端四字节覆写，较上版 ')+rows[1][4];
+    by('intro').textContent=read?'上版 c0db93b。单位 MiB/s，取六轮中位数。双客户端按总量统计。两项单端热读每轮都快于上版。':'上版 a15bec4。每秒成功写入笔数取六轮中位数，双客户端按总量统计。三组写入各轮均快于上版。';
     row('titles',['负载','北航','上版','本版','较上版','较北航'],true);
     row('extraTitles',['负载','北航范围','上版范围','本版范围','本版快于上版'],true);
     for(const [label,base,old,now,gain,delta,...stats] of rows){
       row('rates',[label,base,old,now,gain,delta]);
       row('extra',[label,...stats]);
+    }
+    if(read){
+      by('note').textContent='32 次热读仍经过 32 次文件服务 IPC。没有写者排队时，读完无需扫描进程表，唤醒调用从 32 次降至 0 次。对齐的整字缓冲区按 8 字节复制。';
+      by('bounds').textContent='计时内核无插桩，计数取自单独运行。热读期间设备读写均为零。LoongArch 首批第二轮北航启动超时，保留日志并完整重跑。双端四字节覆写仍比同场北航低 49.9%（LoongArch）。';
+      return;
     }
     by('note').textContent='每 256 笔覆写，设备写从 2,304 次减至 1,536 次。数据和收据先一起提交，独立 ACK 只改变一个状态字节，仍同步写回整个块。';
     by('bounds').textContent='两种架构都实测了 ACK 提交前和设备完成后块服务退出，重试不再执行文件写入。依赖扇区原子写假设，仅覆盖三核 QEMU 根盘已有块。LoongArch 首次准备北航种子盘超时，全组重跑。该架构 512 B 单端热读同场低 3.2%，八轮复测低 3.4%。';

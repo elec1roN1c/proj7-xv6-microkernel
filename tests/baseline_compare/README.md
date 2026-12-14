@@ -188,3 +188,43 @@ taskset -c "$cpus" python3 tests/baseline_compare/layout_probe.py "$out/read" --
 `--ack-base` 比较北航、上版和本版。每架构三版共用一个应用和初始盘。`vs_team_pct` 的分母为上版，`rate_change_pct` 的分母为北航。上版每笔写要求 9 次设备写、10 KiB，本版要求 6 次、7 KiB。`--scan` 仅复测读取，按前节算法计算。
 
 `--ack-detail` 记录嵌套区间。`rpc` 是 ACK 的 `kipc_guarded` 往返，`resolve` 是服务端从调用 `resolve_write` 至再次取得请求锁，`ack` 从进入独占事务之前计至 `end_op` 返回，`io` 是这段中块写 `hal_disk_rw` 的累计耗时。`rpc - resolve` 包含调度、收发和服务入口等成本。`write` 仍只测原始 WRITE 的 `end_op`。各层不可相加。旧版日志合并实验不传 `--ack-detail`，仍只测 ACK 的 `end_op`。[实测与归档](../evidence/proj7-a-ack-1214/README.md)
+
+## 根盘读取与双写者排队
+
+从包含 `41290d3`、`a15bec4`、`c0db93b`、`bba654e` 和 `2d80a00` 的仓库根目录运行。沿用上文容器、CPU 选择和空闲主机要求。每次用新目录，启动失败保留该批输出，重跑整个架构。下列命令分开采集吞吐与计数。
+
+```sh
+set -eu
+out=$(mktemp -d)
+echo "$out"
+cpus=4,6,8,10,12,14
+suite=tests/baseline_compare
+taskset -c "$cpus" python3 "$suite/read_diagnosis.py" "$out/diag"
+taskset -c "$cpus" python3 "$suite/read_steps.py" "$out/steps"
+for a in riscv loongarch; do
+  taskset -c "$cpus" python3 "$suite/run.py" "$a" "$out/fs/$a" --gate-base --candidate 2d80a00
+done
+for a in loongarch riscv; do
+  for pair in old:c0db93b new:2d80a00; do
+    taskset -c "$cpus" python3 "$suite/write_phases.py" "$a" "${pair#*:}" "$out/${pair%:*}/$a" --ack-detail
+  done
+done
+python3 "$suite/analyze.py" "$out/fs" > "$out/fs/summary.csv"
+python3 "$suite/analyze_phases.py" "$out" > "$out/phase-summary.csv"
+taskset -c "$cpus" python3 "$suite/read_steps.py" "$out/counts" --counts
+taskset -c "$cpus" python3 "$suite/buaa_commits.py" "$out/batches"
+```
+
+`diag` 在 LoongArch 上交错测四个内核。`steps` 在每个架构比较上版、仅改唤醒和两项全开。两组均按 `calls × chunk × 10⁹ / host_ns / 2²⁰` 逐样本换算 MiB/s，按架构、负载和版本取中位数。`--gate-base` 的上版和本版每笔写均要求 6 次设备写和 7 KiB，北航无收据。`--counts` 只看首趟计时热读，`buaa_commits.py` 只在临时北航内核中统计提交与日志块数量，复核 QMP 设备写和重启内容。两种探针都不用于吞吐排名。
+
+宿主测试直接编译当前检出的内核实现。要复现本次结果，先确认 `git diff 2d80a00 -- src` 为空。
+
+```sh
+cc -std=gnu11 -O2 -fno-builtin -ffunction-sections -fdata-sections -Wl,--gc-sections -o /tmp/root-gate tests/service/root_gate_test.c
+/tmp/root-gate
+cc -O2 -fstrict-aliasing -fno-builtin -ffunction-sections -Dmemmove=kernel_move -c src/kernel/string.c -o /tmp/string.o
+cc -O2 -fno-builtin -Wl,--gc-sections tests/service/memmove_test.c /tmp/string.o -o /tmp/move
+/tmp/move
+```
+
+[本轮数据和复核方法](../evidence/proj7-a-read-gate-1214/README.md)

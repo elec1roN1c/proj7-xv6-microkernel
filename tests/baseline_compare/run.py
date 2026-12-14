@@ -26,6 +26,7 @@ HOT_READ = "c9e16542ee3e6659bf0b697d85cfbc9ac2c48c45"
 BEFORE_PAIR = "be807a4305f358f0770ffa05d1bc2d1b7e1d1526"
 BEFORE_LAYOUT = "43846a9f8f534f3f29fad6dcc204b68c5b96dfe5"
 BEFORE_ACK = "a15bec49f8f157fba41b45e22b9a8aaff9649c22"
+BEFORE_GATE = "c0db93b7cda13c10a2eda6004554d66e94ed9ed2"
 READS = [("cold", 1024, 1), ("hot", 512, 1), ("hot", 1024, 1), ("hot", 1024, 2)]
 WRITES = [("write", 4, 1), ("write", 4, 2), ("write", 1024, 1)]
 
@@ -184,8 +185,9 @@ def main():
     base.add_argument("--redo-base", action="store_true", help="compare candidate against be807a4")
     base.add_argument("--layout-base", action="store_true", help="use be807a4 and 43846a9 as controls")
     base.add_argument("--ack-base", action="store_true", help="compare against a15bec4 and BUAA")
+    base.add_argument("--gate-base", action="store_true", help="compare against c0db93b and BUAA")
     args = parser.parse_args()
-    if (args.hot_read_base or args.redo_base or args.layout_base or args.ack_base) and not args.candidate:
+    if (args.hot_read_base or args.redo_base or args.layout_base or args.ack_base or args.gate_base) and not args.candidate:
         parser.error("a comparison base requires --candidate")
     if args.candidate:
         args.candidate = subprocess.check_output(
@@ -200,6 +202,8 @@ def main():
             team = BEFORE_LAYOUT
         elif args.ack_base:
             team = BEFORE_ACK
+        elif args.gate_base:
+            team = BEFORE_GATE
         kernels, image, sha = build(arch, work, out, args.candidate, team, args.layout_base)
         writer = None
         for rnd, order in enumerate(permutations(kernels), 1):

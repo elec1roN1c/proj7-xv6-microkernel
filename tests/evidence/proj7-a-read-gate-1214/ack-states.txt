@@ -1,0 +1,12 @@
+riscv ack-before cut (827479878, 1, 4294967297, 49, 0, 4, 4) block1+header 7867461abbd9c635a985a7a522914f39bafad69294dcaf32dfc231ad2f52812a
+riscv ack-before live (827479878, 2, 4294967297, 49, 0, 4, 4) block1+header 9583c45a110715d70fa8f85e4f52d920f8379d3b61b8bb332656b25365ea5786
+riscv ack-before cut-reboot (827479878, 1, 4294967297, 49, 0, 4, 4) block1+header 7867461abbd9c635a985a7a522914f39bafad69294dcaf32dfc231ad2f52812a
+riscv ack-after cut (827479878, 2, 4294967297, 49, 0, 4, 4) block1+header 9583c45a110715d70fa8f85e4f52d920f8379d3b61b8bb332656b25365ea5786
+riscv ack-after live (827479878, 2, 4294967297, 49, 0, 4, 4) block1+header 9583c45a110715d70fa8f85e4f52d920f8379d3b61b8bb332656b25365ea5786
+riscv ack-after cut-reboot (827479878, 2, 4294967297, 49, 0, 4, 4) block1+header 9583c45a110715d70fa8f85e4f52d920f8379d3b61b8bb332656b25365ea5786
+loongarch ack-before cut (827479878, 1, 4294967297, 49, 0, 4, 4) block1+header c1d499516b408150c1250dd81c0b3d1b96d39058a7f558d0ccdba7f281efd406
+loongarch ack-before live (827479878, 2, 4294967297, 49, 0, 4, 4) block1+header a13b9acfc39af52f5eda975a7a47ceafed9aa7e3a5b11b73f9b2a9ea6ed72fb5
+loongarch ack-before cut-reboot (827479878, 1, 4294967297, 49, 0, 4, 4) block1+header c1d499516b408150c1250dd81c0b3d1b96d39058a7f558d0ccdba7f281efd406
+loongarch ack-after cut (827479878, 2, 4294967297, 49, 0, 4, 4) block1+header a13b9acfc39af52f5eda975a7a47ceafed9aa7e3a5b11b73f9b2a9ea6ed72fb5
+loongarch ack-after live (827479878, 2, 4294967297, 49, 0, 4, 4) block1+header a13b9acfc39af52f5eda975a7a47ceafed9aa7e3a5b11b73f9b2a9ea6ed72fb5
+loongarch ack-after cut-reboot (827479878, 2, 4294967297, 49, 0, 4, 4) block1+header a13b9acfc39af52f5eda975a7a47ceafed9aa7e3a5b11b73f9b2a9ea6ed72fb5
