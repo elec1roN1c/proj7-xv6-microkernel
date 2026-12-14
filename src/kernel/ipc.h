@@ -3,7 +3,7 @@
 
 #define IPC_TOKEN_KERNEL (1UL << 63)
 #define IPC_DATA_MAX 1024
-// Only kernel-originated sends can carry a pair of journal blocks.
+// Larger kernel sends borrow the caller's immutable buffer until return.
 #define IPC_KERNEL_MAX (2 * IPC_DATA_MAX)
 #define IPC_OP_ERROR (-1)
 

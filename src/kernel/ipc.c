@@ -20,8 +20,10 @@ static struct endpoint {
   int direction;
   int received;             // remains set if the receiver exits before reply
   int transferred;
-  char data[IPC_KERNEL_MAX];
+  char *data;
 } endpoints[NPROC];
+// Keep payloads out of the table scanned by findpid and ipc_recv.
+static char staging[NPROC][IPC_DATA_MAX];
 static struct spinlock ipclock;
 static uint64 nexttoken;
 
@@ -142,7 +144,13 @@ call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
   own->direction = direction;
   own->received = 0;
   own->transferred = 0;
-  if(direction == IPC_TO_SERVER)
+  own->data = staging[p - proc];
+  // Only synchronous kernel sends can exceed the normal slot. The log
+  // committer owns the immutable pair until call returns. All accesses
+  // require a live DELIVERED request under ipclock, including cancellation.
+  if(size > IPC_DATA_MAX)
+    own->data = buf;
+  else if(direction == IPC_TO_SERVER)
     memmove(own->data, buf, size);
   own->state = QUEUED;
   notify(peer);
@@ -158,6 +166,7 @@ call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
     result = 0;
   }
   own->state = IDLE;
+  own->data = 0;
   release(&ipclock);
   return result;
 }
