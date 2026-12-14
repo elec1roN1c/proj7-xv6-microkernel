@@ -1,12 +1,12 @@
 # 服务退出后，应用怎么知道写入是否成功？
 
-**proj7 答辩初稿 · 2026 年 12 月 14 日**　按 5 分钟内部排练设计。恢复回放取自 `6034be8`，PID 和请求号仅对应当次运行。文件与直接写入对照采用 `317eafe`，与总验收 `da80eea` 同源码。用户库优化另用 `a90d30d` 对 `cb571d2`，已重跑两端总集成。
+**proj7 答辩初稿 · 2026 年 12 月 14 日**　按 5 分钟内部排练设计。恢复回放取自 `6034be8`，PID 和请求号仅对应当次运行。根盘三版对照采用北航 `41290d3`、优化前 `be807a4` 和日志合并写 `a866c47`。用户库实验另用 `a90d30d` 对 `cb571d2`。
 
-[主线双架构图表](performance-main.html) · [性能与原始记录](../../tests/evidence/proj7-a-main-perf-1214/README.md) · [正式验收](../../tests/evidence/proj7-a-integration-1214/README.md) · [历史恢复回放](replay.html) · [现场复跑](../../tests/integration/README.md) · [评委问答](questions.md)
+[主线双架构图表](performance-main.html) · [日志合并与原始记录](../../tests/evidence/proj7-a-redo-pair-1214/README.md) · [早期文件对照](../../tests/evidence/proj7-a-main-perf-1214/README.md) · [正式验收](../../tests/evidence/proj7-a-integration-1214/README.md) · [历史恢复回放](replay.html) · [现场复跑](../../tests/integration/README.md) · [评委问答](questions.md)
 
 ## 开场前
 
-下载 replay.html 与 performance-main.html，分别在浏览器中打开。两页均可离线运行。回放从 RISC-V 提交后丢回复开始。性能页默认显示 RISC-V，可切换到 LoongArch 和控制台输出。现场实跑时另开终端，明确区分实时输出和历史回放。
+下载 replay.html 与 performance-main.html，分别在浏览器中打开。两页均可离线运行。回放从 RISC-V 提交后丢回复开始。性能页默认显示 RISC-V 日志合并写，可切换到 LoongArch 和控制台输出。现场实跑时另开终端，明确区分实时输出和历史回放。
 
 | 时间 | 主讲 | 屏幕 | 要回答的问题 |
 | --- | --- | --- | --- |
@@ -51,13 +51,13 @@
 
 ### A　给出验收结果和边界
 
-两种架构共通过 22 个套件，完整用户测试各 69 项。性能对照用同架构同一份应用和初始盘，三版交错跑六轮。单端 1 KiB 热读，主线在 RISC-V 上保留北航 79% 的吞吐，在 LoongArch 上保留 59%。热读设备读写均为零，后续要继续拆分文件映射、复制和调度开销。
+两种架构共通过 22 个套件，完整用户测试各 69 项。针对四字节覆写，我们先计时。数据和收据提交占用写门时间的一半以上。现在把相邻的两个日志块一起写，完成后才发布日志头。每批 256 笔，设备写从 2,560 次减至 2,304 次。
 
-差距最大的是 LoongArch 双客户端四字节覆写。北航合计每秒 427 笔，主线 124 笔。同样写 256 笔，设备写次数分别是 770 和 2,560。北航可以合并日志提交，我们还要为每笔写保留收据，再单独确认。恢复保证限于已验证的根盘已有块范围。
+同一架构、同一应用和初始盘，三版交错跑六轮。双客户端四字节覆写分别提速 9.8% 和 9.4%。LoongArch 合并后每秒 55.5 笔，北航 173.4 笔。我们保留了逐笔收据和独立确认。日志头发布前只落盘一个日志块，重启仍读到旧值。
 
 写完就结束服务，旧版曾丢失首字母。我们保留输出等待，让 printf 每次最多攒 32 字节，返回前把余下的字符写完。每次打印 64 字节、共 4 KiB，和旧用户库相比，两端耗时分别减少 56% 和 63%。每次只打印一个字符时没有明确提速。两端各连续换代 10 次，输出完整。
 
-**展示**　打开[双架构实测](performance-main.html)，先看单端热读，再切换 LoongArch 双端覆写，最后点击「printf 实测」。[用户库对照](../../tests/evidence/proj7-a-printf-1214/README.md)与「控制台写入」页的直接 write 测试分开讲。追问睡眠锁优化时可看[单项对照](../../tests/evidence/proj7-a-hot-read/README.md)。73% 和 42% 是当时相对改锁前的提升。
+**展示**　打开[双架构实测](performance-main.html)，先展示「日志合并写」和[恢复证据](../../tests/evidence/proj7-a-redo-pair-1214/README.md)，再切换架构和「printf 实测」。将直接 write 与[用户库对照](../../tests/evidence/proj7-a-printf-1214/README.md)分开讲。早期根盘对照使用 `317eafe`，不能跨场次计算增益。
 
 ## 录制与交接
 

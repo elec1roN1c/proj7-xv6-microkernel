@@ -8,7 +8,7 @@ from statistics import median
 import struct
 import sys
 
-from run import BASE, CURRENT, HOT_READ, READS, WRITES, require
+from run import BASE, BEFORE_PAIR, CURRENT, HOT_READ, READS, WRITES, require
 
 
 def load(folder, arch):
@@ -18,7 +18,7 @@ def load(folder, arch):
         rows = list(csv.DictReader(f))
     require((config["arch"], config["base"]) == (arch, BASE), config)
     require(config["current"] == CURRENT or
-            (third == "candidate" and config["current"] == HOT_READ), config)
+            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR)), config)
     groups = {c: {} for c in READS + WRITES}
     for row in rows:
         mode, chunk, clients = row["mode"], int(row["chunk"]), int(row["clients"])
@@ -38,6 +38,10 @@ def load(folder, arch):
                 require((magic, state, req & 0xffffffff, off, n, result) ==
                         (0x31525746, 2, count, (count-1)*chunk, chunk, chunk)
                         and req >> 32 and ino > 1, row)
+                if config["current"] == BEFORE_PAIR and chunk == 4:
+                    writes = 9 if name == "candidate" else 10
+                    require(int(row["wr_operations"]) == calls * writes and
+                            int(row["wr_bytes"]) == calls * 10 * 1024, row)
             else:
                 require(raw == bytes(32), row)
             require(int(row["wr_bytes"]) >= calls*chunk, row)

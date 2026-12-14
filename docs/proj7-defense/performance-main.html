@@ -36,7 +36,7 @@ footer{border-top:1px solid #b7c9c6;padding-top:12px;margin-top:18px}
 <header><strong>PROJ7　/　合并后性能复测</strong><span id="version">2026.12.14　·　主线 317eafe</span></header>
 <div class="controls">
 <nav aria-label="架构"><button data-arch="riscv">RISC-V</button><button data-arch="loongarch">LoongArch</button></nav>
-<nav aria-label="负载"><button data-mode="files">根盘文件</button><button data-mode="console">控制台写入</button><button data-mode="fmt">printf 实测</button></nav>
+<nav aria-label="负载"><button data-mode="redo">日志合并写</button><button data-mode="files">早期根盘对照</button><button data-mode="console">控制台写入</button><button data-mode="fmt">printf 实测</button></nav>
 </div>
 <section aria-live="polite">
 <h1 id="headline"></h1><p id="intro"></p>
@@ -471,7 +471,109 @@ const printfResults = {
     }
   ]
 };
-let arch='riscv',mode='files';
+const redoResults = {
+  "riscv": [
+    {
+      "label": "4 B 单端",
+      "rates": [
+        "241.8",
+        "160.7",
+        "178.2"
+      ],
+      "ranges": [
+        "234.8–244.5",
+        "144.8–170.7",
+        "170.3–180.4"
+      ],
+      "gain": 10.8946,
+      "base": -26.3097,
+      "wins": 6
+    },
+    {
+      "label": "4 B 双端",
+      "rates": [
+        "242.2",
+        "159.7",
+        "175.4"
+      ],
+      "ranges": [
+        "223.0–440.2",
+        "144.5–164.5",
+        "157.9–185.9"
+      ],
+      "gain": 9.8495,
+      "base": -27.5834,
+      "wins": 6
+    },
+    {
+      "label": "1 KiB 单端",
+      "rates": [
+        "204.2",
+        "143.3",
+        "153.0"
+      ],
+      "ranges": [
+        "199.3–208.5",
+        "133.9–148.0",
+        "133.8–160.3"
+      ],
+      "gain": 6.771,
+      "base": -25.0657,
+      "wins": 5
+    }
+  ],
+  "loongarch": [
+    {
+      "label": "4 B 单端",
+      "rates": [
+        "87.5",
+        "50.1",
+        "56.1"
+      ],
+      "ranges": [
+        "76.2–92.4",
+        "26.4–52.5",
+        "55.0–59.9"
+      ],
+      "gain": 11.7976,
+      "base": -35.9545,
+      "wins": 6
+    },
+    {
+      "label": "4 B 双端",
+      "rates": [
+        "173.4",
+        "50.8",
+        "55.5"
+      ],
+      "ranges": [
+        "166.0–179.0",
+        "43.0–53.1",
+        "53.0–59.3"
+      ],
+      "gain": 9.4185,
+      "base": -67.9773,
+      "wins": 6
+    },
+    {
+      "label": "1 KiB 单端",
+      "rates": [
+        "86.0",
+        "49.5",
+        "56.2"
+      ],
+      "ranges": [
+        "65.1–89.9",
+        "47.0–52.6",
+        "49.5–57.4"
+      ],
+      "gain": 13.4271,
+      "base": -34.6899,
+      "wins": 6
+    }
+  ]
+};
+let arch='riscv',mode='redo';
 const by=id=>document.getElementById(id);
 const show=n=>n.toFixed(1)+'%';
 const change=n=>Math.abs(n)<0.05?n.toFixed(2)+'%':(n>0?'+':'')+show(n);
@@ -492,6 +594,21 @@ function draw(){
   const fmt=mode==='fmt';
   by('version').textContent='2026.12.14　·　'+(fmt?'用户库 a90d30d':'主线 317eafe');
   by('reference').textContent=(fmt?'旧用户库 cb571d2':'北航 41290d3')+'　/　i7-14650HX';
+  if(mode==='redo'){
+    const rows=redoResults[arch];
+    by('version').textContent='2026.12.14　·　日志合并写 a866c47';
+    by('headline').textContent='双客户端四字节覆写，吞吐提升 '+show(rows[1].gain);
+    by('intro').textContent='同一架构、同一初始盘与应用。每秒成功写入笔数取六轮中位数，双客户端按总量统计。合并前为 be807a4。';
+    row('titles',['负载','北航','合并前','合并后','较合并前','较北航'],true);
+    row('extraTitles',['负载','北航范围','合并前范围','合并后范围','合并后更快'],true);
+    for(const r of rows){
+      row('rates',[r.label,...r.rates,change(r.gain),change(r.base)]);
+      row('extra',[r.label,...r.ranges,r.wins+'/6']);
+    }
+    by('note').textContent='同样 256 笔四字节覆写，设备写从 2,560 次减至 2,304 次。两个相邻日志块一起写，完成后再发布日志头。确认仍独立提交。';
+    by('bounds').textContent='设备写入量仍为 2.5 MiB。每次写测试后重启核对文件，团队内核另查持久收据。LoongArch 首次在北航启动时超时，整组重新测量。';
+    return;
+  }
   if(fmt){
     const rows=printfResults[arch];
     by('headline').textContent='每次打印 64 字节，输出 4 KiB 耗时减少 '+show(rows[1].saved);

@@ -112,3 +112,29 @@ cat "$out/summary.csv"
 来宾测试固定 `a90d30d` 内核，用同一份 `fmtnew.o` 分别链接旧版 `cb571d2` 和新版格式化对象。每轮每版从同一份盘的独立副本启动，奇偶轮交换先后顺序。每批用 `printf("%s", …)` 打印 4,096 字节，单次长度取 1、64、4,096 字节，六轮遍历长度的全部排列。每轮另在新版验证无换行提示符、输入、管道和普通文件重开，检查 67 字节输出中的 NUL、末字节和 EOF。
 
 宿主按单调时钟从发出放行换行计至收到末字节 `!`，不含启动与装载。`saved_pct` 为 1 减去新版和旧版耗时中位数之比，再乘 100。负值表示变慢。`guest_ticks` 只是来宾粗粒度计时。复算脚本按轮次核对从 shell 提示符开始的完整串口和 tick 值，宿主纳秒数来自原始 CSV。
+
+## 根盘日志合并写与分段计时
+
+在仓库根目录的开发容器执行。需要 `41290d3`、`be807a4`、`a866c47` 的 Git 对象。每次只运行一个 QEMU，保持宿主 CPU 集合不变。正式测试只比较未插桩版本。
+
+```sh
+set -eu
+out=$(mktemp -d)
+echo "$out"
+for a in riscv loongarch; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/run.py "$a" "$out/fs/$a" --redo-base --candidate a866c47
+done
+python3 tests/baseline_compare/analyze.py "$out/fs" > "$out/fs/summary.csv"
+
+for a in riscv loongarch; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/write_phases.py "$a" be807a4 "$out/base/$a"
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/write_phases.py "$a" a866c47 "$out/paired/$a"
+done
+python3 tests/baseline_compare/analyze_phases.py "$out" > "$out/phase-summary.csv"
+```
+
+`--redo-base` 使用北航、合并写之前、合并写之后三版。对根盘四字节覆写，复算要求每笔写入字节数都是 10 KiB，设备操作分别为旧版 10 次、新版 9 次。保留各版每批的末笔收据、两份文件的重启读回和 EOF 检查。北航无需团队收据。
+
+分段计时只在临时内核中插入探针。仅有 256 笔四字节写入的专用镜像中，进入写门前后和请求完成后分别取时，文件服务在 WRITE 和 ACK 的 `end_op()` 前后取时。只在最后一笔采样结束后输出一行。`build.json` 记录插桩前的构建，`probe.sha256` 记录实际运行的插桩内核。每次独立启动，三轮轮换单双端顺序。`wait` 指等待写门，`held` 指取得写门至文件请求返回。`other` 含 IPC、复制、准入和提交以外的处理。计数器来自 RISC-V time 和 LoongArch rdtime.d，按架构分别计算，不跨架构比较原始刻度。每轮先算每笔均值和相对 held 比例，再取三轮中位数。等待者和持有者可同时存在，所以不能把 wait 加到 held 中解释吞吐。
+
+[实测、失败记录与复核](../evidence/proj7-a-redo-pair-1214/README.md)

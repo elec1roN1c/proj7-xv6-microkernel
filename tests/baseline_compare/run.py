@@ -23,6 +23,7 @@ from journal.run import Guest
 BASE = "41290d31543e3e092c146d0bfd266f3ea16b30ce"
 CURRENT = "3f6103ec974b562ebd057bfb4dad7d65851c889f"
 HOT_READ = "c9e16542ee3e6659bf0b697d85cfbc9ac2c48c45"
+BEFORE_PAIR = "be807a4305f358f0770ffa05d1bc2d1b7e1d1526"
 READS = [("cold", 1024, 1), ("hot", 512, 1), ("hot", 1024, 1), ("hot", 1024, 2)]
 WRITES = [("write", 4, 1), ("write", 4, 2), ("write", 1024, 1)]
 
@@ -170,10 +171,12 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("out", type=Path)
     parser.add_argument("--candidate", help="replace the diagnostic control with a receipt-enabled commit")
-    parser.add_argument("--hot-read-base", action="store_true", help="compare candidate against c9e1654")
+    base = parser.add_mutually_exclusive_group()
+    base.add_argument("--hot-read-base", action="store_true", help="compare candidate against c9e1654")
+    base.add_argument("--redo-base", action="store_true", help="compare candidate against be807a4")
     args = parser.parse_args()
-    if args.hot_read_base and not args.candidate:
-        parser.error("--hot-read-base requires --candidate")
+    if (args.hot_read_base or args.redo_base) and not args.candidate:
+        parser.error("a comparison base requires --candidate")
     if args.candidate:
         args.candidate = subprocess.check_output(
             ["git", "rev-parse", "--verify", "--end-of-options", args.candidate + "^{commit}"],
@@ -182,8 +185,8 @@ def main():
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp, (out / "samples.csv").open("w", newline="") as f:
         work = Path(tmp)
-        kernels, image, sha = build(arch, work, out, args.candidate,
-                                    HOT_READ if args.hot_read_base else CURRENT)
+        team = BEFORE_PAIR if args.redo_base else HOT_READ if args.hot_read_base else CURRENT
+        kernels, image, sha = build(arch, work, out, args.candidate, team)
         writer = None
         for rnd, order in enumerate(permutations(kernels), 1):
             reads = READS if rnd % 2 else READS[:1] + READS[1:][::-1]

@@ -113,18 +113,18 @@ def test_case(arch, kernel, normal, fixture, folder, target):
     if target:
         require(old != new, "block generation stayed the same")
         before, after = log.split("joint parked post-kick before completion\n")
-        writes = re.findall(r"joint block (\d+) (\d+) (\d+) (\d+) (\d+)", before)
+        block_event = r"joint block (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)"
+        writes = re.findall(block_event, before)
         last = tuple(map(int, writes[-1]))
-        retry = tuple(
-            map(int, re.search(r"joint block (\d+) (\d+) (\d+) (\d+) (\d+)", after).groups())
-        )
+        retry = tuple(map(int, re.search(block_event, after).groups()))
         require(
             last[:2] == (old, fs)
             and retry[:2] == (new, fs)
-            and last[3:] == retry[3:] == (1, target)
+            and last[3:] == retry[3:] and last[3:5] == (1, target)
+            and last[5] in ((1, 2) if folder.name == "log-data" else (1,))
             and (last[2] >> 63) == (retry[2] >> 63) == 1
             and last[2] != retry[2],
-            "missing retry of the same root block",
+            "missing retry of the same root block range",
         )
         events = [
             f"joint reset {old} status 0",
@@ -138,7 +138,7 @@ def test_case(arch, kernel, normal, fixture, folder, target):
         require(positions == sorted(positions), "invalid reset, retry or ACK order")
         dests, home, replay = disk_state(cut, ino)
         print(
-            f"cut dev=1 block={target} old={old} new={new} IPC={last[2]}->{retry[2]}"
+            f"cut dev=1 block={target} count={last[5]} old={old} new={new} IPC={last[2]}->{retry[2]}"
             f" journal={dests} home={home} replay={replay}",
             flush=True,
         )
@@ -176,6 +176,30 @@ def test_case(arch, kernel, normal, fixture, folder, target):
         f" final={saved} alias=DATA EOF",
         flush=True,
     )
+
+    return ino
+
+
+def partial_redo(arch, normal, out, logstart, ino):
+    # Model either half reaching disk before publication. Use actual committed
+    # redo contents, but keep the pre-header snapshot's empty journal header.
+    source = out / "home-receipt/cut.img"
+    dests, _, replay = disk_state(source, ino)
+    require(len(dests) == 2 and dests[1] == 1 and replay[0] == b"NEXTDATA", dests)
+    for keep in (0, 1):
+        image = out / f"partial-{keep}.img"
+        shutil.copyfile(out / "log-data/cut.img", image)
+        with source.open("rb") as src, image.open("r+b") as dst:
+            for i in (0, 1):
+                off = (logstart + 1 + i) * BSIZE
+                src.seek(off)
+                dst.seek(off)
+                dst.write(src.read(BSIZE) if i == keep else bytes(BSIZE))
+        initial = (b"seedDATA", (0,) * 7)
+        require(disk_state(image, ino) == ((), initial, initial), image)
+        cold(arch, normal, image, out / f"partial-{keep}.log", initial[0])
+        require(disk_state(image, ino) == ((), initial, initial), image)
+        print(f"{arch} unpublished redo half {keep} PASS")
 
 
 def main():
@@ -236,7 +260,8 @@ def main():
             ("log-header", logstart),
             ("home-receipt", 1),
         ]:
-            test_case(args.arch, kernel, normal, fixture, out / name, target)
+            ino = test_case(args.arch, kernel, normal, fixture, out / name, target)
+        partial_redo(args.arch, normal, out, logstart, ino)
 
 
 if __name__ == "__main__":
