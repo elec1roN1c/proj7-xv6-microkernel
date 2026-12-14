@@ -172,8 +172,19 @@ resolve_write(struct root_write *request, int op, long expected)
       return SVC_RESULT_UNKNOWN;
     if(result > 0 && receipt.state == RECEIPT_COMMITTED){
       begin_op_exclusive();
-      receipt.state = RECEIPT_ACKED;
-      write_receipt(&receipt);
+      // WRITE has installed the data and receipt and cleared the journal.
+      // Under xv6's atomic-sector assumption only the low state byte can
+      // change. Either value after interruption permits the same ACK retry.
+      struct buf *bp = bread(ROOTDEV, RECEIPT_BLOCK);
+      uchar *slot = bp->data + RECEIPT_OFFSET;
+      if(memcmp(slot, &receipt, sizeof(receipt)) != 0){
+        result = SVC_RESULT_UNKNOWN;
+      } else {
+        receipt.state = RECEIPT_ACKED;
+        memmove(slot, &receipt, sizeof(receipt));
+        bwrite(bp);
+      }
+      brelse(bp);
       end_op();
     }
   }

@@ -13,7 +13,7 @@ static struct ipc_msg *delivered;
 static const char *payload;
 static int stop_writer, lose_ack;
 static uint64 last_ack;
-static int writes;
+static int writes, ack_writes, exclusive, change_slot;
 
 static void
 check(int ok, const char *message)
@@ -34,8 +34,19 @@ void wakeup(void *chan) {}
 void sleep(void *chan, struct spinlock *lk) { check(0, "unexpected wait"); }
 void ilock(struct inode *ip) {}
 void iunlock(struct inode *ip) {}
-void begin_op_exclusive(void) {}
-void end_op(void) {}
+void begin_op_exclusive(void)
+{
+  check(!exclusive, "nested exclusive operation");
+  exclusive = 1;
+  if(change_slot)
+    disk.data[RECEIPT_OFFSET] ^= 1;
+}
+void end_op(void) { exclusive = 0; }
+void bwrite(struct buf *bp)
+{
+  check(exclusive && bp == &disk, "ACK outside exclusive operation");
+  ack_writes++;
+}
 void log_write(struct buf *bp) {}
 struct buf *bread(uint dev, uint block) { return &disk; }
 void brelse(struct buf *bp) {}
@@ -138,9 +149,22 @@ test_receipt_classification(void)
   record = (struct receipt){ RECEIPT_MAGIC, RECEIPT_COMMITTED, request.id, 42, 4, 4, 4 };
   write_receipt(&record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == 4, "matching commit");
+  check(resolve_write(&request, SVC_FILE_ACK, 3) == SVC_RESULT_UNKNOWN && !ack_writes,
+        "wrong result must not acknowledge");
+  change_slot = 1;
+  check(resolve_write(&request, SVC_FILE_ACK, 4) == SVC_RESULT_UNKNOWN && !ack_writes &&
+        !exclusive && read_receipt().magic != RECEIPT_MAGIC, "changed receipt must not be overwritten");
+  change_slot = 0;
+  write_receipt(&record);
+  disk.data[BSIZE-1] = 0xab;
+  uchar expected[BSIZE];
+  memmove(expected, disk.data, BSIZE);
+  expected[RECEIPT_OFFSET + 4] = RECEIPT_ACKED;
   check(resolve_write(&request, SVC_FILE_ACK, 4) == 4 && read_receipt().state == RECEIPT_ACKED,
         "acknowledgment is persisted");
   check(resolve_write(&request, SVC_FILE_ACK, 4) == 4, "acknowledgment can be retried");
+  check(ack_writes == 1 && !exclusive && !memcmp(disk.data, expected, BSIZE),
+        "ACK must change only its state byte, once");
   record.offset++;
   write_receipt(&record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == SVC_RESULT_UNKNOWN,
