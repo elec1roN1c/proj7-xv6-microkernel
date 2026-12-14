@@ -14,6 +14,7 @@ initsleeplock(struct sleeplock *lk, char *name)
 {
   initlock(&lk->lk, "sleep lock");
   lk->name = name;
+  lk->waiters = 0;
   lk->locked = 0;
   lk->pid = 0;
 }
@@ -23,7 +24,10 @@ acquiresleep(struct sleeplock *lk)
 {
   acquire(&lk->lk);
   while (lk->locked) {
+    // sleep drops and reacquires lk->lk, so release cannot miss a waiter.
+    lk->waiters++;
     sleep(lk, &lk->lk);
+    lk->waiters--;
   }
   lk->locked = 1;
   lk->pid = myproc()->pid;
@@ -36,7 +40,8 @@ releasesleep(struct sleeplock *lk)
   acquire(&lk->lk);
   lk->locked = 0;
   lk->pid = 0;
-  wakeup(lk);
+  if(lk->waiters)
+    wakeup(lk);
   release(&lk->lk);
 }
 
