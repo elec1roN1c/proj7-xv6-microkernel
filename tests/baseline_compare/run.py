@@ -36,9 +36,10 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build(arch, work, out):
+def build(arch, work, out, candidate=None):
     kernels = {}
-    for name, sha in (("buaa", BASE), ("team", CURRENT), ("control", CURRENT)):
+    third = ("candidate", candidate) if candidate else ("control", CURRENT)
+    for name, sha in (("buaa", BASE), ("team", CURRENT), third):
         tree = work / name
         data = subprocess.check_output(["git", "archive", sha, "src"], cwd=HERE.parents[1])
         with tarfile.open(fileobj=io.BytesIO(data)) as files:
@@ -67,7 +68,7 @@ def build(arch, work, out):
     hashes = {k: digest(p) for k, p in kernels.items()}
     hashes["image"] = digest(image)
     hashes["binary"] = digest(image.parent / "user/_pairbench")
-    (out / "build.json").write_text(json.dumps(dict(base=BASE, current=CURRENT, arch=arch,
+    (out / "build.json").write_text(json.dumps(dict(base=BASE, current=CURRENT, candidate=candidate, arch=arch,
         cpus=sorted(os.sched_getaffinity(0)), hashes=hashes), indent=2) + "\n")
     return kernels, image, hashes["image"]
 
@@ -127,7 +128,7 @@ def receipt(disk):
 def verify(arch, name, kernel, disk, log, case, count):
     _, chunk, clients = case
     raw = receipt(disk)
-    if name != "team":
+    if name not in ("team", "candidate"):
         require(raw == bytes(32), f"unexpected receipt: {log}")
     else:
         magic, state, req, ino, off, n, result = struct.unpack("<IIQIIIi", raw)
@@ -167,12 +168,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("out", type=Path)
+    parser.add_argument("--candidate", help="replace the diagnostic control with a receipt-enabled commit")
     args = parser.parse_args()
+    if args.candidate:
+        args.candidate = subprocess.check_output(
+            ["git", "rev-parse", "--verify", "--end-of-options", args.candidate + "^{commit}"],
+            cwd=HERE.parents[1], text=True).strip()
     arch, out = args.arch, args.out.resolve()
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp, (out / "samples.csv").open("w", newline="") as f:
         work = Path(tmp)
-        kernels, image, sha = build(arch, work, out)
+        kernels, image, sha = build(arch, work, out, args.candidate)
         writer = None
         for rnd, order in enumerate(permutations(kernels), 1):
             reads = READS if rnd % 2 else READS[:1] + READS[1:][::-1]

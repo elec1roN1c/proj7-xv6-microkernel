@@ -13,6 +13,7 @@ from run import BASE, CURRENT, READS, WRITES, require
 
 def load(folder, arch):
     config = json.loads((folder / "build.json").read_text())
+    third = "candidate" if config.get("candidate") else "control"
     with (folder / "samples.csv").open() as f:
         rows = list(csv.DictReader(f))
     require((config["arch"], config["base"], config["current"]) == (arch, BASE, CURRENT), config)
@@ -29,7 +30,7 @@ def load(folder, arch):
         require(calls == expected[mode] and int(row["host_ns"]) > 0, row)
         if mode == "write":
             raw = bytes.fromhex(row["receipt"])
-            if name == "team":
+            if name in ("team", "candidate"):
                 magic, state, req, ino, off, n, result = struct.unpack("<IIQIIIi", raw)
                 count = calls//clients
                 require((magic, state, req & 0xffffffff, off, n, result) ==
@@ -50,15 +51,18 @@ def load(folder, arch):
             order = sorted((int(r["slot"]), n) for (i, n), r in group.items() if i == rnd)
             require([slot for slot, _ in order] == [1, 2, 3], key)
             orders.append(tuple(n for _, n in order))
-        require(len(group) == 18 and set(orders) == set(permutations(("buaa", "team", "control"))), key)
-    return groups
+        require(len(group) == 18 and set(orders) == set(permutations(("buaa", "team", third))), key)
+    return groups, config.get("candidate")
 
 
 def summary(folder):
     for arch in ("riscv", "loongarch"):
-        groups = load(folder / arch, arch)
+        groups, candidate = load(folder / arch, arch)
+        if arch == "riscv":
+            expected = candidate
+        require(candidate == expected, "candidate differs between architectures")
         for (mode, chunk, clients), group in groups.items():
-            for name in ("buaa", "team", "control"):
+            for name in ("buaa", "team", "candidate" if candidate else "control"):
                 rows = [group[i, name] for i in range(1, 7)]
                 calls = int(rows[0]["calls"])
                 unit = "MiB/s" if mode != "write" else "writes/s"
@@ -67,13 +71,19 @@ def summary(folder):
                 rates = [size*1e9/t for t in times]
                 base = [int(group[i, "buaa"]["host_ns"]) for i in range(1, 7)]
                 io = "wr_operations" if mode == "write" else "rd_operations"
-                yield dict(arch=arch, mode=mode, chunk=chunk, clients=clients, variant=name,
+                row = dict(arch=arch, mode=mode, chunk=chunk, clients=clients, variant=name,
                            unit=unit, median_rate=median(rates), min_rate=min(rates),
                            max_rate=max(rates), median_ms=median(times)/1e6,
                            us_per_call=median(times)/calls/1000,
                            rate_change_pct=100*(median(rates)/median(size*1e9/t for t in base)-1),
                            slower_pairs=sum(t > b for t, b in zip(times, base)),
                            median_device_ops=median(int(r[io]) for r in rows))
+                if candidate:
+                    team = [int(group[i, "team"]["host_ns"]) for i in range(1, 7)]
+                    row["vs_team_pct"] = 100*(median(rates)/median(size*1e9/t for t in team)-1)
+                    row["wins_vs_team"] = sum(t < b for t, b in zip(times, team))
+                    row["min_pair_vs_team_pct"] = min(100*(b/t-1) for t, b in zip(times, team))
+                yield row
 
 
 if __name__ == "__main__":
