@@ -1,0 +1,132 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/backend-route-xjq89dhl/src/kernel/kernel-create-exit -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/backend-route-xjq89dhl/seed.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+svc: svcblock: ready
+route fs 6 1 1 19 0 64
+route blk 6 5 1 1 369 1
+route fs 6 1 1 19 64 56
+route fs 6 1 1 19 120 56
+route fs 6 1 1 19 4096 1024
+route blk 6 5 1 1 373 1
+route fs 6 1 1 19 5120 1024
+route blk 6 5 1 1 374 1
+route fs 6 1 1 19 6144 625
+route blk 6 5 1 1 375 1
+route fs 6 1 1 19 176 56
+route fs 6 1 1 19 8192 16
+route blk 6 5 1 1 377 1
+init: starting sh
+route fs 6 7 1 30 0 64
+route blk 6 5 1 1 746 1
+route fs 6 7 1 30 64 56
+route fs 6 7 1 30 120 56
+route fs 6 7 1 30 4096 1024
+route blk 6 5 1 1 750 1
+route fs 6 7 1 30 5120 1024
+route blk 6 5 1 1 751 1
+route fs 6 7 1 30 6144 1024
+route blk 6 5 1 1 752 1
+route fs 6 7 1 30 7168 1024
+route blk 6 5 1 1 753 1
+route fs 6 7 1 30 8192 1024
+route blk 6 5 1 1 754 1
+route fs 6 7 1 30 9216 25
+route blk 6 5 1 1 755 1
+route fs 6 7 1 30 176 56
+route fs 6 7 1 30 12288 16
+route blk 6 5 1 1 758 1
+route blk 6 5 1 1 759 1
+$ mkdir /rtmnt
+route fs 6 8 1 25 0 64
+route blk 6 5 1 1 558 1
+route fs 6 8 1 25 64 56
+route fs 6 8 1 25 120 56
+route fs 6 8 1 25 4096 1024
+route blk 6 5 1 1 562 1
+route fs 6 8 1 25 5120 1024
+route blk 6 5 1 1 563 1
+route fs 6 8 1 25 6144 481
+route blk 6 5 1 1 564 1
+route fs 6 8 1 25 176 56
+$ mount fat32 /rtmnt
+route fs 6 9 1 26 0 64
+route blk 6 5 1 1 595 1
+route fs 6 9 1 26 64 56
+route fs 6 9 1 26 120 56
+route fs 6 9 1 26 4096 1024
+route blk 6 5 1 1 599 1
+route fs 6 9 1 26 5120 1024
+route blk 6 5 1 1 600 1
+route fs 6 9 1 26 6144 601
+route blk 6 5 1 1 601 1
+route fs 6 9 1 26 176 56
+mount: fat32 on /rtmnt dev 3
+$ vfsroute create-exit /rtmnt/rt.bin 3
+route fs 6 10 1 45 0 64
+route blk 6 5 1 1 1498 1
+route fs 6 10 1 45 64 56
+route fs 6 10 1 45 120 56
+route fs 6 10 1 45 4096 1024
+route blk 6 5 1 1 1502 1
+route fs 6 10 1 45 5120 1024
+route blk 6 5 1 1 1503 1
+route fs 6 10 1 45 6144 1024
+route blk 6 5 1 1 1504 1
+route fs 6 10 1 45 7168 1024
+route blk 6 5 1 1 1505 1
+route fs 6 10 1 45 8192 1024
+route blk 6 5 1 1 1506 1
+route fs 6 10 1 45 9216 569
+route blk 6 5 1 1 1507 1
+route fs 6 10 1 45 176 56
+route actors 10 6 5
+route token 9223372036854775994
+route fs 6 10 17927 3 2 14
+mutation cut 0 6 17927 9223372036854775994 -1
+mutation replacement 6 11
+route blk 10 5 1 3 1040 1
+route begin create
+route token 9223372036854776041
+route fs 11 10 17927 3 2 14
+route blk 11 5 1 3 16 1
+route blk 11 5 2 3 16 1
+route blk 11 5 1 3 528 1
+route blk 11 5 2 3 528 1
+route blk 11 5 1 3 1041 1
+route blk 11 5 2 3 1041 1
+route blk 11 5 2 3 1040 1
+mutation cut 1 11 17927 9223372036854776041 0
+route end 3
+route inode 3 5
+mutation replacement 11 12
+route token 9223372036854776104
+route fs 12 10 17928 3 5 8
+mutation cut 2 12 17928 9223372036854776104 -1
+mutation replacement 12 13
+route begin first-write
+route token 9223372036854776156
+route fs 13 10 17928 3 5 8
+route blk 13 5 2 3 1041 1
+route blk 13 5 2 3 1040 1
+mutation cut 3 13 17928 9223372036854776156 8
+route end 8
+mutation replacement 13 14
+route begin reopen
+route end 3
+route inode 3 5
+route begin read
+route fs 14 10 3 1041 512 8
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route PASS
+$

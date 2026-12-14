@@ -282,12 +282,14 @@ filewrite(struct file *f, uint64 addr, int n)
       return -1;
     ret = devsw[f->major].write(1, addr, n);
   } else if(f->type == FD_INODE){
+    int i = 0;
     int root = f->ip->dev == ROOTDEV;
     int ext2 = f->ip->dev == EXT2DEV && f->ip->fstype == FS_EXT2;
     int fat32 = f->ip->dev == FAT32DEV && f->ip->fstype == FS_FAT32;
     if(root || ext2 || fat32){
       root_io_enter(1);
       ilock(f->ip);
+      int first = f->ip->type == T_FILE && n > 0 && !f->off && !f->ip->size;
       uint block = 0;
       int routed = root && n > 0 && fs_write_eligible(f->ip, f->off, n);
       int existing = f->ip->type == T_FILE && n > 0 &&
@@ -311,7 +313,16 @@ filewrite(struct file *f, uint64 addr, int n)
         return ret;
       }
       iunlock(f->ip);
-      if(routed){
+      if(first){
+        // The service owns allocation of the first IPC-sized chunk.
+        // Larger writes continue under the same gate using the VFS loop.
+        int chunk = n > BSIZE ? BSIZE : n;
+        i = fs_first_write(f, addr, chunk);
+        if(i != chunk || i == n){
+          root_io_leave(1);
+          return i;
+        }
+      } else if(routed){
         ret = fs_write_request(f, addr, n);
         root_io_leave(1);
         return ret;
@@ -322,7 +333,6 @@ filewrite(struct file *f, uint64 addr, int n)
     // i-node, indirect block, allocation blocks,
     // and 2 blocks of slop for non-aligned writes.
     int max = ((MAXOPBLOCKS-1-1-2) / 2) * BSIZE;
-    int i = 0;
     while(i < n){
       int n1 = n - i;
       if(n1 > max)

@@ -22,10 +22,12 @@ require(read["app_rc"] == "8" and eof["app_rc"] == "0", "ext2 application read o
 require(read["fs_received"] == "2" and read["block_from_fs"] == "1",
         "cold ext2 read did not reach SVC_FS and complete a block read from it")
 require(not eof["fs_received"], "EOF sent an unnecessary filesystem service request")
-for field in ("block_reads", "block_writes", "other_device_io"):
+for field in ("block_reads", "block_writes", "block_from_fs", "other_device_io"):
     require(eof[field] == "0", f"EOF performed unexpected block I/O ({field})")
 
 serial = (out / "kernel-route-ext2-cold.txt").read_text()
+require(serial.count("route begin eof\n") == 1 and "route begin eof\nroute end 0\n" in serial,
+        "ext2 serial EOF must contain no requests or block completions")
 body = serial.split("route begin read\n", 1)[1].split("route end ", 1)[0]
 events = [line.split() for line in body.splitlines() if line.startswith(("route fs ", "route blk "))]
 require(len(events) == 2, "unexpected cold ext2 read trace")

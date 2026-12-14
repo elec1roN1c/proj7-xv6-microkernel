@@ -138,6 +138,42 @@ fat_cross(void)
   check(close(fd) == 0);
 }
 
+static int
+replacement(int old)
+{
+  for(int i = 0; i < 100; i++){
+    int pid = svc_lookup(SVC_FS);
+    if(pid > 0 && pid != old){
+      printf("mutation replacement %d %d\n", old, pid);
+      return pid;
+    }
+    pause(1);
+  }
+  check(0);
+  return -1;
+}
+
+static void
+create_exit(char *path, int dev)
+{
+  int fs = svc_lookup(SVC_FS);
+  check(fs > 0 && open(path, O_CREATE | O_RDWR) == -1);
+  fs = replacement(fs);
+  check(open(path, O_RDONLY) == -1);
+  int fd = open_checked("create", path, O_CREATE | O_RDWR, dev);
+  fs = replacement(fs);
+  int alias = dup(fd);
+  check(alias >= 0 && write(fd, "seedDATA", 8) == -1);
+  fs = replacement(fs);
+  struct stat st;
+  check(fstat(fd, &st) == 0 && st.size == 0);
+  write_checked("first-write", alias, "seedDATA", 8);
+  replacement(fs);
+  char buf[1];
+  check(read(fd, buf, 1) == 0 && close(alias) == 0 && close(fd) == 0);
+  read_checked(path, dev, "seedDATA");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -145,7 +181,24 @@ main(int argc, char **argv)
   char *path = argv[2];
   int dev = atoi(argv[3]);
   printf("route actors %d %d %d\n", getpid(), svc_lookup(SVC_FS), svc_lookup(SVC_BLOCK));
-  if(strcmp(argv[1], "new") == 0){
+  if(strcmp(argv[1], "create-exit") == 0){
+    create_exit(path, dev);
+  } else if(strcmp(argv[1], "seed-only") == 0){
+    // Use a relative path to catch accidental resolution in svcfs's cwd.
+    if(dev != 1)
+      check(chdir("/rtmnt") == 0);
+    check(open("rt.bin", O_RDONLY) == -1);
+    int fd = open_checked("create", "rt.bin", O_CREATE | O_RDWR, dev);
+    int alias = dup(fd);
+    char buf[8];
+    check(alias >= 0 && write(fd, "x", 0) == 0);
+    write_checked("first-write", fd, "seedDATA", 8);
+    check(read(alias, buf, 1) == 0 && close(alias) == 0);
+    close_checked("close-first", fd);
+    read_checked(path, dev, "seedDATA");
+  } else if(strcmp(argv[1], "seed-cold") == 0){
+    read_checked(path, dev, "seedDATA");
+  } else if(strcmp(argv[1], "new") == 0){
     check(open(path, O_RDONLY) == -1);
     int fd = open_checked("create", path, O_CREATE | O_WRONLY, dev);
     write_checked("first-write", fd, "seedDATA", 8);

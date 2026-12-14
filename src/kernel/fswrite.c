@@ -50,17 +50,22 @@ static struct root_write pending;
 static uint last_key;
 static uint64 boot_receipt_id;
 
-// The writer gate serializes mapped overwrites. The caller holds the inode
-// lock until the admitted service operation finishes.
-static struct {
+// A single in-boot operation is protected by the existing writer gate.
+// The caller pins the parent or file until the admitted operation stops.
+// Keep the snapshot off svcfs's small kernel stack during nested VFS calls.
+struct mutation {
+  struct inode *ip;
+  struct inode *created;
   int caller;
   int op;
-  uint block;
-  uint offset;
+  uint arg0;
+  uint arg1;
   uint count;
   int active;
   int result;
-} mapped_write;
+};
+static struct mutation current;
+static char snapshot[BSIZE];
 
 void
 fs_write_init(void)
@@ -176,31 +181,52 @@ resolve_write(struct root_write *request, int op, long expected)
 }
 
 static int
-mapped_overwrite_request(struct ipc_msg *msg, char *data)
+write_empty_file(struct inode *ip, uint count)
+{
+  int result = -1;
+  begin_op_exclusive();
+  ilock(ip);
+  if(ip->type == T_FILE && ip->size == 0)
+    result = vfs_writei(ip, 0, (uint64)snapshot, 0, count);
+  iunlock(ip);
+  end_op();
+  return result > 0 ? result : -1;
+}
+
+static int
+accept_mutation(struct ipc_msg *msg)
 {
   acquire(&request_lock);
-  if(mapped_write.op != msg->op || mapped_write.caller != msg->sender ||
-     !mapped_write.caller || mapped_write.active ||
-     mapped_write.result != SVC_NOT_COMMITTED || mapped_write.block != msg->args[0] ||
-     mapped_write.offset != msg->args[1] || mapped_write.count != msg->args[2] ||
-     kipc_accept_request(msg, data, mapped_write.count) < 0){
+  if(!current.caller || current.caller != msg->sender || current.op != msg->op ||
+     current.active || current.result != SVC_NOT_COMMITTED ||
+     current.arg0 != msg->args[0] || current.arg1 != msg->args[1] ||
+     current.count != msg->args[2] ||
+     kipc_accept_request(msg, snapshot, current.count) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
   }
-  mapped_write.active = 1;
-  uint block = mapped_write.block, start = mapped_write.offset, count = mapped_write.count;
+  current.active = 1;
   release(&request_lock);
 
-  // Only data bytes change. Size, allocation, and the on-disk inode are
-  // unchanged. Keep the buffer cache coherent with VFS readers.
-  uint dev = msg->op == SVC_FS_WRITE_EXT2 ? EXT2DEV : FAT32DEV;
-  int result = block_write_bytes(dev, block * BSIZE + start, (uchar *)data, count);
+  int result;
+  struct inode *created = 0;
+  if(msg->op == SVC_FS_CREATE){
+    created = fs_create_file(current.ip, snapshot);
+    result = created ? 0 : -1;
+  } else if(msg->op == SVC_FS_FIRST_WRITE){
+    result = write_empty_file(current.ip, current.count);
+  } else {
+    uint off = current.arg0 * BSIZE + current.arg1;
+    result = block_write_bytes(current.ip->dev, off, (uchar *)snapshot, current.count);
+    if(result != current.count)
+      result = SVC_RESULT_UNKNOWN;
+  }
 
   acquire(&request_lock);
-  mapped_write.result = result == count ? result : SVC_RESULT_UNKNOWN;
-  result = mapped_write.result;
-  mapped_write.active = 0;
-  wakeup(&mapped_write);
+  current.created = created;
+  current.result = result;
+  current.active = 0;
+  wakeup(&current);
   release(&request_lock);
   return result;
 }
@@ -211,25 +237,25 @@ sys_fs_write_request(void)
   struct proc *p = myproc();
   uint64 addr;
   struct ipc_msg msg;
-  char data[BSIZE];
 
   argaddr(0, &addr);
   if(svc_lookup(SVC_FS) != p->pid ||
      copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0)
     return SVC_RESULT_UNKNOWN;
 
-  if(msg.op == SVC_FS_WRITE_EXT2 || msg.op == SVC_FS_WRITE_FAT32)
-    return mapped_overwrite_request(&msg, data);
+  if(msg.op == SVC_FS_CREATE || msg.op == SVC_FS_FIRST_WRITE ||
+     msg.op == SVC_FS_WRITE_EXT2 || msg.op == SVC_FS_WRITE_FAT32)
+    return accept_mutation(&msg);
 
   int size = 0;
   if(msg.op == SVC_FILE_WRITE){
-    if(!msg.args[2] || msg.args[2] > sizeof(data))
+    if(!msg.args[2] || msg.args[2] > sizeof(snapshot))
       return SVC_RESULT_UNKNOWN;
     size = msg.args[2];
   } else if(msg.op != SVC_FILE_STATUS && msg.op != SVC_FILE_ACK)
     return SVC_RESULT_UNKNOWN;
 
-  if(kipc_accept_request(&msg, data, size) < 0)
+  if(kipc_accept_request(&msg, snapshot, size) < 0)
     return SVC_RESULT_UNKNOWN;
 
   acquire(&request_lock);
@@ -245,7 +271,7 @@ sys_fs_write_request(void)
     request->started = 1;
   release(&request_lock);
 
-  int result = size ? commit_write(request, data) :
+  int result = size ? commit_write(request, snapshot) :
                      resolve_write(request, msg.op, (long)msg.args[3]);
 
   acquire(&request_lock);
@@ -357,44 +383,67 @@ fs_write_request(struct file *file, uint64 addr, int count)
   return result == SVC_NOT_COMMITTED ? -1 : result;
 }
 
-// The caller holds the writer gate and the inode lock for this mapping.
-// Never resend this file write after delivery. Within this boot, the
-// kernel can settle it from the admitted operation's completion.
-int
-fs_mapped_overwrite(struct file *file, uint64 addr, uint count, uint block, uint start)
+// The caller holds the writer gate. Retry only an undelivered request.
+// Even if the sender is killed, wait for an admitted operation before
+// releasing a parent reference, settling an offset or reusing the slot.
+static int
+dispatch_mutation(struct inode *ip, int op, uint a, uint b, char *data, uint count)
 {
   struct proc *p = myproc();
-  char data[BSIZE];
-  if(copyin(p->pagetable, data, addr, count) < 0)
-    return -1;
-
   acquire(&request_lock);
-  mapped_write.op = file->ip->dev == EXT2DEV ? SVC_FS_WRITE_EXT2 : SVC_FS_WRITE_FAT32;
-  mapped_write.caller = p->pid;
-  mapped_write.block = block;
-  mapped_write.offset = start;
-  mapped_write.count = count;
-  mapped_write.result = SVC_NOT_COMMITTED;
+  current = (struct mutation){
+    .ip = ip, .caller = p->pid, .op = op, .arg0 = a, .arg1 = b,
+    .count = count, .result = SVC_NOT_COMMITTED,
+  };
   release(&request_lock);
-
   while(!killed(p)){
     int pid = svc_wait_ready(SVC_FS);
     if(pid < 0)
       break;
-    struct ipc_msg msg = {
-      .op = mapped_write.op, .args = {block, start, count},
-    };
+    struct ipc_msg msg = { .op = op, .args = {a, b, count} };
     if(kipc_guarded(pid, &msg, data, count, IPC_TO_SERVER, 0) != IPC_UNDELIVERED)
       break;
   }
 
   acquire(&request_lock);
-  mapped_write.caller = 0;
-  while(mapped_write.active)
-    sleep(&mapped_write, &request_lock);
-  int result = mapped_write.result;
+  current.caller = 0;
+  while(current.active)
+    sleep(&current, &request_lock);
+  int result = current.result;
   release(&request_lock);
+  return result == SVC_NOT_COMMITTED ? -1 : result;
+}
+
+struct inode*
+fs_create_request(struct inode *dp, char *name)
+{
+  if(dispatch_mutation(dp, SVC_FS_CREATE, dp->dev, dp->inum, name, DIRSIZ) < 0)
+    return 0;
+  return current.created;
+}
+
+static int
+dispatch_write(struct file *file, uint64 addr, uint count, int op, uint a, uint b)
+{
+  char data[BSIZE];
+  if(!count || count > BSIZE || copyin(myproc()->pagetable, data, addr, count) < 0)
+    return -1;
+  int result = dispatch_mutation(file->ip, op, a, b, data, count);
   if(result > 0)
     file->off += result;
-  return result == SVC_NOT_COMMITTED ? -1 : result;
+  return result;
+}
+
+int
+fs_first_write(struct file *file, uint64 addr, uint count)
+{
+  return dispatch_write(file, addr, count, SVC_FS_FIRST_WRITE, file->ip->dev, file->ip->inum);
+}
+
+// The caller additionally holds the inode lock to pin this mapping.
+int
+fs_mapped_overwrite(struct file *file, uint64 addr, uint count, uint block, uint start)
+{
+  int op = file->ip->dev == EXT2DEV ? SVC_FS_WRITE_EXT2 : SVC_FS_WRITE_FAT32;
+  return dispatch_write(file, addr, count, op, block, start);
 }

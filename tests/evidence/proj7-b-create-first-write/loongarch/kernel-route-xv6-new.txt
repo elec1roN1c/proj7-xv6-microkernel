@@ -1,0 +1,149 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/backend-route-hcctbo58/src/kernel/kernel-route -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/backend-route-hcctbo58/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+route fs 6 1 1 19 0 64
+route blk 6 5 1 1 425 1
+route fs 6 1 1 19 64 56
+route fs 6 1 1 19 4096 1024
+route blk 6 5 1 1 429 1
+route fs 6 1 1 19 5120 1024
+route blk 6 5 1 1 430 1
+route fs 6 1 1 19 6144 1024
+route blk 6 5 1 1 431 1
+route fs 6 1 1 19 7168 1024
+route blk 6 5 1 1 432 1
+route fs 6 1 1 19 8192 700
+route blk 6 5 1 1 433 1
+route fs 6 1 1 19 120 56
+route fs 6 1 1 19 12288 16
+route blk 6 5 1 1 437 1
+route blk 6 5 1 1 438 1
+route fs 6 1 1 19 176 56
+init: starting sh
+route fs 6 7 1 30 0 64
+route blk 6 5 1 1 854 1
+route fs 6 7 1 30 64 56
+route fs 6 7 1 30 4096 1024
+route blk 6 5 1 1 858 1
+route fs 6 7 1 30 5120 1024
+route blk 6 5 1 1 859 1
+route fs 6 7 1 30 6144 1024
+route blk 6 5 1 1 860 1
+route fs 6 7 1 30 7168 1024
+route blk 6 5 1 1 861 1
+route fs 6 7 1 30 8192 1024
+route blk 6 5 1 1 862 1
+route fs 6 7 1 30 9216 1024
+route blk 6 5 1 1 863 1
+route fs 6 7 1 30 10240 1024
+route blk 6 5 1 1 864 1
+route fs 6 7 1 30 11264 1024
+route blk 6 5 1 1 865 1
+route fs 6 7 1 30 12288 1024
+route blk 6 5 1 1 866 1
+route blk 6 5 1 1 867 1
+route fs 6 7 1 30 13312 92
+route blk 6 5 1 1 868 1
+route fs 6 7 1 30 120 56
+route fs 6 7 1 30 16384 16
+route blk 6 5 1 1 871 1
+route fs 6 7 1 30 176 56
+$ vfsroute new /rt.bin 1
+route fs 6 8 1 45 0 64
+route blk 6 5 1 1 1686 1
+route fs 6 8 1 45 64 56
+route fs 6 8 1 45 4096 1024
+route blk 6 5 1 1 1690 1
+route fs 6 8 1 45 5120 1024
+route blk 6 5 1 1 1691 1
+route fs 6 8 1 45 6144 1024
+route blk 6 5 1 1 1692 1
+route fs 6 8 1 45 7168 1024
+route blk 6 5 1 1 1693 1
+route fs 6 8 1 45 8192 1024
+route blk 6 5 1 1 1694 1
+route fs 6 8 1 45 9216 1024
+route blk 6 5 1 1 1695 1
+route fs 6 8 1 45 10240 1024
+route blk 6 5 1 1 1696 1
+route fs 6 8 1 45 11264 1024
+route blk 6 5 1 1 1697 1
+route fs 6 8 1 45 12288 780
+route blk 6 5 1 1 1698 1
+route blk 6 5 1 1 1699 1
+route fs 6 8 1 45 120 56
+route fs 6 8 1 45 176 56
+route actors 8 6 5
+route begin create
+route token 9223372036854775961
+route fs 6 8 17927 1 1 14
+route blk 6 5 1 1 33 1
+route blk 6 5 1 1 3 1
+route blk 6 5 2 1 3 1
+route blk 6 5 1 1 4 1
+route blk 6 5 2 1 4 1
+route blk 6 5 1 1 2 1
+route blk 6 5 2 1 2 1
+route blk 6 5 2 1 35 1
+route blk 6 5 2 1 47 1
+route blk 6 5 2 1 2 1
+route end 3
+route inode 1 47
+route begin first-write
+route token 9223372036854776025
+route fs 6 8 17928 1 47 8
+route blk 6 5 1 1 46 1
+route blk 6 5 1 1 1707 1
+route blk 6 5 2 1 3 1
+route blk 6 5 2 1 4 1
+route blk 6 5 1 1 5 1
+route blk 6 5 2 1 5 1
+route blk 6 5 2 1 2 1
+route blk 6 5 2 1 46 1
+route blk 6 5 2 1 1707 1
+route blk 6 5 2 1 35 1
+route blk 6 5 2 1 2 1
+route end 8
+route begin close-first
+route end 0
+route begin reopen
+route end 3
+route inode 1 47
+route begin read
+route fs 6 8 1 47 0 8
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route begin open-overwrite
+route end 3
+route inode 1 47
+route begin overwrite
+route fs 6 8 17922 4294967297 0 4
+route blk 6 5 1 1 1 1
+route blk 6 5 2 1 3 1
+route blk 6 5 2 1 4 1
+route blk 6 5 2 1 2 1
+route blk 6 5 2 1 1707 1
+route blk 6 5 2 1 1 1
+route blk 6 5 2 1 2 1
+route fs 6 8 17924 4294967297 0 4
+route blk 6 5 2 1 3 1
+route blk 6 5 2 1 2 1
+route blk 6 5 2 1 1 1
+route blk 6 5 2 1 2 1
+route end 4
+route fs 6 8 1 47 4 4
+route begin close-overwrite
+route end 0
+route PASS
+$
