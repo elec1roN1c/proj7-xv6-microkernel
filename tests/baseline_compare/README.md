@@ -89,3 +89,26 @@ python3 tests/baseline_compare/analyze_console.py "$out/uart" > "$out/uart/summa
 | 整块覆写 | 单端连续 64 笔，每笔 1 KiB，共 64 KiB | 同一重启检查。总字节量与小写不同，不能解释为同一任务的直接加速比 |
 
 写入后解析根盘收据，原版和诊断版必须为空，当前版要求末笔 ACK 状态、序号、偏移、长度和返回值匹配，重启读回不得修改收据。末笔收据与文件校验不能替代逐笔事务跟踪，恢复正确性另见 [总集成](../integration/README.md)。
+
+## 用户态 printf 的同盘对照
+
+在仓库根目录的开发容器内运行。需要 `cb571d2` 和 `a90d30d` 的 Git 对象。先完成其他 QEMU 回归，再按机器可用的逻辑 CPU 调整两端相同的集合。
+
+```sh
+set -eu
+out=$(mktemp -d)
+echo "$out"
+gcc -O2 -Wall -Werror -ffreestanding -Isrc tests/baseline_compare/printf_test.c -o "$out/unit"
+timeout 5 "$out/unit"
+for arch in riscv loongarch; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/printf_compare.py "$arch" "$out/$arch"
+done
+python3 tests/baseline_compare/analyze_printf.py "$out" > "$out/summary.csv"
+cat "$out/summary.csv"
+```
+
+宿主单测直接编译当前检出的 `src/user/printf.c`，用模拟写入覆盖长度 0–97、每次只收 3 字节、返回 0、返回 −1、后续调用恢复和混合格式。旧版会在两字节字符串的调用次数断言处失败。
+
+来宾测试固定 `a90d30d` 内核，用同一份 `fmtnew.o` 分别链接旧版 `cb571d2` 和新版格式化对象。每轮每版从同一份盘的独立副本启动，奇偶轮交换先后顺序。每批用 `printf("%s", …)` 打印 4,096 字节，单次长度取 1、64、4,096 字节，六轮遍历长度的全部排列。每轮另在新版验证无换行提示符、输入、管道和普通文件重开，检查 67 字节输出中的 NUL、末字节和 EOF。
+
+宿主按单调时钟从发出放行换行计至收到末字节 `!`，不含启动与装载。`saved_pct` 为 1 减去新版和旧版耗时中位数之比，再乘 100。负值表示变慢。`guest_ticks` 只是来宾粗粒度计时。复算脚本按轮次核对从 shell 提示符开始的完整串口和 tick 值，宿主纳秒数来自原始 CSV。

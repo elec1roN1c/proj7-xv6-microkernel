@@ -60,7 +60,7 @@ main(void)
     printf("consoletest: no replacement\n");
     exit(1);
   }
-  // printf writes one byte at a time. Report both PIDs after takeover
+  // Report both PIDs after takeover, even with buffered printf,
   // so startup messages don't split the kill diagnostic.
   printf("consoletest: killed pid=%d\n", old);
   printf("consoletest: console after restart pid=%d\n", now);

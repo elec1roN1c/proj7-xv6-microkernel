@@ -33,10 +33,10 @@ footer{border-top:1px solid #b7c9c6;padding-top:12px;margin-top:18px}
 @media(max-width:700px){main{padding:18px 14px}button{font-size:14px;padding:8px 13px}td,th{padding:9px}table{font-size:14px}}
 </style>
 <main>
-<header><strong>PROJ7　/　合并后性能复测</strong><span>2026.12.14　·　主线 317eafe</span></header>
+<header><strong>PROJ7　/　合并后性能复测</strong><span id="version">2026.12.14　·　主线 317eafe</span></header>
 <div class="controls">
 <nav aria-label="架构"><button data-arch="riscv">RISC-V</button><button data-arch="loongarch">LoongArch</button></nav>
-<nav aria-label="负载"><button data-mode="files">根盘文件</button><button data-mode="console">控制台输出</button></nav>
+<nav aria-label="负载"><button data-mode="files">根盘文件</button><button data-mode="console">控制台写入</button><button data-mode="fmt">printf 实测</button></nav>
 </div>
 <section aria-live="polite">
 <h1 id="headline"></h1><p id="intro"></p>
@@ -46,7 +46,7 @@ footer{border-top:1px solid #b7c9c6;padding-top:12px;margin-top:18px}
 <div class="scroll"><table><thead id="extraTitles"></thead><tbody id="extra"></tbody></table></div>
 <p id="bounds"></p></details>
 </section>
-<footer><span>三核 QEMU 8.2.2　·　同架构同盘同应用　·　六种执行顺序</span><span>北航 41290d3　/　i7-14650HX</span></footer>
+<footer><span>三核 QEMU 8.2.2　·　同架构同盘　·　六轮交错</span><span id="reference"></span></footer>
 </main>
 <script>
 const results = {
@@ -405,6 +405,72 @@ const results = {
     ]
   }
 };
+const printfResults = {
+  "riscv": [
+    {
+      "size": 1,
+      "calls": 4096,
+      "old": "1625.65",
+      "now": "1605.88",
+      "saved": 1.2164,
+      "before": "1527.51–1825.32",
+      "after": "1484.63–1672.30",
+      "wins": 4
+    },
+    {
+      "size": 64,
+      "calls": 64,
+      "old": "1615.28",
+      "now": "709.39",
+      "saved": 56.0822,
+      "before": "1580.88–1723.52",
+      "after": "667.45–796.40",
+      "wins": 6
+    },
+    {
+      "size": 4096,
+      "calls": 1,
+      "old": "1645.13",
+      "now": "693.20",
+      "saved": 57.8633,
+      "before": "1542.97–1762.86",
+      "after": "654.22–731.04",
+      "wins": 6
+    }
+  ],
+  "loongarch": [
+    {
+      "size": 1,
+      "calls": 4096,
+      "old": "600.96",
+      "now": "592.73",
+      "saved": 1.3693,
+      "before": "584.27–624.36",
+      "after": "582.90–612.13",
+      "wins": 4
+    },
+    {
+      "size": 64,
+      "calls": 64,
+      "old": "605.03",
+      "now": "226.95",
+      "saved": 62.4896,
+      "before": "583.20–627.34",
+      "after": "220.52–230.27",
+      "wins": 6
+    },
+    {
+      "size": 4096,
+      "calls": 1,
+      "old": "599.04",
+      "now": "221.94",
+      "saved": 62.9499,
+      "before": "584.70–616.66",
+      "after": "219.36–232.56",
+      "wins": 6
+    }
+  ]
+};
 let arch='riscv',mode='files';
 const by=id=>document.getElementById(id);
 const show=n=>n.toFixed(1)+'%';
@@ -423,6 +489,23 @@ function draw(){
   for(const b of document.querySelectorAll('button'))
     b.setAttribute('aria-pressed',b.dataset.arch===arch||b.dataset.mode===mode);
   for(const id of ['titles','rates','extraTitles','extra']) by(id).replaceChildren();
+  const fmt=mode==='fmt';
+  by('version').textContent='2026.12.14　·　'+(fmt?'用户库 a90d30d':'主线 317eafe');
+  by('reference').textContent=(fmt?'旧用户库 cb571d2':'北航 41290d3')+'　/　i7-14650HX';
+  if(fmt){
+    const rows=printfResults[arch];
+    by('headline').textContent='每次打印 64 字节，输出 4 KiB 耗时减少 '+show(rows[1].saved);
+    by('intro').textContent='同一内核、同一盘，应用仅替换 printf 实现。宿主耗时取六轮中位数，越低越好。';
+    row('titles',['每次打印','printf 次数','旧用户库 (ms)','新用户库 (ms)','耗时变化'],true);
+    row('extraTitles',['每次打印','旧版范围 (ms)','新版范围 (ms)','新版更快'],true);
+    for(const r of rows){
+      row('rates',[r.size+' B',r.calls,r.old,r.now,change(-r.saved)]);
+      row('extra',[r.size+' B',r.before,r.after,r.wins+'/6']);
+    }
+    by('note').textContent='单次调用最多攒 32 字节，返回前写完尾部。每次只打印 1 字节时仍须逐次写入，无换行提示符也能立即显示。';
+    by('bounds').textContent='计时从宿主发出放行换行到收到末字节，每批逐字节核对。控制台等待和服务换代逻辑保持不变。这里测的是格式化输出，不能外推到文件吞吐。';
+    return;
+  }
   const unit=isFile?'吞吐':'耗时';
   const compare=isFile?'优化版':'等待前';
   by('headline').textContent=isFile?

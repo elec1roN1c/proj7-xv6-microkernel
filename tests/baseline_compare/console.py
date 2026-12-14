@@ -43,9 +43,9 @@ def build(arch, work, out):
     return kernels, image, hashes["image"]
 
 
-def measure(g, chunk):
+def measure(g, chunk, program="uartbench"):
     pos = len(g.output)
-    cmd = f"uartbench {chunk}\n".encode()
+    cmd = f"{program} {chunk}\n".encode()
     g.proc.stdin.write(cmd)
     g.proc.stdin.flush()
     g.wait_for(b"READY\n", pos)
