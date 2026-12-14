@@ -26,6 +26,27 @@ python3 tests/baseline_compare/analyze.py "$out" > "$out/summary.csv"
 python3 tests/baseline_compare/analyze.py tests/evidence/proj7-buaa-compare
 ```
 
+## 复现 12 月 14 日的睡眠锁对照
+
+[结果与原始记录](../evidence/proj7-a-hot-read/README.md) · [独立计数探针](probe.py)
+
+这里把第三版从诊断内核换成保留收据的 `c9e1654`，前两版不变。先完成全部正式计时，再单独构建计数内核。`probe.py` 只用于这对源码，预热后统计第二遍 16 次读取，另启双端验证确有等待者返回。探针输出的时间不进入汇总。
+
+```sh
+set -eu
+out=$(mktemp -d)
+candidate=$(git rev-parse 'c9e1654^{commit}')
+for arch in riscv loongarch; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/run.py "$arch" "$out/$arch" --candidate "$candidate"
+done
+python3 tests/baseline_compare/analyze.py "$out" > "$out/summary.csv"
+for arch in riscv loongarch; do
+  python3 tests/baseline_compare/probe.py "$arch" "$candidate" "$out/probe-$arch"
+done
+```
+
+`rate_change_pct` 始终以北航为基准，`vs_team_pct` 以优化前为基准。`wins_vs_team` 和 `min_pair_vs_team_pct` 按同轮配对，后者是六轮中最低的吞吐变化百分比。只核验归档可运行 `python3 tests/baseline_compare/analyze.py tests/evidence/proj7-a-hot-read`。
+
 ## 公平性与适用范围
 
 - **原版** buaa 从 `41290d31543e3e092c146d0bfd266f3ea16b30ce` 导出，**当前** team 从 `3f6103ec974b562ebd057bfb4dad7d65851c889f` 导出。采用各自的默认内核及其必需的架构选项，不向两版内核插入计时代码。服务 ELF 由团队内核内嵌。每个架构只有一份普通应用，使用原版用户库，磁盘上的 init、sh 也来自原版。
