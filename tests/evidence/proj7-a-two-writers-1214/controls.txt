@@ -1,0 +1,18 @@
+riscv wrong-id rejected
+riscv replay-write rejected
+riscv missing-ack rejected
+riscv early-return rejected
+riscv stale-offset rejected
+riscv no-queue rejected
+riscv wrong-status rejected
+riscv token-mismatch rejected
+riscv 14 archived writer cases verified
+loongarch wrong-id rejected
+loongarch replay-write rejected
+loongarch missing-ack rejected
+loongarch early-return rejected
+loongarch stale-offset rejected
+loongarch no-queue rejected
+loongarch wrong-status rejected
+loongarch token-mismatch rejected
+loongarch 14 archived writer cases verified

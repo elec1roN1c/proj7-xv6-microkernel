@@ -25,6 +25,7 @@ def main():
     parser.add_argument("candidate")
     parser.add_argument("output", type=Path)
     parser.add_argument("--ack", action="store_true", help="include single-write ACK boundary tests")
+    parser.add_argument("--two-writers", action="store_true", help="include queued root writers and service exits")
     args = parser.parse_args()
     arch, out = args.arch, args.output.resolve()
     git = ["git", "rev-parse", "--verify", "--end-of-options"]
@@ -34,6 +35,8 @@ def main():
     (out / "revision.txt").write_text(f"{arch} {sha}\n")
     print(arch, sha, flush=True)
     root_windows(arch, sha, out / "root")
+    if args.two_writers:
+        run("tests/integration/run_two_writers.py", arch, sha, out / "writers")
     run("tests/backend_route/run.py", sha, out / "files", "--arch", arch)
     for backend in ("ext2", "fat32"):
         run(f"tests/service/check_{backend}_read_route.py", out / "files")

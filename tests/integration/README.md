@@ -18,6 +18,25 @@ for arch in riscv loongarch; do
 done
 ```
 
+## 双写者与合并提交实验
+
+在上面的 `run.py` 命令末尾加 `--ack --two-writers` 可同时跑单块 ACK 窗口和排队写者。单独复跑本次两个实验用下面的命令。保留所有镜像时每架构另需约 7.5 GiB 空间。两个脚本均在临时目录导出指定提交，不改工作区内核。
+
+```sh
+set -eu
+out=$(mktemp -d)
+echo "$out"
+for a in riscv loongarch; do
+  python3 tests/integration/run_two_writers.py "$a" 33b0dbb "$out/writers/$a"
+  python3 tests/integration/run_batch_probe.py "$a" 33b0dbb "$out/group/$a"
+done
+```
+
+- `writers` 使用正常文件系统服务、两个子进程、一个启动管道。每端须有 14 个 PASS。`separate` 写不同文件，`shared` 经 dup 和 fork 共享偏移。目录编号 0 是无插桩对照，1、2 是按实际排队顺序选择退出时的写者。每个故障目录保留在线日志、切断镜像、最终镜像和两次普通内核重启记录。`pair done` 在交还写门之前记录，父进程另查子进程返回值和剩余字节。
+- `group` 单独使用 `kernel-journal-test`。每端 14 个 PASS 包含两个故意覆盖收据的反例。只比较预分配文件上指定操作的设备写入量。这里没有运行两个客户端或线上合并协议。实验镜像的第二张收据位于根盘第 1 块偏移 96，不能直接用作主线开发盘。
+
+[场景编号、预期结果和归档](../evidence/proj7-a-two-writers-1214/README.md)
+
 ## 如何判读
 
 | 输出目录 | 检查 | 证据 |
@@ -60,6 +79,6 @@ python3 tests/block_svc/run_inflight.py "$out/block"
 
 ## 来源与负对照
 
-同目录除入口 run.py 之外的六个测试文件来自 A 验收提交 `c599ed26795bb07ac8297f21138b9a395404ff66` 的 tests/service，已应用仓库内 [B 的三窗口补丁](../evidence/proj7-b-formal-write/a-extra-windows.patch)。不需另取分支或再次打补丁。故障只在测试内核触发。历史提交可用时，执行 `python3 tests/integration/run.py riscv b4ccb16 "$out/old"` 应在 /init 报错 `missing or wrong FS delivery` 并非零退出。
+原单写者验收的六个测试文件来自 A 验收提交 `c599ed26795bb07ac8297f21138b9a395404ff66` 的 tests/service，已应用仓库内 [B 的三窗口补丁](../evidence/proj7-b-formal-write/a-extra-windows.patch)。不需另取分支或再次打补丁。故障只在测试内核触发。历史提交可用时，执行 `python3 tests/integration/run.py riscv b4ccb16 "$out/old"` 应在 /init 报错 `missing or wrong FS delivery` 并非零退出。
 
 [12 月 13 日双架构结果](../evidence/proj7-a-integration-1213/README.md) · [答辩演示](../../docs/proj7-defense/README.md)
