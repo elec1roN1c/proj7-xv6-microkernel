@@ -65,7 +65,9 @@ root_io_leave(int write)
     root_io.serving++;
   else
     root_io.readers--;
-  if(!root_io.readers)
+  // A last reader can only unblock a queued writer. A writer may
+  // also have readers waiting, even after serving its final ticket.
+  if(!root_io.readers && (write || root_io.next_writer != root_io.serving))
     wakeup(&root_io);
   release(&root_io.lock);
 }
