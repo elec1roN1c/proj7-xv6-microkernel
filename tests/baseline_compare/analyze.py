@@ -8,7 +8,7 @@ from statistics import median
 import struct
 import sys
 
-from run import BASE, BEFORE_PAIR, CURRENT, HOT_READ, READS, WRITES, require
+from run import BASE, BEFORE_LAYOUT, BEFORE_PAIR, CURRENT, HOT_READ, READS, WRITES, require
 
 
 def load(folder, arch):
@@ -16,9 +16,11 @@ def load(folder, arch):
     third = "candidate" if config.get("candidate") else "control"
     with (folder / "samples.csv").open() as f:
         rows = list(csv.DictReader(f))
-    require((config["arch"], config["base"]) == (arch, BASE), config)
+    layout = config["current"] == BEFORE_LAYOUT
+    first = "unpaired" if layout else "buaa"
+    require((config["arch"], config["base"]) == (arch, BEFORE_PAIR if layout else BASE), config)
     require(config["current"] == CURRENT or
-            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR)), config)
+            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR, BEFORE_LAYOUT)), config)
     groups = {c: {} for c in READS + WRITES}
     for row in rows:
         mode, chunk, clients = row["mode"], int(row["chunk"]), int(row["clients"])
@@ -32,14 +34,14 @@ def load(folder, arch):
         require(calls == expected[mode] and int(row["host_ns"]) > 0, row)
         if mode == "write":
             raw = bytes.fromhex(row["receipt"])
-            if name in ("team", "candidate"):
+            if name in ("team", "candidate", "unpaired"):
                 magic, state, req, ino, off, n, result = struct.unpack("<IIQIIIi", raw)
                 count = calls//clients
                 require((magic, state, req & 0xffffffff, off, n, result) ==
                         (0x31525746, 2, count, (count-1)*chunk, chunk, chunk)
                         and req >> 32 and ino > 1, row)
-                if config["current"] == BEFORE_PAIR and chunk == 4:
-                    writes = 9 if name == "candidate" else 10
+                if layout or (config["current"] == BEFORE_PAIR and chunk == 4):
+                    writes = 10 if name == ("unpaired" if layout else "team") else 9
                     require(int(row["wr_operations"]) == calls * writes and
                             int(row["wr_bytes"]) == calls * 10 * 1024, row)
             else:
@@ -57,7 +59,7 @@ def load(folder, arch):
             order = sorted((int(r["slot"]), n) for (i, n), r in group.items() if i == rnd)
             require([slot for slot, _ in order] == [1, 2, 3], key)
             orders.append(tuple(n for _, n in order))
-        require(len(group) == 18 and set(orders) == set(permutations(("buaa", "team", third))), key)
+        require(len(group) == 18 and set(orders) == set(permutations((first, "team", third))), key)
     return groups, (config["current"], config.get("candidate"))
 
 
@@ -67,16 +69,17 @@ def summary(folder):
         if arch == "riscv":
             expected = versions
         require(versions == expected, "versions differ between architectures")
-        _, candidate = versions
+        current, candidate = versions
+        first = "unpaired" if current == BEFORE_LAYOUT else "buaa"
         for (mode, chunk, clients), group in groups.items():
-            for name in ("buaa", "team", "candidate" if candidate else "control"):
+            for name in (first, "team", "candidate" if candidate else "control"):
                 rows = [group[i, name] for i in range(1, 7)]
                 calls = int(rows[0]["calls"])
                 unit = "MiB/s" if mode != "write" else "writes/s"
                 size = calls*chunk/1048576 if mode != "write" else calls
                 times = [int(r["host_ns"]) for r in rows]
                 rates = [size*1e9/t for t in times]
-                base = [int(group[i, "buaa"]["host_ns"]) for i in range(1, 7)]
+                base = [int(group[i, first]["host_ns"]) for i in range(1, 7)]
                 io = "wr_operations" if mode == "write" else "rd_operations"
                 row = dict(arch=arch, mode=mode, chunk=chunk, clients=clients, variant=name,
                            unit=unit, median_rate=median(rates), min_rate=min(rates),

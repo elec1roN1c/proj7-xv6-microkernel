@@ -24,6 +24,7 @@ BASE = "41290d31543e3e092c146d0bfd266f3ea16b30ce"
 CURRENT = "3f6103ec974b562ebd057bfb4dad7d65851c889f"
 HOT_READ = "c9e16542ee3e6659bf0b697d85cfbc9ac2c48c45"
 BEFORE_PAIR = "be807a4305f358f0770ffa05d1bc2d1b7e1d1526"
+BEFORE_LAYOUT = "43846a9f8f534f3f29fad6dcc204b68c5b96dfe5"
 READS = [("cold", 1024, 1), ("hot", 512, 1), ("hot", 1024, 1), ("hot", 1024, 2)]
 WRITES = [("write", 4, 1), ("write", 4, 2), ("write", 1024, 1)]
 
@@ -38,10 +39,13 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build(arch, work, out, candidate=None, team=CURRENT):
+def build(arch, work, out, candidate=None, team=CURRENT, layout=False):
     kernels = {}
     third = ("candidate", candidate) if candidate else ("control", CURRENT)
-    for name, sha in (("buaa", BASE), ("team", team), third):
+    versions = [("buaa", BASE), ("team", team), third]
+    if layout:
+        versions.insert(1, ("unpaired", BEFORE_PAIR))
+    for name, sha in versions:
         tree = work / name
         data = subprocess.check_output(["git", "archive", sha, "src"], cwd=HERE.parents[1])
         with tarfile.open(fileobj=io.BytesIO(data)) as files:
@@ -67,10 +71,13 @@ def build(arch, work, out, candidate=None, team=CURRENT):
     with Guest(arch, kernels["buaa"], image, out / "seed.log", cpus=3) as g:
         g.wait_for(b"\n$ ")
         require(g.shell("pairbench seed") == b"pairbench seed\nseeded\n$ ", "seed")
+    if layout:
+        del kernels["buaa"]  # BUAA provides only the application and seed disk.
     hashes = {k: digest(p) for k, p in kernels.items()}
     hashes["image"] = digest(image)
     hashes["binary"] = digest(image.parent / "user/_pairbench")
-    (out / "build.json").write_text(json.dumps(dict(base=BASE, current=team, candidate=candidate, arch=arch,
+    (out / "build.json").write_text(json.dumps(dict(base=BEFORE_PAIR if layout else BASE,
+        current=team, candidate=candidate, arch=arch,
         cpus=sorted(os.sched_getaffinity(0)), hashes=hashes), indent=2) + "\n")
     return kernels, image, hashes["image"]
 
@@ -130,7 +137,7 @@ def receipt(disk):
 def verify(arch, name, kernel, disk, log, case, count):
     _, chunk, clients = case
     raw = receipt(disk)
-    if name not in ("team", "candidate"):
+    if name not in ("team", "candidate", "unpaired"):
         require(raw == bytes(32), f"unexpected receipt: {log}")
     else:
         magic, state, req, ino, off, n, result = struct.unpack("<IIQIIIi", raw)
@@ -174,8 +181,9 @@ def main():
     base = parser.add_mutually_exclusive_group()
     base.add_argument("--hot-read-base", action="store_true", help="compare candidate against c9e1654")
     base.add_argument("--redo-base", action="store_true", help="compare candidate against be807a4")
+    base.add_argument("--layout-base", action="store_true", help="use be807a4 and 43846a9 as controls")
     args = parser.parse_args()
-    if (args.hot_read_base or args.redo_base) and not args.candidate:
+    if (args.hot_read_base or args.redo_base or args.layout_base) and not args.candidate:
         parser.error("a comparison base requires --candidate")
     if args.candidate:
         args.candidate = subprocess.check_output(
@@ -186,7 +194,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, (out / "samples.csv").open("w", newline="") as f:
         work = Path(tmp)
         team = BEFORE_PAIR if args.redo_base else HOT_READ if args.hot_read_base else CURRENT
-        kernels, image, sha = build(arch, work, out, args.candidate, team)
+        if args.layout_base:
+            team = BEFORE_LAYOUT
+        kernels, image, sha = build(arch, work, out, args.candidate, team, args.layout_base)
         writer = None
         for rnd, order in enumerate(permutations(kernels), 1):
             reads = READS if rnd % 2 else READS[:1] + READS[1:][::-1]

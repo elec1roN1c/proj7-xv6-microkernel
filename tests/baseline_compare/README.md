@@ -138,3 +138,27 @@ python3 tests/baseline_compare/analyze_phases.py "$out" > "$out/phase-summary.cs
 分段计时只在临时内核中插入探针。仅有 256 笔四字节写入的专用镜像中，进入写门前后和请求完成后分别取时，文件服务在 WRITE 和 ACK 的 `end_op()` 前后取时。只在最后一笔采样结束后输出一行。`build.json` 记录插桩前的构建，`probe.sha256` 记录实际运行的插桩内核。每次独立启动，三轮轮换单双端顺序。`wait` 指等待写门，`held` 指取得写门至文件请求返回。`other` 含 IPC、复制、准入和提交以外的处理。计数器来自 RISC-V time 和 LoongArch rdtime.d，按架构分别计算，不跨架构比较原始刻度。每轮先算每笔均值和相对 held 比例，再取三轮中位数。等待者和持有者可同时存在，所以不能把 wait 加到 held 中解释吞吐。
 
 [实测、失败记录与复核](../evidence/proj7-a-redo-pair-1214/README.md)
+
+## IPC 端点布局与接收扫描
+
+先比较四种临时布局，再测生产版本。使用同一个开发容器，确保保存了 `41290d3`、`be807a4`、`43846a9`、`c03dd2e` 和 `b5890c7` 的 Git 历史。按本页开头说明选择可用 CPU，所有测试串行运行。
+
+```sh
+set -eu
+out=$(mktemp -d)
+echo "$out"
+cpus=4,6,8,10,12,14
+taskset -c "$cpus" python3 tests/baseline_compare/layout_probe.py "$out/probe"
+for pair in split:c03dd2e fs:b5890c7; do
+  folder="$out/${pair%:*}"
+  for a in riscv loongarch; do
+    taskset -c "$cpus" python3 tests/baseline_compare/run.py "$a" "$folder/$a" --layout-base --candidate "${pair#*:}"
+  done
+  python3 tests/baseline_compare/analyze.py "$folder" > "$folder/summary.csv"
+done
+taskset -c "$cpus" python3 tests/baseline_compare/layout_probe.py "$out/scan" --scan c03dd2e b5890c7
+```
+
+- `probe` 只改 `43846a9` 临时内核。`inline` 和 `split` 代表端点内嵌数据或单独存放，后缀 1、2 表示每个进程预留的 KiB 数。四版均通过指针取数据，四轮轮换，每版各占一次每个顺位。`build.json` 记录改动前的内核，实际内核哈希见 `variants.json`。
+- `--layout-base` 仍由北航构建测试程序和初始盘。计时对象是 `unpaired`（合并写前）、`team`（`43846a9`）和 `candidate`。每个负载六轮覆盖全部排列。`rate_change_pct` 对比合并写前，`vs_team_pct` 对比上次主线。每组写均检查收据、重启内容和 EOF。复算还要求每笔设备写为 10、9、9 次且写量均为 10 KiB。
+- `scan` 在每种架构上交替两版的先后顺序，共八轮。`team` 为仅分离缓冲的版本，`candidate` 另缩短接收扫描。只读实验按架构、模式、块长、客户端数和版本分组，逐条计算 `calls × chunk × 10⁹ ÷ host_ns ÷ 2²⁰` 后取中位数，单位为 MiB/s。[本次数据与边界](../evidence/proj7-a-ipc-layout-1214/README.md)

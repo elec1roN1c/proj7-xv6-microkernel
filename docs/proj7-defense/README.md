@@ -1,8 +1,8 @@
 # 服务退出后，应用怎么知道写入是否成功？
 
-**proj7 答辩初稿 · 2026 年 12 月 14 日**　按 5 分钟内部排练设计。恢复回放取自 `6034be8`，PID 和请求号仅对应当次运行。根盘三版对照采用北航 `41290d3`、优化前 `be807a4` 和日志合并写 `a866c47`。用户库实验另用 `a90d30d` 对 `cb571d2`。
+**proj7 答辩初稿 · 2026 年 12 月 14 日**　按 5 分钟内部排练设计。恢复回放取自 `6034be8`，PID 和请求号仅对应当次运行。根盘三版对照采用北航 `41290d3`、优化前 `be807a4` 和日志合并写 `a866c47`。IPC 端点页比较 `be807a4`、`43846a9` 和 `b5890c7`，本组北航只提供应用与初始盘。用户库实验另用 `a90d30d` 对 `cb571d2`。
 
-[主线双架构图表](performance-main.html) · [日志合并与原始记录](../../tests/evidence/proj7-a-redo-pair-1214/README.md) · [早期文件对照](../../tests/evidence/proj7-a-main-perf-1214/README.md) · [正式验收](../../tests/evidence/proj7-a-integration-1214/README.md) · [历史恢复回放](replay.html) · [现场复跑](../../tests/integration/README.md) · [评委问答](questions.md)
+[主线双架构图表](performance-main.html) · [IPC 端点复测](../../tests/evidence/proj7-a-ipc-layout-1214/README.md) · [日志合并与原始记录](../../tests/evidence/proj7-a-redo-pair-1214/README.md) · [早期文件对照](../../tests/evidence/proj7-a-main-perf-1214/README.md) · [正式验收](../../tests/evidence/proj7-a-integration-1214/README.md) · [历史恢复回放](replay.html) · [现场复跑](../../tests/integration/README.md) · [评委问答](questions.md)
 
 ## 开场前
 
@@ -58,6 +58,8 @@
 写完就结束服务，旧版曾丢失首字母。我们保留输出等待，让 printf 每次最多攒 32 字节，返回前把余下的字符写完。每次打印 64 字节、共 4 KiB，和旧用户库相比，两端耗时分别减少 56% 和 63%。每次只打印一个字符时没有明确提速。两端各连续换代 10 次，输出完整。
 
 **展示**　打开[双架构实测](performance-main.html)，先展示「日志合并写」和[恢复证据](../../tests/evidence/proj7-a-redo-pair-1214/README.md)，再切换架构和「printf 实测」。将直接 write 与[用户库对照](../../tests/evidence/proj7-a-printf-1214/README.md)分开讲。早期根盘对照使用 `317eafe`，不能跨场次计算增益。
+
+**若追问合并的内存代价**　切到「IPC 端点」。原先每个端点都多留了 1 KiB。现在只有同步提交的两块日志借用已有快照，接收端从在途调用中按请求号选最早的一笔。IPC 模块静态空间收回 64,504 字节。同场相对 `43846a9`，单端 1 KiB 热读分别提高 10.2% 和 4.2%，两端都是六轮全胜。单独比较两种接收扫描方式，八轮单端增幅均不足 1%，整版收益不能都算给链表。四字节覆写有升有降，不能把日志合并的收益再算给 IPC。
 
 ## 录制与交接
 

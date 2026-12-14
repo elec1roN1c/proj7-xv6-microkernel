@@ -1,0 +1,247 @@
+c03dd2e4598941e5ff8c4c4ba171e9da3629207c
+e3956805b7c8812726203013f4423a40739ea452
+== host build/test tools ==
+[OK]      make                         make
+[OK]      host gcc                     gcc
+[OK]      python3                      python3
+[OK]      mkfs.ext2                    mkfs.ext2
+[OK]      debugfs                      debugfs
+== RISC-V toolchain ==
+[OK]      riscv gcc                    riscv64-unknown-elf-gcc
+[OK]      riscv objdump                riscv64-unknown-elf-objdump
+== LoongArch64 toolchain ==
+[OK]      loongarch gcc                loongarch64-linux-gnu-gcc-14
+[OK]      loongarch objdump            loongarch64-linux-gnu-objdump
+== QEMU ==
+[OK]      qemu riscv64                 qemu-system-riscv64
+[OK]      qemu loongarch64             qemu-system-loongarch64
+
+environment OK
+test_baseline PASS
+ext2 PASS
+error PASS
+smp PASS
+mount_storm PASS
+public_vfs PASS
+fat32 PASS
+semantics PASS
+persist PASS
+mount_lifecycle PASS
+remount_io PASS
+loongarch_baseline PASS
+loongarch_public_vfs PASS
+loongarch_fat32 PASS
+loongarch_smp PASS
+loongarch_ext2 PASS
+loongarch_error PASS
+loongarch_semantics PASS
+loongarch_persist PASS
+loongarch_mount_lifecycle PASS
+loongarch_remount_io PASS
+loongarch_mount_storm PASS
+[full_usertests] building riscv kernel and fs.img
+[full_usertests] running complete usertests on riscv (CPUS=3, no -q)
+[full_usertests] riscv: PASS
+[full_usertests] log: /repo/tests/test_baseline/logs/usertests-full.log
+[full_usertests] building loongarch kernel and fs.img
+[full_usertests] running complete usertests on loongarch (CPUS=3, no -q)
+[full_usertests] loongarch: PASS
+[full_usertests] log: /repo/tests/test_baseline/logs/usertests-full-loongarch.log
+A acceptance: PASS (riscv, 20 proxy rounds)
+Logs: /results/verify-riscv/riscv.kdxR9kLt
+riscv gate PASS
+A acceptance: PASS (loongarch, 20 proxy rounds)
+Logs: /results/verify-loongarch/loongarch.9L7JBziB
+loongarch gate PASS
+Logs: /results/inflight
+== xv6 VFS Test Runner: block-inflight-riscv ==
+[case] commands: /tmp/proj7-block-inflight-mjgw7abw/commands.txt
+[case] raw log:  /results/inflight/riscv-serial.log
+[case] arch:     riscv
+
+[01/01] blkinflight
+
+[expect-count:PASS] svcblock: fault before publish: 2/2
+[expect-count:PASS] svcblock: fault published before kick: 2/2
+[expect-count:PASS] svcblock: fault after kick: 2/2
+[expect-count:PASS] svcblock: fault after completion status=0: 2/2
+[expect-count:PASS] blkinflight: read point=1: 1/1
+[expect-count:PASS] blkinflight: read point=2: 1/1
+[expect-count:PASS] blkinflight: read point=3: 1/1
+[expect-count:PASS] blkinflight: read point=4: 1/1
+[expect-count:PASS] blkinflight: write point=1: 1/1
+[expect-count:PASS] blkinflight: write point=2: 1/1
+[expect-count:PASS] blkinflight: write point=3: 1/1
+[expect-count:PASS] blkinflight: write point=4: 1/1
+[expect-count:PASS] blkinflight: PASS: 1/1
+[reject:OK] svcblock: fault completion nonzero
+[reject:OK] blkinflight: read point=1 failed
+[reject:OK] blkinflight: read point=2 failed
+[reject:OK] blkinflight: read point=3 failed
+[reject:OK] blkinflight: read point=4 failed
+[reject:OK] blkinflight: write point=1 failed
+[reject:OK] blkinflight: write point=2 failed
+[reject:OK] blkinflight: write point=3 failed
+[reject:OK] blkinflight: write point=4 failed
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/inflight/riscv-serial.log
+block in-flight: PASS (riscv)
+== xv6 VFS Test Runner: block-inflight-loongarch ==
+[case] commands: /tmp/proj7-block-inflight-mjgw7abw/commands.txt
+[case] raw log:  /results/inflight/loongarch-serial.log
+[case] arch:     loongarch
+
+[01/01] blkinflight
+
+[expect-count:PASS] svcblock: fault before publish: 2/2
+[expect-count:PASS] svcblock: fault published before kick: 2/2
+[expect-count:PASS] svcblock: fault after kick: 2/2
+[expect-count:PASS] svcblock: fault after completion status=0: 2/2
+[expect-count:PASS] blkinflight: read point=1: 1/1
+[expect-count:PASS] blkinflight: read point=2: 1/1
+[expect-count:PASS] blkinflight: read point=3: 1/1
+[expect-count:PASS] blkinflight: read point=4: 1/1
+[expect-count:PASS] blkinflight: write point=1: 1/1
+[expect-count:PASS] blkinflight: write point=2: 1/1
+[expect-count:PASS] blkinflight: write point=3: 1/1
+[expect-count:PASS] blkinflight: write point=4: 1/1
+[expect-count:PASS] blkinflight: PASS: 1/1
+[reject:OK] svcblock: fault completion nonzero
+[reject:OK] blkinflight: read point=1 failed
+[reject:OK] blkinflight: read point=2 failed
+[reject:OK] blkinflight: read point=3 failed
+[reject:OK] blkinflight: read point=4 failed
+[reject:OK] blkinflight: write point=1 failed
+[reject:OK] blkinflight: write point=2 failed
+[reject:OK] blkinflight: write point=3 failed
+[reject:OK] blkinflight: write point=4 failed
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/inflight/loongarch-serial.log
+block in-flight: PASS (loongarch)
+riscv block PASS
+riscv console PASS
+loongarch block PASS
+loongarch console PASS
+Logs: /results/negative
+== xv6 VFS Test Runner: block-inflight-riscv ==
+[case] commands: /tmp/proj7-block-inflight-92ckecqn/commands.txt
+[case] raw log:  /results/negative/riscv-serial.log
+[case] arch:     riscv
+
+[01/01] blkinflight
+
+[expect-count:PASS] svcblock: control scratch read replaces write: 2/2
+[expect-count:PASS] blkinflight: write point=2 failed: 1/1
+[reject:OK] blkinflight: PASS
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/negative/riscv-serial.log
+block in-flight: control (expected point 2 failure) (riscv)
+== xv6 VFS Test Runner: block-inflight-loongarch ==
+[case] commands: /tmp/proj7-block-inflight-92ckecqn/commands.txt
+[case] raw log:  /results/negative/loongarch-serial.log
+[case] arch:     loongarch
+
+[01/01] blkinflight
+
+[expect-count:PASS] svcblock: control scratch read replaces write: 2/2
+[expect-count:PASS] blkinflight: write point=2 failed: 1/1
+[reject:OK] blkinflight: PASS
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/negative/loongarch-serial.log
+block in-flight: control (expected point 2 failure) (loongarch)
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.005s
+
+OK
+riscv log-header PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 49, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 count=1 old=5 new=10 IPC=9223372036854775904->9223372036854775905 journal=(1449, 1) home=(b'NEXTDATA', (827479878, 1, 4294967297, 49, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 49, 0, 4, 4))
+riscv home-receipt PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 49, 0, 4, 4)) alias=DATA EOF
+riscv unpublished redo half 0 PASS
+riscv unpublished redo half 1 PASS
+riscv integration checks PASS. See files/routes.csv for service coverage.
+xv6 create PASS, op 17927, PID 8 -> 6 -> 5, device 1, writes 4
+xv6 first-write PASS, op 17928, PID 8 -> 6 -> 5, device 1, writes 8
+xv6 seedDATA, EOF 0 before and after reboot
+ext2 create PASS, op 17927, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 2, writes 6
+ext2 seedDATA, EOF 0 before and after reboot
+fat32 create PASS, op 17927, PID 10 -> 6 -> 5, device 3, writes 4
+fat32 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 3, writes 2
+fat32 seedDATA, EOF 0 before and after reboot
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+loongarch log-header PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 49, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 count=1 old=5 new=10 IPC=9223372036854775921->9223372036854775922 journal=(1630, 1) home=(b'NEXTDATA', (827479878, 1, 4294967297, 49, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 49, 0, 4, 4))
+loongarch home-receipt PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 49, 0, 4, 4)) alias=DATA EOF
+loongarch unpublished redo half 0 PASS
+loongarch unpublished redo half 1 PASS
+loongarch integration checks PASS. See files/routes.csv for service coverage.
+xv6 create PASS, op 17927, PID 8 -> 6 -> 5, device 1, writes 4
+xv6 first-write PASS, op 17928, PID 8 -> 6 -> 5, device 1, writes 8
+xv6 seedDATA, EOF 0 before and after reboot
+ext2 create PASS, op 17927, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 2, writes 6
+ext2 seedDATA, EOF 0 before and after reboot
+fat32 create PASS, op 17927, PID 10 -> 6 -> 5, device 3, writes 4
+fat32 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 3, writes 2
+fat32 seedDATA, EOF 0 before and after reboot
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+journal-test: PASS (riscv); split transactions produced a mixed state
+make: Leaving directory '/tmp/proj7-journal-a31r2ksx/src'
+journalrecover: PASS (riscv before)
+journalrecover: PASS (riscv commit)
+journalrecover: PASS (riscv ack)
+journal-test: PASS (loongarch); split transactions produced a mixed state
+make: Leaving directory '/tmp/proj7-journal-e8x6zfb2/src'
+journalrecover: PASS (loongarch before)
+journalrecover: PASS (loongarch commit)
+journalrecover: PASS (loongarch ack)
+Logs: /results/fs-change
+== xv6 VFS Test Runner: fs-inflight-riscv ==
+[case] commands: /tmp/proj7-fs-inflight-3f_yja77/commands.txt
+[case] raw log:  /results/fs-change/riscv-serial.log
+[case] arch:     riscv
+
+[01/01] svctest
+
+[expect-count:PASS] fs-read-inflight: exit after block fetch: 1/1
+[expect-count:PASS] svctest: filesystem read recovered: 1/1
+[expect-count:PASS] svctest: PASS: 1/1
+[reject:OK] svctest: FAIL
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/fs-change/riscv-serial.log
+== xv6 VFS Test Runner: fs-inflight-loongarch ==
+[case] commands: /tmp/proj7-fs-inflight-3f_yja77/commands.txt
+[case] raw log:  /results/fs-change/loongarch-serial.log
+[case] arch:     loongarch
+
+[01/01] svctest
+
+[expect-count:PASS] fs-read-inflight: exit after block fetch: 1/1
+[expect-count:PASS] svctest: filesystem read recovered: 1/1
+[expect-count:PASS] svctest: PASS: 1/1
+[reject:OK] svctest: FAIL
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/fs-change/loongarch-serial.log
