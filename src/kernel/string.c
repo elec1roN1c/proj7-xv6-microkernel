@@ -43,6 +43,12 @@ memmove(void *dst, const void *src, uint n)
     d += n;
     while(n-- > 0)
       *--d = *--s;
+  } else if((((uint64)d | (uint64)s | n) & 7) == 0){
+    // The cache, IPC staging area and page copies use aligned buffers.
+    // These words may alias any object representation.
+    typedef uint64 word __attribute__((__may_alias__));
+    for(uint i = 0; i < n / sizeof(word); i++)
+      ((word *)d)[i] = ((const word *)s)[i];
   } else
     while(n-- > 0)
       *d++ = *s++;
