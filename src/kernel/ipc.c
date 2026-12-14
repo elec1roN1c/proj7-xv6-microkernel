@@ -21,10 +21,14 @@ static struct endpoint {
   int received;             // remains set if the receiver exits before reply
   int transferred;
   char *data;
+  struct endpoint *next;
 } endpoints[NPROC];
-// Keep payloads out of the table scanned by findpid and ipc_recv.
+// Keep payloads out of the table scanned by findpid.
 static char staging[NPROC][IPC_DATA_MAX];
 static struct spinlock ipclock;
+// Only call() links and unlinks its endpoint under ipclock. A cancelled
+// call stays linked until its caller wakes, but is no longer QUEUED.
+static struct endpoint *active;
 static uint64 nexttoken;
 
 void
@@ -152,6 +156,8 @@ call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
     own->data = buf;
   else if(direction == IPC_TO_SERVER)
     memmove(own->data, buf, size);
+  own->next = active;
+  active = own;
   own->state = QUEUED;
   notify(peer);
   while(own->state == QUEUED || own->state == DELIVERED)
@@ -165,6 +171,11 @@ call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
     *msg = own->msg;
     result = 0;
   }
+  struct endpoint **link = &active;
+  while(*link != own)
+    link = &(*link)->next;
+  *link = own->next;
+  own->next = 0;
   own->state = IDLE;
   own->data = 0;
   release(&ipclock);
@@ -276,7 +287,7 @@ sys_ipc_recv(void)
   acquire(&ipclock);
   for(;;){
     struct endpoint *first = 0;
-    for(struct endpoint *e = endpoints; e < endpoints + NPROC; e++){
+    for(struct endpoint *e = active; e; e = e->next){
       if(e->state == QUEUED && e->receiver == p->pid &&
          (first == 0 || (e->msg.token & ~IPC_TOKEN_KERNEL) <
                         (first->msg.token & ~IPC_TOKEN_KERNEL)))
