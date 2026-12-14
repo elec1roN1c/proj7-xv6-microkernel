@@ -6,14 +6,40 @@
 
 static char digits[] = "0123456789ABCDEF";
 
+// Keep buffering local to one call so prompts need no newline.
+struct output {
+  int fd;
+  int n;
+  char buf[32];
+};
+
 static void
-putc(int fd, char c)
+flush(struct output *out)
 {
-  write(fd, &c, 1);
+  int off = 0;
+  while(off < out->n){
+    int n = write(out->fd, out->buf + off, out->n - off);
+    if(n <= 0){
+      out->n = -1;  // Stop this call on error or lack of progress.
+      return;
+    }
+    off += n;
+  }
+  out->n = 0;
 }
 
 static void
-printint(int fd, long long xx, int base, int sgn)
+putc(struct output *out, char c)
+{
+  if(out->n < 0)
+    return;
+  out->buf[out->n++] = c;
+  if(out->n == sizeof(out->buf))
+    flush(out);
+}
+
+static void
+printint(struct output *out, long long xx, int base, int sgn)
 {
   char buf[20];
   int i, neg;
@@ -35,22 +61,23 @@ printint(int fd, long long xx, int base, int sgn)
     buf[i++] = '-';
 
   while(--i >= 0)
-    putc(fd, buf[i]);
+    putc(out, buf[i]);
 }
 
 static void
-printptr(int fd, uint64 x) {
+printptr(struct output *out, uint64 x) {
   int i;
-  putc(fd, '0');
-  putc(fd, 'x');
+  putc(out, '0');
+  putc(out, 'x');
   for (i = 0; i < (sizeof(uint64) * 2); i++, x <<= 4)
-    putc(fd, digits[x >> (sizeof(uint64) * 8 - 4)]);
+    putc(out, digits[x >> (sizeof(uint64) * 8 - 4)]);
 }
 
 // Print to the given fd. Only understands %d, %x, %p, %c, %s.
 void
 vprintf(int fd, const char *fmt, va_list ap)
 {
+  struct output out = { .fd = fd };
   char *s;
   int c0, c1, c2, i, state;
 
@@ -61,56 +88,57 @@ vprintf(int fd, const char *fmt, va_list ap)
       if(c0 == '%'){
         state = '%';
       } else {
-        putc(fd, c0);
+        putc(&out, c0);
       }
     } else if(state == '%'){
       c1 = c2 = 0;
       if(c0) c1 = fmt[i+1] & 0xff;
       if(c1) c2 = fmt[i+2] & 0xff;
       if(c0 == 'd'){
-        printint(fd, va_arg(ap, int), 10, 1);
+        printint(&out, va_arg(ap, int), 10, 1);
       } else if(c0 == 'l' && c1 == 'd'){
-        printint(fd, va_arg(ap, uint64), 10, 1);
+        printint(&out, va_arg(ap, uint64), 10, 1);
         i += 1;
       } else if(c0 == 'l' && c1 == 'l' && c2 == 'd'){
-        printint(fd, va_arg(ap, uint64), 10, 1);
+        printint(&out, va_arg(ap, uint64), 10, 1);
         i += 2;
       } else if(c0 == 'u'){
-        printint(fd, va_arg(ap, uint32), 10, 0);
+        printint(&out, va_arg(ap, uint32), 10, 0);
       } else if(c0 == 'l' && c1 == 'u'){
-        printint(fd, va_arg(ap, uint64), 10, 0);
+        printint(&out, va_arg(ap, uint64), 10, 0);
         i += 1;
       } else if(c0 == 'l' && c1 == 'l' && c2 == 'u'){
-        printint(fd, va_arg(ap, uint64), 10, 0);
+        printint(&out, va_arg(ap, uint64), 10, 0);
         i += 2;
       } else if(c0 == 'x'){
-        printint(fd, va_arg(ap, uint32), 16, 0);
+        printint(&out, va_arg(ap, uint32), 16, 0);
       } else if(c0 == 'l' && c1 == 'x'){
-        printint(fd, va_arg(ap, uint64), 16, 0);
+        printint(&out, va_arg(ap, uint64), 16, 0);
         i += 1;
       } else if(c0 == 'l' && c1 == 'l' && c2 == 'x'){
-        printint(fd, va_arg(ap, uint64), 16, 0);
+        printint(&out, va_arg(ap, uint64), 16, 0);
         i += 2;
       } else if(c0 == 'p'){
-        printptr(fd, va_arg(ap, uint64));
+        printptr(&out, va_arg(ap, uint64));
       } else if(c0 == 'c'){
-        putc(fd, va_arg(ap, uint32));
+        putc(&out, va_arg(ap, uint32));
       } else if(c0 == 's'){
         if((s = va_arg(ap, char*)) == 0)
           s = "(null)";
         for(; *s; s++)
-          putc(fd, *s);
+          putc(&out, *s);
       } else if(c0 == '%'){
-        putc(fd, '%');
+        putc(&out, '%');
       } else {
         // Unknown % sequence.  Print it to draw attention.
-        putc(fd, '%');
-        putc(fd, c0);
+        putc(&out, '%');
+        putc(&out, c0);
       }
 
       state = 0;
     }
   }
+  flush(&out);
 }
 
 void
