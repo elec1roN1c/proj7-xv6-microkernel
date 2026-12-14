@@ -47,6 +47,29 @@ done
 
 `rate_change_pct` 始终以北航为基准，`vs_team_pct` 以优化前为基准。`wins_vs_team` 和 `min_pair_vs_team_pct` 按同轮配对，后者是六轮中最低的吞吐变化百分比。只核验归档可运行 `python3 tests/baseline_compare/analyze.py tests/evidence/proj7-a-hot-read`。
 
+## 复现 12 月 14 日合并后主线对照
+
+[完整数据、局限和优化建议](../evidence/proj7-a-main-perf-1214/README.md) · [离线答辩图表](../../docs/proj7-defense/performance-main.html)
+
+复用上面的容器、CPU 集合和串行执行要求。`--hot-read-base` 将中间组固定为 `c9e1654`，候选为已通过集成验收的 `317eafe`。原有两份历史对照继续使用各自的原始参数。控制台单独比较 `41290d3`、`664d1c0` 和 `317eafe`。
+
+```sh
+set -eu
+out=$(mktemp -d)
+echo "$out"
+mkdir "$out/fs" "$out/uart"
+for arch in riscv loongarch; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/run.py "$arch" "$out/fs/$arch" --hot-read-base --candidate 317eafe
+done
+python3 tests/baseline_compare/analyze.py "$out/fs" > "$out/fs/summary.csv"
+for arch in riscv loongarch; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/console.py "$arch" "$out/uart/$arch"
+done
+python3 tests/baseline_compare/analyze_console.py "$out/uart" > "$out/uart/summary.csv"
+```
+
+控制台使用北航用户库编译 `uartbench`，每轮每版独立开机，轮换三种写入长度。发送同样的 4,096 字节，宿主用单调时钟从发送放行换行计到收到最后的 `!`，每批核对回显、完整载荷、应用计数和提示符。应用在写循环前后读取 `uptime()`，只报告来宾 tick 差，不把它当作精确的单笔时延。`elapsed_vs_queued_pct` 为主线等各版本相对 `664d1c0` 的耗时变化，正值表示耗时增加。文件表中的 `rate_change_pct` 为相对北航的吞吐变化，正值表示更快。
+
 ## 公平性与适用范围
 
 - **原版** buaa 从 `41290d31543e3e092c146d0bfd266f3ea16b30ce` 导出，**当前** team 从 `3f6103ec974b562ebd057bfb4dad7d65851c889f` 导出。采用各自的默认内核及其必需的架构选项，不向两版内核插入计时代码。服务 ELF 由团队内核内嵌。每个架构只有一份普通应用，使用原版用户库，磁盘上的 init、sh 也来自原版。

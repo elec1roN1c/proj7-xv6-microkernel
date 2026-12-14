@@ -1,5 +1,13 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-14 · 合并后主线双架构性能复测
+
+受测 `317eafe`，与正式验收 `da80eea` 同一 src。北航 `41290d3`、改锁后 `c9e1654` 和主线同机交错六轮。252 条根盘样本、108 次写后重启通过。14 组吞吐中位数相对改锁后版本变化 −3.5% 至 +4.7%。单端 1 KiB 热读在 RISC-V、LoongArch 上分别为 3.820、8.160 MiB/s，较北航低 20.7%、41.4%。LoongArch 双端四字节覆写为 124.3 笔/秒，较北航低 70.9%。
+
+控制台另与等待前 `664d1c0` 比较，108 批均逐字节核验。主线每次写 1 B 输出 4 KiB，宿主耗时分别增加 118.8%、126.5%。在主线把 1 B 改为 32 B，耗时降低 56.3%、62.5%。这是应用负载对照，尚未改动生产 printf。已更新[实测报告与归档](../../tests/evidence/proj7-a-main-perf-1214/README.md)、[离线图表](../proj7-defense/performance-main.html)和[答辩问答](../proj7-defense/questions.md)。
+
+**下一步**　优先验证用户库 printf 在单次调用内按 32 B 组批，返回前刷完，复测提示符、短写、输入等待和输出换代。文件侧拆分小写排队、提交及确认成本，保留收据。对 RISC-V 单端四字节六轮均慢的现象追加复跑。
+
 ## 2026-12-14 · 正式复审 B、C 与合并后总验收
 
 **合并**　先审 [#19](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/19)（FAT32 已有范围覆写，`46357f6`），再将 [#20](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/20) 从 B 分支改到 main，按新合并树复验后合入（创建、首写，`f4d3f4d`）。[#18](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/18) 连同等待输入修复 `9df7ad5` 一起进入 `664d1c0`。

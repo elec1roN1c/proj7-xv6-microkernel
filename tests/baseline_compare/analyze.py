@@ -8,7 +8,7 @@ from statistics import median
 import struct
 import sys
 
-from run import BASE, CURRENT, READS, WRITES, require
+from run import BASE, CURRENT, HOT_READ, READS, WRITES, require
 
 
 def load(folder, arch):
@@ -16,7 +16,9 @@ def load(folder, arch):
     third = "candidate" if config.get("candidate") else "control"
     with (folder / "samples.csv").open() as f:
         rows = list(csv.DictReader(f))
-    require((config["arch"], config["base"], config["current"]) == (arch, BASE, CURRENT), config)
+    require((config["arch"], config["base"]) == (arch, BASE), config)
+    require(config["current"] == CURRENT or
+            (third == "candidate" and config["current"] == HOT_READ), config)
     groups = {c: {} for c in READS + WRITES}
     for row in rows:
         mode, chunk, clients = row["mode"], int(row["chunk"]), int(row["clients"])
@@ -52,15 +54,16 @@ def load(folder, arch):
             require([slot for slot, _ in order] == [1, 2, 3], key)
             orders.append(tuple(n for _, n in order))
         require(len(group) == 18 and set(orders) == set(permutations(("buaa", "team", third))), key)
-    return groups, config.get("candidate")
+    return groups, (config["current"], config.get("candidate"))
 
 
 def summary(folder):
     for arch in ("riscv", "loongarch"):
-        groups, candidate = load(folder / arch, arch)
+        groups, versions = load(folder / arch, arch)
         if arch == "riscv":
-            expected = candidate
-        require(candidate == expected, "candidate differs between architectures")
+            expected = versions
+        require(versions == expected, "versions differ between architectures")
+        _, candidate = versions
         for (mode, chunk, clients), group in groups.items():
             for name in ("buaa", "team", "candidate" if candidate else "control"):
                 rows = [group[i, name] for i in range(1, 7)]

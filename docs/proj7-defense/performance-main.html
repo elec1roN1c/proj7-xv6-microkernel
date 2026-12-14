@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>proj7 · 合并后双架构实测</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#122e39;background:#f5f6f2;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1190px;padding:32px 40px 24px;margin:auto}
+header,nav,.controls,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #b7c9c6;padding-bottom:12px;font-size:14px;letter-spacing:.08em}
+strong{color:#086657}
+nav{gap:4px}
+button{color:#163b43;background:#e5ebe8;border:0;border-radius:6px;padding:9px 18px;cursor:pointer;font:inherit;font-weight:600}
+button[aria-pressed=true]{background:#103b43;color:white}
+button:focus-visible{outline:3px solid #d1792e;outline-offset:2px}
+.controls{margin-top:24px}
+h1{font-size:clamp(24px,3vw,37px);letter-spacing:-.03em;line-height:1.3;margin:22px 0 8px}
+p{margin:8px 0 16px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;background:white;white-space:nowrap;width:100%;font-size:16px}
+th,td{text-align:right;padding:11px 13px;border-bottom:1px solid #e2e8e5}
+th{background:#e1e9e6;font-size:14px}
+td:first-child,th:first-child{text-align:left}
+td:nth-child(5){font-weight:700;color:#075f54}
+.track{background:#e8efed;display:inline-block;width:93px;border-radius:2px;margin-right:12px;vertical-align:middle}
+.track i{display:block;height:10px;background:#118673;border-radius:2px}
+td:last-child{font-weight:600}
+small,footer,details{font-size:14px;color:#476069}
+aside{border-left:4px solid #b86024;padding:12px 18px;background:#fff2e4;margin:18px 0}
+summary{cursor:pointer;font-weight:600;color:#0d5c53}
+details table{font-size:14px;margin:10px 0}
+footer{border-top:1px solid #b7c9c6;padding-top:12px;margin-top:18px}
+@media(max-width:700px){main{padding:18px 14px}button{font-size:14px;padding:8px 13px}td,th{padding:9px}table{font-size:14px}}
+</style>
+<main>
+<header><strong>PROJ7　/　合并后性能复测</strong><span>2026.12.14　·　主线 317eafe</span></header>
+<div class="controls">
+<nav aria-label="架构"><button data-arch="riscv">RISC-V</button><button data-arch="loongarch">LoongArch</button></nav>
+<nav aria-label="负载"><button data-mode="files">根盘文件</button><button data-mode="console">控制台输出</button></nav>
+</div>
+<section aria-live="polite">
+<h1 id="headline"></h1><p id="intro"></p>
+<div class="scroll"><table><thead id="titles"></thead><tbody id="rates"></tbody></table></div>
+<aside id="note"></aside>
+<details><summary>查看六轮波动与测量边界</summary>
+<div class="scroll"><table><thead id="extraTitles"></thead><tbody id="extra"></tbody></table></div>
+<p id="bounds"></p></details>
+</section>
+<footer><span>三核 QEMU 8.2.2　·　同架构同盘同应用　·　六种执行顺序</span><span>北航 41290d3　/　i7-14650HX</span></footer>
+</main>
+<script>
+const results = {
+  "riscv": {
+    "files": [
+      {
+        "label": "冷读 1 KiB",
+        "unit": "MiB/s",
+        "medians": [
+          "1.249",
+          "1.096",
+          "1.063"
+        ],
+        "ranges": [
+          "1.213 – 1.264",
+          "1.066 – 1.125",
+          "0.953 – 1.095"
+        ],
+        "b": -14.857663357491024,
+        "t": -3.0267413265332443,
+        "wins": 1
+      },
+      {
+        "label": "热读 512 B",
+        "unit": "MiB/s",
+        "medians": [
+          "2.874",
+          "2.033",
+          "2.001"
+        ],
+        "ranges": [
+          "2.799 – 2.991",
+          "1.909 – 2.106",
+          "1.920 – 2.042"
+        ],
+        "b": -30.36762344677276,
+        "t": -1.543229164531057,
+        "wins": 2
+      },
+      {
+        "label": "热读 1 KiB",
+        "unit": "MiB/s",
+        "medians": [
+          "4.816",
+          "3.866",
+          "3.820"
+        ],
+        "ranges": [
+          "4.587 – 5.065",
+          "3.636 – 4.031",
+          "3.551 – 3.924"
+        ],
+        "b": -20.6849860337437,
+        "t": -1.204338408783845,
+        "wins": 2
+      },
+      {
+        "label": "热读 1 KiB 双端",
+        "unit": "MiB/s",
+        "medians": [
+          "4.932",
+          "3.609",
+          "3.593"
+        ],
+        "ranges": [
+          "4.532 – 5.028",
+          "3.411 – 3.843",
+          "3.341 – 3.814"
+        ],
+        "b": -27.155943808761272,
+        "t": -0.44179975027593965,
+        "wins": 2
+      },
+      {
+        "label": "覆写 4 B",
+        "unit": "笔/秒",
+        "medians": [
+          "229.2",
+          "157.2",
+          "151.7"
+        ],
+        "ranges": [
+          "226.2 – 241.4",
+          "153.5 – 161.8",
+          "149.7 – 158.6"
+        ],
+        "b": -33.840396593947176,
+        "t": -3.537706100237059,
+        "wins": 0
+      },
+      {
+        "label": "覆写 4 B 双端",
+        "unit": "笔/秒",
+        "medians": [
+          "232.5",
+          "151.3",
+          "156.8"
+        ],
+        "ranges": [
+          "190.6 – 431.1",
+          "148.8 – 161.9",
+          "151.6 – 158.3"
+        ],
+        "b": -32.529199676604684,
+        "t": 3.6545235228738537,
+        "wins": 5
+      },
+      {
+        "label": "覆写 1 KiB",
+        "unit": "笔/秒",
+        "medians": [
+          "195.3",
+          "138.5",
+          "138.7"
+        ],
+        "ranges": [
+          "179.4 – 205.0",
+          "133.9 – 145.0",
+          "120.0 – 141.4"
+        ],
+        "b": -29.00221250739441,
+        "t": 0.12820358730951664,
+        "wins": 1
+      }
+    ],
+    "console": [
+      {
+        "label": "1 B",
+        "unit": "ms",
+        "medians": [
+          "720.54",
+          "775.61",
+          "1696.66"
+        ],
+        "ranges": [
+          "708.65 – 820.62",
+          "739.17 – 791.64",
+          "1671.73 – 1715.26"
+        ],
+        "b": 135.47109065357498,
+        "t": 118.7519,
+        "wins": 6,
+        "ratio": 2.286696227610281
+      },
+      {
+        "label": "32 B",
+        "unit": "ms",
+        "medians": [
+          "806.89",
+          "686.08",
+          "741.97"
+        ],
+        "ranges": [
+          "787.23 – 909.86",
+          "657.21 – 728.84",
+          "731.24 – 758.95"
+        ],
+        "b": -8.046448808676644,
+        "t": 8.1454,
+        "wins": 6
+      },
+      {
+        "label": "256 B",
+        "unit": "ms",
+        "medians": [
+          "766.90",
+          "680.16",
+          "714.60"
+        ],
+        "ranges": [
+          "751.24 – 783.25",
+          "659.53 – 700.15",
+          "699.99 – 732.39"
+        ],
+        "b": -6.820344290765945,
+        "t": 5.0633,
+        "wins": 6
+      }
+    ]
+  },
+  "loongarch": {
+    "files": [
+      {
+        "label": "冷读 1 KiB",
+        "unit": "MiB/s",
+        "medians": [
+          "2.861",
+          "1.998",
+          "1.976"
+        ],
+        "ranges": [
+          "2.446 – 3.010",
+          "1.813 – 2.129",
+          "1.670 – 2.077"
+        ],
+        "b": -30.948239079058702,
+        "t": -1.0898572187861832,
+        "wins": 2
+      },
+      {
+        "label": "热读 512 B",
+        "unit": "MiB/s",
+        "medians": [
+          "8.434",
+          "4.145",
+          "4.341"
+        ],
+        "ranges": [
+          "7.702 – 8.502",
+          "3.981 – 4.248",
+          "4.106 – 4.494"
+        ],
+        "b": -48.52426961901274,
+        "t": 4.741417130025716,
+        "wins": 6
+      },
+      {
+        "label": "热读 1 KiB",
+        "unit": "MiB/s",
+        "medians": [
+          "13.926",
+          "7.997",
+          "8.160"
+        ],
+        "ranges": [
+          "13.431 – 14.251",
+          "7.780 – 8.073",
+          "7.852 – 8.561"
+        ],
+        "b": -41.402175983088206,
+        "t": 2.047369254260545,
+        "wins": 5
+      },
+      {
+        "label": "热读 1 KiB 双端",
+        "unit": "MiB/s",
+        "medians": [
+          "13.883",
+          "7.446",
+          "7.664"
+        ],
+        "ranges": [
+          "12.822 – 14.294",
+          "7.206 – 7.778",
+          "7.107 – 7.869"
+        ],
+        "b": -44.79717601468051,
+        "t": 2.928259874852457,
+        "wins": 3
+      },
+      {
+        "label": "覆写 4 B",
+        "unit": "笔/秒",
+        "medians": [
+          "220.4",
+          "126.1",
+          "126.1"
+        ],
+        "ranges": [
+          "198.9 – 226.7",
+          "119.4 – 131.0",
+          "119.0 – 129.0"
+        ],
+        "b": -42.80528822831224,
+        "t": -0.0363393099801157,
+        "wins": 4
+      },
+      {
+        "label": "覆写 4 B 双端",
+        "unit": "笔/秒",
+        "medians": [
+          "427.0",
+          "124.6",
+          "124.3"
+        ],
+        "ranges": [
+          "406.6 – 470.3",
+          "118.5 – 131.0",
+          "119.4 – 129.8"
+        ],
+        "b": -70.88707815751849,
+        "t": -0.252388209536758,
+        "wins": 2
+      },
+      {
+        "label": "覆写 1 KiB",
+        "unit": "笔/秒",
+        "medians": [
+          "206.6",
+          "123.7",
+          "123.2"
+        ],
+        "ranges": [
+          "189.4 – 214.2",
+          "102.4 – 126.5",
+          "111.9 – 125.9"
+        ],
+        "b": -40.354976976836845,
+        "t": -0.38934951388713834,
+        "wins": 3
+      }
+    ],
+    "console": [
+      {
+        "label": "1 B",
+        "unit": "ms",
+        "medians": [
+          "193.27",
+          "279.52",
+          "633.02"
+        ],
+        "ranges": [
+          "180.43 – 208.00",
+          "209.59 – 294.46",
+          "616.93 – 730.31"
+        ],
+        "b": 227.52867850939532,
+        "t": 126.4672,
+        "wins": 6,
+        "ratio": 2.667818610923803
+      },
+      {
+        "label": "32 B",
+        "unit": "ms",
+        "medians": [
+          "190.42",
+          "240.51",
+          "237.28"
+        ],
+        "ranges": [
+          "177.52 – 206.21",
+          "208.64 – 251.02",
+          "223.67 – 258.31"
+        ],
+        "b": 24.608886354111846,
+        "t": -1.3443,
+        "wins": 4
+      },
+      {
+        "label": "256 B",
+        "unit": "ms",
+        "medians": [
+          "184.50",
+          "234.82",
+          "229.81"
+        ],
+        "ranges": [
+          "176.11 – 201.98",
+          "205.56 – 261.70",
+          "220.91 – 273.81"
+        ],
+        "b": 24.55724716272327,
+        "t": -2.1354,
+        "wins": 2
+      }
+    ]
+  }
+};
+let arch='riscv',mode='files';
+const by=id=>document.getElementById(id);
+const show=n=>n.toFixed(1)+'%';
+const change=n=>Math.abs(n)<0.05?n.toFixed(2)+'%':(n>0?'+':'')+show(n);
+function row(id,values,header=false){
+  const tr=by(id).insertRow();
+  for(const value of values){
+    const cell=document.createElement(header?'th':'td');
+    cell.textContent=value;
+    tr.appendChild(cell);
+  }
+  return tr;
+}
+function draw(){
+  const isFile=mode==='files',data=results[arch][mode];
+  for(const b of document.querySelectorAll('button'))
+    b.setAttribute('aria-pressed',b.dataset.arch===arch||b.dataset.mode===mode);
+  for(const id of ['titles','rates','extraTitles','extra']) by(id).replaceChildren();
+  const unit=isFile?'吞吐':'耗时';
+  const compare=isFile?'优化版':'等待前';
+  by('headline').textContent=isFile?
+    '1 KiB 单端热读保留了北航 '+show(100+data[2].b)+' 的吞吐':
+    '输出同样的 4 KiB，写入粒度影响多大？';
+  by('intro').textContent=isFile?
+    '六轮吞吐中位数，越高越好。优化版为合并前的 c9e1654，双端为两客户端合计。':
+    '宿主从放行到收到最后一个字节的耗时中位数，越低越好。等待前为 664d1c0，逐批核对全部字节。';
+  row('titles',[isFile?'根盘操作':'每次写入','单位','北航',compare,'主线',unit+'较北航',unit+'较'+compare],true);
+  row('extraTitles',['负载','北航范围',compare+'范围','主线范围',isFile?'主线吞吐较优化版高':'主线耗时较等待前长'],true);
+  for(const r of data){
+    const tr=row('rates',[r.label,r.unit,...r.medians,change(r.b),change(r.t)]);
+    if(isFile){
+      const bar=document.createElement('span');
+      bar.className='track';
+      const ink=document.createElement('i');
+      ink.style.width=Math.min(100,100+r.b)+'%';
+      bar.appendChild(ink);
+      tr.cells[5].prepend(bar);
+    }
+    row('extra',[r.label,...r.ranges,r.wins+'/6']);
+  }
+  by('note').textContent=isFile?
+    '单端四字节覆写每批 256 笔，北航设备写 1,536 次，主线 2,560 次。主线把数据和收据一同提交，随后单独确认。双端时北航可合并日志提交。':
+    '主线每次写 1 字节要调用 4,096 次，改成 32 字节只需 128 次。两者的宿主耗时比为 '+data[0].ratio.toFixed(2)+' 倍。服务仍会逐字节发送。';
+  by('bounds').textContent=isFile?
+    '读吞吐以 MiB/s 计，写以成功笔数/秒计。热读共 2 MiB，设备读写均为零。计时包含同步和进程回收，不能当作单次 IPC 延迟。':
+    '计入启动换行、串口传送和宿主读取，不含启动与装载。应用写入返回另用来宾 ticks 记录，不能从两种时钟直接相减。';
+}
+for(const b of document.querySelectorAll('button')) b.onclick=()=>{
+  if(b.dataset.arch) arch=b.dataset.arch;else mode=b.dataset.mode;
+  draw();
+};
+draw();
+</script>
+</html>
