@@ -1,4 +1,4 @@
-"""Recheck the timing probes and summarize mutually exclusive gate-held intervals."""
+"""Recheck WRITE/ACK timings and optional nested ACK intervals."""
 import argparse
 import csv
 import json
@@ -7,16 +7,25 @@ from statistics import median
 import struct
 import sys
 
-from run import BEFORE_PAIR, require
+from run import BEFORE_ACK, BEFORE_PAIR, require
 
 
 def summarize(root, arch):
     plain = json.loads((root / "fs" / arch / "build.json").read_text())
-    require(plain["current"] == BEFORE_PAIR and plain["candidate"] != BEFORE_PAIR, plain)
-    for stage, version, ops in (("base", BEFORE_PAIR, 10), ("paired", plain["candidate"], 9)):
+    detail = plain["current"] == BEFORE_ACK
+    require(plain["current"] in (BEFORE_PAIR, BEFORE_ACK) and
+            plain["candidate"] != plain["current"], plain)
+    if detail:
+        stages = (("old", BEFORE_ACK, 9, 10), ("new", plain["candidate"], 6, 7))
+    else:
+        stages = (("base", BEFORE_PAIR, 10, 10), ("paired", plain["candidate"], 9, 10))
+    for stage, version, ops, kib in stages:
         folder = root / stage / arch
         config = json.loads((folder / "build.json").read_text())
         require(config["arch"] == arch and config["candidate"] == version, config)
+        if detail:
+            require(config["current"] == version and config["cpus"] == plain["cpus"] and
+                    config["base"] == plain["base"], config)
         with (folder / "phases.csv").open() as f:
             rows = list(csv.DictReader(f))
         require(len(rows) == 6, folder)
@@ -30,7 +39,7 @@ def summarize(root, arch):
                 require((magic, state, req & 0xffffffff, off, size, rc) ==
                         (0x31525746, 2, n, 4*(n-1), 4, 4) and req >> 32 and ino > 1, row)
                 require(row["arch"] == arch and int(row["wr_operations"]) == ops*256
-                        and int(row["wr_bytes"]) == 2560*1024, row)
+                        and int(row["wr_bytes"]) == kib*256*1024, row)
                 wait, held, write, ack, other = (int(row[k]) for k in
                                                 ("wait", "held", "write", "ack", "other"))
                 require(min(wait, write, ack, other) > 0 and write + ack + other == held, row)
@@ -38,11 +47,21 @@ def summarize(root, arch):
                 log = (folder / f"{stem}.log").read_bytes()
                 reboot = (folder / f"{stem}.reboot.log").read_bytes()
                 marker = f"phases {wait} {held} {write} {ack}"
+                if detail:
+                    rpc, resolve, io, writes = (int(row[k]) for k in ("rpc", "resolve", "io", "ack_writes"))
+                    require(held - write > rpc > resolve > ack > io > 0 and writes == (ops-5)*256, row)
+                    marker += f" {rpc} {resolve} {io} {writes}"
                 require(log.count(b"phases ") == 1 and log.endswith(
                     f"pairbench write 4 {clients}\nREADY\n\n{marker}\n!\n verified\n$ ".encode()), row)
                 require(reboot.endswith(f"pairbench check 4 {clients}\nchecked\n$ ".encode()), row)
             record = dict(arch=arch, stage=stage, clients=clients)
-            for key in ("wait", "held", "write", "ack", "other"):
+            keys = ["wait", "held", "write", "ack", "other"]
+            if detail:
+                keys += ["rpc", "resolve", "io"]
+                record["io_pct_rpc"] = round(median(100*int(r["io"])/int(r["rpc"]) for r in group), 2)
+                record["rpc_outside_resolve_ticks_per_call"] = round(median(
+                    (int(r["rpc"]) - int(r["resolve"]))/256 for r in group), 2)
+            for key in keys:
                 record[key + "_ticks_per_call"] = round(median(int(r[key])/256 for r in group), 2)
                 if key != "held":
                     record[key + "_pct_held"] = round(median(

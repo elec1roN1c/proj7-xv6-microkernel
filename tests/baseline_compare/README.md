@@ -162,3 +162,29 @@ taskset -c "$cpus" python3 tests/baseline_compare/layout_probe.py "$out/scan" --
 - `probe` 只改 `43846a9` 临时内核。`inline` 和 `split` 代表端点内嵌数据或单独存放，后缀 1、2 表示每个进程预留的 KiB 数。四版均通过指针取数据，四轮轮换，每版各占一次每个顺位。`build.json` 记录改动前的内核，实际内核哈希见 `variants.json`。
 - `--layout-base` 仍由北航构建测试程序和初始盘。计时对象是 `unpaired`（合并写前）、`team`（`43846a9`）和 `candidate`。每个负载六轮覆盖全部排列。`rate_change_pct` 对比合并写前，`vs_team_pct` 对比上次主线。每组写均检查收据、重启内容和 EOF。复算还要求每笔设备写为 10、9、9 次且写量均为 10 KiB。
 - `scan` 在每种架构上交替两版的先后顺序，共八轮。`team` 为仅分离缓冲的版本，`candidate` 另缩短接收扫描。只读实验按架构、模式、块长、客户端数和版本分组，逐条计算 `calls × chunk × 10⁹ ÷ host_ns ÷ 2²⁰` 后取中位数，单位为 MiB/s。[本次数据与边界](../evidence/proj7-a-ipc-layout-1214/README.md)
+
+## 独立 ACK 的块写开销
+
+需要北航 `41290d3`、上版 `a15bec4` 和候选 `209eadb` 的历史。沿用本页开头的开发容器和 CPU 选择方法。同机串行跑，性能组与分段探针分开，结果保存在新建的 `$out` 下。
+
+```sh
+set -eu
+out=$(mktemp -d)
+echo "$out"
+cpus=4,6,8,10,12,14
+for pair in old:a15bec4 new:209eadb; do
+  for a in riscv loongarch; do
+    taskset -c "$cpus" python3 tests/baseline_compare/write_phases.py "$a" "${pair#*:}" "$out/${pair%:*}/$a" --ack-detail
+  done
+done
+for a in riscv loongarch; do
+  taskset -c "$cpus" python3 tests/baseline_compare/run.py "$a" "$out/fs/$a" --ack-base --candidate 209eadb
+done
+python3 tests/baseline_compare/analyze.py "$out/fs" > "$out/fs/summary.csv"
+python3 tests/baseline_compare/analyze_phases.py "$out" > "$out/phase-summary.csv"
+taskset -c "$cpus" python3 tests/baseline_compare/layout_probe.py "$out/read" --scan a15bec4 209eadb
+```
+
+`--ack-base` 比较北航、上版和本版。每架构三版共用一个应用和初始盘。`vs_team_pct` 的分母为上版，`rate_change_pct` 的分母为北航。上版每笔写要求 9 次设备写、10 KiB，本版要求 6 次、7 KiB。`--scan` 仅复测读取，按前节算法计算。
+
+`--ack-detail` 记录嵌套区间。`rpc` 是 ACK 的 `kipc_guarded` 往返，`resolve` 是服务端从调用 `resolve_write` 至再次取得请求锁，`ack` 从进入独占事务之前计至 `end_op` 返回，`io` 是这段中块写 `hal_disk_rw` 的累计耗时。`rpc - resolve` 包含调度、收发和服务入口等成本。`write` 仍只测原始 WRITE 的 `end_op`。各层不可相加。旧版日志合并实验不传 `--ack-detail`，仍只测 ACK 的 `end_op`。[实测与归档](../evidence/proj7-a-ack-1214/README.md)

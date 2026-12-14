@@ -24,3 +24,9 @@ python3 tests/file_block_handoff/run.py loongarch 43591c1 /tmp/joint-la
 `joint block` 最后一列是请求块数。核对换代前后同一设备、起始块和块数。合并版本中 `log-data` 必须观察到从块 3 开始的两块写，日志头与收据回写仍为单块。旧内核可在相同脚本中重跑单块对照。
 
 `partial-0` 和 `partial-1` 分别保留两个重做日志块中的一个。使用提交后的真实日志载荷替换未发布快照中的对应块，另一块清零。普通内核冷启动前后都要看到空日志头、旧数据 `seedDATA` 和空收据。该检查模拟单块落盘，不能替代实机断电或扇区撕裂测试。
+
+## 单次写回的 ACK
+
+针对 `209eadb`，把上面的提交替换为该版本并追加 `--ack`。也可通过 `python3 tests/integration/run.py riscv 209eadb /tmp/ack-rv --ack` 一起执行，LoongArch 使用单独目录。
+
+新增两次运行，都跳过 WRITE 首次安装块 1，选中 ACK 的第二次块 1 写入。`ack-before` 在发布 virtqueue 描述符前暂停，`ack-after` 在设备完成且中断已确认、尚未回复时暂停。此时日志必须为空，文件已为 `NEXTDATA`，盘上收据应分别为状态 1 和 2。各自冷启动验证后，在线换代应只重试该块，使用新 IPC 令牌。已确认的共享偏移读回 `DATA` 和 EOF。旧版仍有 ACK 日志操作，因此带 `--ack` 运行旧版应被拒绝。

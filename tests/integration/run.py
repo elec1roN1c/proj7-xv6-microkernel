@@ -24,6 +24,7 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("candidate")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--ack", action="store_true", help="include single-write ACK boundary tests")
     args = parser.parse_args()
     arch, out = args.arch, args.output.resolve()
     git = ["git", "rev-parse", "--verify", "--end-of-options"]
@@ -38,7 +39,7 @@ def main():
         run(f"tests/service/check_{backend}_read_route.py", out / "files")
     run("tests/exec_route/run.py", arch, sha, out / "exec")
     run("tests/ext2_overwrite/run.py", arch, sha, out / "ext2")
-    run("tests/file_block_handoff/run.py", arch, sha, out / "block")
+    run("tests/file_block_handoff/run.py", arch, sha, out / "block", *(["--ack"] if args.ack else []))
 
     with (out / "files/routes.csv").open() as table:
         rows = list(csv.DictReader(table))

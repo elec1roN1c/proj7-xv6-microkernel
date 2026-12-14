@@ -8,7 +8,7 @@ from statistics import median
 import struct
 import sys
 
-from run import BASE, BEFORE_LAYOUT, BEFORE_PAIR, CURRENT, HOT_READ, READS, WRITES, require
+from run import BASE, BEFORE_ACK, BEFORE_LAYOUT, BEFORE_PAIR, CURRENT, HOT_READ, READS, WRITES, require
 
 
 def load(folder, arch):
@@ -20,7 +20,7 @@ def load(folder, arch):
     first = "unpaired" if layout else "buaa"
     require((config["arch"], config["base"]) == (arch, BEFORE_PAIR if layout else BASE), config)
     require(config["current"] == CURRENT or
-            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR, BEFORE_LAYOUT)), config)
+            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR, BEFORE_LAYOUT, BEFORE_ACK)), config)
     groups = {c: {} for c in READS + WRITES}
     for row in rows:
         mode, chunk, clients = row["mode"], int(row["chunk"]), int(row["clients"])
@@ -40,7 +40,11 @@ def load(folder, arch):
                 require((magic, state, req & 0xffffffff, off, n, result) ==
                         (0x31525746, 2, count, (count-1)*chunk, chunk, chunk)
                         and req >> 32 and ino > 1, row)
-                if layout or (config["current"] == BEFORE_PAIR and chunk == 4):
+                if config["current"] == BEFORE_ACK:
+                    writes, kib = (6, 7) if name == "candidate" else (9, 10)
+                    require(int(row["wr_operations"]) == calls * writes and
+                            int(row["wr_bytes"]) == calls * kib * 1024, row)
+                elif layout or (config["current"] == BEFORE_PAIR and chunk == 4):
                     writes = 10 if name == ("unpaired" if layout else "team") else 9
                     require(int(row["wr_operations"]) == calls * writes and
                             int(row["wr_bytes"]) == calls * 10 * 1024, row)

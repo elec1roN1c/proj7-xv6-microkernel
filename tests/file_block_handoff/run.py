@@ -77,16 +77,20 @@ def snapshot(guest, disk, destination):
 
 def test_case(arch, kernel, normal, fixture, folder, target):
     folder.mkdir()
+    mode = folder.name if folder.name in ("ack-before", "ack-after") else "run"
+    marker = {"ack-before": "joint parked before ACK submit\n",
+              "ack-after": "joint parked after ACK completion\n",
+              "run": "joint parked post-kick before completion\n"}[mode]
     disk = folder / "disk.img"
     cut = folder / "cut.img"
     shutil.copyfile(fixture, disk)
     with Guest(arch, kernel, disk, folder / "run.log", cpus=3) as guest:
         guest.wait_for(b"\n$ ")
         start = len(guest.output)
-        guest.proc.stdin.write(f"joint run {target}\n".encode())
+        guest.proc.stdin.write(f"joint {mode} {target}\n".encode())
         guest.proc.stdin.flush()
         if target:
-            guest.wait_for(b"joint parked post-kick before completion\n")
+            guest.wait_for(marker.encode())
             snapshot(guest, disk, cut)
             guest.proc.stdin.write(b"go\n")
             guest.proc.stdin.flush()
@@ -112,7 +116,7 @@ def test_case(arch, kernel, normal, fixture, folder, target):
     acked = (MAGIC, 2, req, ino, 0, 4, 4)
     if target:
         require(old != new, "block generation stayed the same")
-        before, after = log.split("joint parked post-kick before completion\n")
+        before, after = log.split(marker)
         block_event = r"joint block (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)"
         writes = re.findall(block_event, before)
         last = tuple(map(int, writes[-1]))
@@ -131,9 +135,15 @@ def test_case(arch, kernel, normal, fixture, folder, target):
             f"joint map {new}",
             f"joint ready {new}",
             f"joint block {new} {fs} {retry[2]}",
-            f"joint file {fs} {app} 17924 {req}",
             "joint write 4",
         ]
+        ack_event = f"joint file {fs} {app} 17924 {req}"
+        if mode == "run":
+            events.insert(-1, ack_event)
+        else:
+            require(ack_event in before, "ACK not delivered before cut")
+            require(re.findall(block_event, log.split(ack_event)[1]) ==
+                    [writes[-1], tuple(map(str, retry))], "ACK must only write block 1 and retry it")
         positions = [after.index(e) for e in events]
         require(positions == sorted(positions), "invalid reset, retry or ACK order")
         dests, home, replay = disk_state(cut, ino)
@@ -142,10 +152,21 @@ def test_case(arch, kernel, normal, fixture, folder, target):
             f" journal={dests} home={home} replay={replay}",
             flush=True,
         )
-        require(
-            replay in [(b"seedDATA", (0,) * 7), (b"NEXTDATA", committed)],
-            "cut image contains an inconsistent file/receipt pair",
-        )
+        if mode == "run":
+            require(
+                replay in [(b"seedDATA", (0,) * 7), (b"NEXTDATA", committed)],
+                "cut image contains an inconsistent file/receipt pair",
+            )
+        else:
+            expected = committed if mode == "ack-before" else acked
+            require(not dests and home == replay == (b"NEXTDATA", expected),
+                    "wrong ACK boundary or pending journal")
+            with cut.open("rb") as old_disk, disk.open("rb") as new_disk:
+                old_disk.seek(BSIZE)
+                new_disk.seek(BSIZE)
+                block = bytearray(old_disk.read(BSIZE))
+                block[64 + 4] = 2
+                require(block == new_disk.read(BSIZE), "ACK changed other superblock bytes")
         if folder.name == "log-data":
             require(not dests and replay[0] == b"seedDATA", "first log write published too early")
         if folder.name == "home-receipt":
@@ -207,6 +228,7 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("candidate")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--ack", action="store_true", help="verify single-write ACK boundaries")
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True)
@@ -262,6 +284,9 @@ def main():
         ]:
             ino = test_case(args.arch, kernel, normal, fixture, out / name, target)
         partial_redo(args.arch, normal, out, logstart, ino)
+        if args.ack:
+            for name in ("ack-before", "ack-after"):
+                test_case(args.arch, kernel, normal, fixture, out / name, 1)
 
 
 if __name__ == "__main__":

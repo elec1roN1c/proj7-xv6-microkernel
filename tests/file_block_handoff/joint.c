@@ -38,7 +38,9 @@ main(int argc, char **argv)
   int fs = svc_lookup(SVC_FS);
   check(old > 0 && fs > 0);
   if(target){
-    struct ipc_msg m = { .op = SVC_BLOCK_ARM, .args = { target } };
+    int ack = strcmp(argv[1], "ack-before") == 0 ? 1 :
+              strcmp(argv[1], "ack-after") == 0 ? 2 : 0;
+    struct ipc_msg m = { .op = SVC_BLOCK_ARM, .args = { target, ack } };
     check(ipc_call(old, &m) == 0 && m.args[0] == 0);
   }
   int child = fork();
