@@ -20,9 +20,9 @@ index 19af084..f74b184 100644
 @@ -7,0 +8,2 @@
 +#include "svc.h"
 +#include "svcproxy.h"
-@@ -280,0 +283 @@ sys_ipc_recv(void)
+@@ -281,0 +284 @@ sys_ipc_recv(void)
 +      msg = first->msg;
-@@ -281,0 +285,8 @@ sys_ipc_recv(void)
+@@ -282,0 +286,8 @@ sys_ipc_recv(void)
 +      if(result == 0 && svc_role(p) == SVC_FS &&
 +         (msg.op == SVC_FILE_WRITE || msg.op == SVC_FILE_ACK || msg.op == SVC_FILE_STATUS))
 +        printf("joint file %d %d %d %lu %lu %lu\n",

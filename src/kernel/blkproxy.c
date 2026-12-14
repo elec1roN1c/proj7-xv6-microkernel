@@ -16,8 +16,8 @@
 // reads are idempotent and a retried write carries the same block
 // contents.  The final FS service decides the write-result semantics
 // with its own journal receipt.
-int
-block_rpc(struct buf *b, int write)
+static int
+transfer(uint dev, uint blockno, uchar *data, int count, int write)
 {
   struct proc *p = myproc();
   int restore_killed = 0;
@@ -44,9 +44,9 @@ block_rpc(struct buf *b, int write)
 
     struct ipc_msg msg = {
       .op = op,
-      .args = { b->dev, b->blockno, 1, 0 },
+      .args = { dev, blockno, count, 0 },
     };
-    int rc = kipc_guarded(pid, &msg, b->data, BSIZE, dir, 0);
+    int rc = kipc_guarded(pid, &msg, data, count * BSIZE, dir, 0);
     if(rc == IPC_UNDELIVERED)
       continue;
     if(rc == 0 && msg.op == op && msg.args[0] == 0){
@@ -69,4 +69,17 @@ block_rpc(struct buf *b, int write)
   }
   panic("block rpc");
   return -1;
+}
+
+int
+block_rpc(struct buf *b, int write)
+{
+  return transfer(b->dev, b->blockno, b->data, 1, write);
+}
+
+void
+block_write_pair(uint dev, uint blockno, uchar *data)
+{
+  _Static_assert(2 * BSIZE <= IPC_KERNEL_MAX, "journal pair exceeds IPC slot");
+  transfer(dev, blockno, data, 2, 1);
 }

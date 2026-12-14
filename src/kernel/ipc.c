@@ -20,7 +20,7 @@ static struct endpoint {
   int direction;
   int received;             // remains set if the receiver exits before reply
   int transferred;
-  char data[IPC_DATA_MAX];
+  char data[IPC_KERNEL_MAX];
 } endpoints[NPROC];
 static struct spinlock ipclock;
 static uint64 nexttoken;
@@ -174,7 +174,8 @@ kipc_guarded(int pid, struct ipc_msg *msg, void *buf, int size, int direction,
 {
   if(size == 0 && direction == 0)
     return call(pid, msg, IPC_TOKEN_KERNEL, 0, 0, 0, closed);
-  if(size <= 0 || size > IPC_DATA_MAX || !buf ||
+  if(!buf || size <= 0 ||
+     size > (direction == IPC_TO_SERVER ? IPC_KERNEL_MAX : IPC_DATA_MAX) ||
      (direction != IPC_TO_SERVER && direction != IPC_FROM_SERVER))
     return IPC_UNDELIVERED;
   return call(pid, msg, IPC_TOKEN_KERNEL, buf, size, direction, closed);
@@ -329,7 +330,7 @@ sys_ipc_data(void)
   argaddr(0, &request);
   argaddr(1, &addr);
   argint(2, &size);
-  if(!request || !addr || size <= 0 || size > IPC_DATA_MAX ||
+  if(!request || !addr || size <= 0 || size > IPC_KERNEL_MAX ||
      request >= p->sz || sizeof(msg) > p->sz - request ||
      addr >= p->sz || (uint64)size > p->sz - addr ||
      copyin(p->pagetable, (char *)&msg, request, sizeof(msg)) < 0)

@@ -156,11 +156,11 @@ def main():
             replace_once(cli, "writepoint(int point)\n{\n", "writepoint(int point)\n{\n  control_point = point;\n")
             replace_once(
                 svc,
-                "  int rc = blockio(write, block);",
+                "  int rc = blockio(write, block, bytes);",
                 "  int ctl = write && dev == FAT32DEV && m->args[3] == 2;\n"
                 "  if(ctl)\n"
                 "    logmsg(\"svcblock: control scratch read replaces write\\n\");\n"
-                "  int rc = blockio(ctl ? 0 : write, block);",
+                "  int rc = blockio(ctl ? 0 : write, block, bytes);",
             )
 
         commands = snapshot / "commands.txt"

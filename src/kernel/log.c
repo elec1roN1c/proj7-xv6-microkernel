@@ -210,15 +210,30 @@ static void
 write_log(void)
 {
   int tail;
+#ifdef USER_BLOCK
+  // One committer owns this scratch space. Only coalesce adjacent redo
+  // blocks, never the commit header or the subsequent home writes.
+  static uchar pair[2 * BSIZE];
+  int paired = log.exclusive && log.lh.n == 2;
+#endif
 
   for (tail = 0; tail < log.lh.n; tail++) {
     struct buf *to = bread(log.dev, log.start+tail+1); // log block
     struct buf *from = bread(log.dev, log.lh.block[tail]); // cache block
     memmove(to->data, from->data, BSIZE);
-    bwrite(to);  // write the log
+#ifdef USER_BLOCK
+    if(paired)
+      memmove(pair + tail * BSIZE, to->data, BSIZE);
+    else
+#endif
+      bwrite(to);
     brelse(from);
     brelse(to);
   }
+#ifdef USER_BLOCK
+  if(paired)
+    block_write_pair(log.dev, log.start + 1, pair);
+#endif
 }
 
 static void

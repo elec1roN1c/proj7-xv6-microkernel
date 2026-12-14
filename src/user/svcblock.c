@@ -17,7 +17,7 @@
 #define DATA_PAGE  4
 
 static struct dev_info info;
-static char bounce[BSIZE];
+static char bounce[2 * BSIZE];
 static uint16 used_seen;
 
 #ifdef ARCH_LOONGARCH
@@ -303,7 +303,7 @@ initdev(void)
 }
 
 static int
-blockio(int write, uint64 block)
+blockio(int write, uint64 block, int bytes)
 {
   struct virtio_blk_req *h = req();
   uint8 *st = (uint8*)(h + 1);
@@ -321,7 +321,7 @@ blockio(int write, uint64 block)
   d[0].flags = VRING_DESC_F_NEXT;
   d[0].next = 1;
   d[1].addr = info.dma_pa[DATA_PAGE];
-  d[1].len = BSIZE;
+  d[1].len = bytes;
   d[1].flags = (write ? 0 : VRING_DESC_F_WRITE) | VRING_DESC_F_NEXT;
   d[1].next = 2;
   d[2].addr = info.dma_pa[REQ_PAGE] + sizeof(struct virtio_blk_req);
@@ -368,8 +368,11 @@ handle(struct ipc_msg *m)
     m->args[1] = capacity();
     return 0;
   }
+  uint64 count = m->args[2];
+  int pair = m->op == SVC_BLOCK_WRITE && count == 2 &&
+             m->args[0] == ROOTDEV && m->args[1] < FSSIZE - 1;
   if((m->op != SVC_BLOCK_READ && m->op != SVC_BLOCK_WRITE) ||
-     m->args[2] != 1){
+     (count != 1 && !pair)){
     logmsg("svcblock: bad request\n");
     return -1;
   }
@@ -386,16 +389,18 @@ handle(struct ipc_msg *m)
   } else if(dev != ROOTDEV || block >= FSSIZE){
     return -1;
   }
+  _Static_assert(2 * BSIZE <= PG, "journal pair exceeds DMA page");
+  int bytes = count * BSIZE;
   if(write){
-    if(ipc_data(m, bounce, BSIZE) < 0){
+    if(ipc_data(m, bounce, bytes) < 0){
       logmsg("svcblock: write data\n");
       return -1;
     }
-    for(int i = 0; i < BSIZE; i++)
+    for(int i = 0; i < bytes; i++)
       data()[i] = bounce[i];
   }
 
-  int rc = blockio(write, block);
+  int rc = blockio(write, block, bytes);
   if(rc < 0){
     logmsg(rc == -2 ? "svcblock: transport\n" : "svcblock: device\n");
     return -1;
