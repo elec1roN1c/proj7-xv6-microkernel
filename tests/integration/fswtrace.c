@@ -233,9 +233,13 @@ __wrap_sys_ipc_reply(void)
     kexit(1);
     return -1;
   }
-  uint64 result = __real_sys_ipc_reply();
-  if(result == 0 && observed)
+  // Log before waking the caller, whose console writes can split a trace
+  // line. A failed delivery must invalidate the entire observation.
+  if(observed)
     trace("reply", &msg);
+  uint64 result = __real_sys_ipc_reply();
+  if(observed && result != 0)
+    panic("fswtrace: reply failed");
   return result;
 }
 
