@@ -43,3 +43,6 @@
 #define SYS_svc_log     42
 #define SYS_fs_read_block 43
 #define SYS_fs_write_request 44
+#define SYS_console_readlog 45
+#define SYS_console_input   46
+#define SYS_console_ctrl    47

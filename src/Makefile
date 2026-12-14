@@ -214,7 +214,7 @@ $(ULIB): $(ARCH_STAMP)
 
 # The baseline root partition is also used by usertests' disk-capacity cases.
 # Keep DWARF in the host .o files, outside these four guest test executables.
-$U/_ipctest $U/_svctest $U/_proxytest $U/_svcfiledemo $U/_blkprobe $U/_blkfault $U/_blkinflight: private LDFLAGS += --strip-debug
+$U/_ipctest $U/_svctest $U/_proxytest $U/_svcfiledemo $U/_blkprobe $U/_blkfault $U/_blkinflight $U/_consoletest $U/_coninflight: private LDFLAGS += --strip-debug
 
 _%: %.o $(ULIB) $(USER_LD)
 	$(LD) $(LDFLAGS) -T $(USER_LD) -o $@ $< $(ULIB)
@@ -256,6 +256,8 @@ mkfs/mkfat32: mkfs/mkfat32.c $K/param.h
 
 UPROGS=\
 	$U/_svctest\
+	$U/_consoletest\
+	$U/_coninflight\
 	$U/_svcfiledemo\
 	$U/_blkprobe\
 	$U/_blkfault\

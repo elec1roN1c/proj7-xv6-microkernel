@@ -371,6 +371,9 @@ mount_storm:
 block_svc:
 	$(call prepare_extended_case,block_svc)
 
+console_svc:
+	$(call prepare_extended_case,console_svc)
+
 loongarch_mount_lifecycle:
 	@$(MAKE) TEST_ARCH=loongarch mount_lifecycle
 
@@ -382,6 +385,9 @@ loongarch_mount_storm:
 
 loongarch_block_svc:
 	@$(MAKE) TEST_ARCH=loongarch block_svc
+
+loongarch_console_svc:
+	@$(MAKE) TEST_ARCH=loongarch console_svc
 
 test_public_vfs: public_vfs
 test_ext2: ext2
@@ -410,6 +416,7 @@ run:
 		remount_io) ARCH="$$TEST_ARCH" TEST_ARCH="$$TEST_ARCH" bash "tests/remount_io/run.sh" ;; \
 		mount_storm) ARCH="$$TEST_ARCH" TEST_ARCH="$$TEST_ARCH" bash "tests/mount_storm/run.sh" ;; \
 		block_svc) ARCH="$$TEST_ARCH" TEST_ARCH="$$TEST_ARCH" bash "tests/block_svc/run.sh" ;; \
+		console_svc) ARCH="$$TEST_ARCH" TEST_ARCH="$$TEST_ARCH" bash "tests/console_svc/run.sh" ;; \
 		*) echo "Unknown prepared test: $$TEST_NAME"; exit 1 ;; \
 	esac
 
@@ -418,6 +425,8 @@ verify-all:
 	@bash tests/run_all.sh
 	@bash tests/block_svc/run.sh riscv
 	@bash tests/block_svc/run.sh loongarch
+	@bash tests/console_svc/run.sh riscv
+	@bash tests/console_svc/run.sh loongarch
 	@bash tests/full_usertests.sh riscv
 	@bash tests/full_usertests.sh loongarch
 	@echo "verify-all: ALL GREEN"

@@ -1,0 +1,57 @@
+# console_svc
+
+proj7 C · issue #11 的控制台验收：输入、编辑回显、输出和换代恢复都在
+用户态 `SVC_CONSOLE` 中完成。
+
+## 负载
+
+`run.sh` 生成命令文件并送入 QEMU 串口：
+
+1. `echo CONSOLE_INPUT_BEFORE`：输入经服务进入内核行缓冲，输出经内核
+   环形缓冲由服务写出。
+2. `echo ZZZ` + 三个退格 + `EDIT_OK`：服务端行编辑与回显。
+3. `echo KILL` + `^U` + `echo KILL_OK`：整行删除。
+4. `consoletest`：普通进程不能 `dev_map` 控制台、不能注入输入或读内核
+   输出；随后杀死控制台服务，等待监管器换代，再输出标记。
+5. `echo CONSOLE_INPUT_AFTER`：换代后的输入输出仍然工作。
+
+## 运行
+
+```sh
+make console_svc && make run
+make loongarch_console_svc && make run
+# 或
+bash tests/console_svc/run.sh riscv
+bash tests/console_svc/run.sh loongarch
+```
+
+## 断言
+
+成功时串口包含两次 `svcconsole: mapped/ready`（初始与重启）、
+`CONSOLE_INPUT_BEFORE`、`EDIT_OK`、`KILL_OK`、`consoletest` 的四个标记、
+`CONSOLE_INPUT_AFTER`；不得出现普通进程越权成功的串或 `panic:`。
+
+原始日志在 `logs/<架构>.log`。
+
+## 已阻塞的输入等待者（issue #11）
+
+```sh
+python3 tests/console_svc/run_waiting.py riscv /tmp/waiting-rv
+python3 tests/console_svc/run_waiting.py loongarch /tmp/waiting-la
+```
+
+在临时构建中，读者持有行缓冲锁、即将睡眠时输出标记。宿主收到标记后用 `@` 触发旧服务退出。新代初始化 UART 后暂停，宿主发出 `OK` 和换行，确认三个字节均在接收队列中才继续。验收要求原读者一次读到这三个字节，服务 PID 改变，独立计数任务完成 64 次，随后 shell 仍可执行命令。只覆盖新代初始化 UART 后已入队的输入，不保证旧服务的半行、硬件 FIFO 尚未接收的字节或超出缓冲容量的输入。
+
+## 输出在途退出（issue #11）
+
+`run_inflight.py` 在临时副本中注入：服务写出 `KILLNOW` 前两个字节后退出，
+剩余字节留在内核环形缓冲，由新代补写。`coninflight` 同时用管道计数验证
+独立进程在停机期间继续运行。
+
+```sh
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-rv --arch riscv
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-la --arch loongarch
+```
+
+断言：`svcconsole: inflight exit`、`KILLNOW`、`RECOVERED`、`coninflight: PASS`
+各一次，计数=64。

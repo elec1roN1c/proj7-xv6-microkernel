@@ -20,7 +20,8 @@
 
 struct dev_info {
   uint64 mmio_va;    // mapped device register window
-  uint64 mmio_size;
+  uint32 mmio_off;   // register offset inside the first mapped page
+  uint32 mmio_size;
   uint64 dma_va;     // mapped DMA arena
   uint32 dma_pages;
   uint32 irq;

@@ -51,6 +51,7 @@ void            dev_init(void);
 void            dev_release(struct proc*);
 int             dev_ever_owned(int);
 void            dev_irq_post(int);
+void            dev_klog_post(void);
 void            dev_watchdog(void);
 
 // LoongArch platform helpers.

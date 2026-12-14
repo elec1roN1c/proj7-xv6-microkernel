@@ -1,5 +1,57 @@
 # C · 驱动与验证
 
+## 2026-12-13 · 控制台输出在途退出与字节核对
+
+按 issue #11 追加要求补充在途退出验收：测试构建的 `svcconsole` 写出
+`KILLNOW` 前两个字节后退出，剩余字节留在内核环形缓冲，由新代恰好补写
+一次；`coninflight` 另用管道让独立子进程计数 64 次，验证停机期间其他
+任务继续运行。
+
+过程中发现并修复一个真实恢复缺陷：服务原先一次从环形缓冲读 64 字节到
+本地再逐字节写，退出时本地剩余字节会丢失。现改为每次只从内核取 1 字节，
+退出后未写出的字节仍在缓冲中。
+
+结果：RISC-V 与 LoongArch 均 `KILLNOW` 出现 1 次、`RECOVERED` 1 次、
+计数 64、旧/新 PID 4→10。串口在
+[证据目录](../../tests/evidence/proj7-c-console-full/README.md)。
+
+**复跑**
+
+```sh
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-rv --arch riscv
+python3 tests/console_svc/run_inflight.py /tmp/c-inflight-la --arch loongarch
+```
+
+## 2026-12-12 · 控制台完整用户态（issue #11）
+
+`SVC_CONSOLE` 现在真正拥有 UART：读取输入、行编辑与回显、向 UART 写输出
+都在服务内完成。内核只保留输出环形缓冲 `klog` 与 `console_readlog`、
+`console_input` 行注入、`^P` 控制，以及 panic/早期启动的同步直写。
+
+**接口/系统调用**　新增 `console_readlog`（45）、`console_input`（46）、
+`console_ctrl`（47）；控制台服务用 `dev_map(DEV_CONSOLE)` 映射 UART 窗口。
+`dev_info` 增加 `mmio_off`，因为 16550 在 LoongArch 的物理地址
+`0x1fe001e0` 不在页首，页粒度映射必须带上页内偏移。
+`kernel/console.c` 的 `printf` 在服务就绪后写入环形缓冲（满则丢弃并计数），
+用户 `write()` 在缓冲满时等待；服务死亡时内核屏蔽 UART 中断、保留缓冲。
+
+**验证**　新增 `tests/console_svc`（`make console_svc` /
+`make loongarch_console_svc`，已加入 `verify-all`）。双架构覆盖：
+
+- 输入经服务进入行缓冲并输出；
+- 退格与 `^U` 整行删除在服务端编辑回显；
+- 杀死控制台服务、监管器换代后输入输出继续；
+- 普通进程不能 `dev_map` 控制台、读缓冲、注入输入或发控制键。
+
+RISC-V 与 LoongArch 均通过，原始串口在
+[证据目录](../../tests/evidence/proj7-c-console-full/README.md)。
+
+**边界**　panic 与用户态输出可能交织；服务停机期间输入受 16550 FIFO 限制，
+缓冲满时内核输出丢弃（有计数）。
+
+**AI 使用**　本轮由 Claude Code 按 issue #11 设计并实现，双架构 QEMU 验证；
+人工复核待补。
+
 ## 2026-12-10 · PR #8 复审修订
 
 A 复审发现写场景的判定盲点：如果第二个窗口的旧写和新代写都不改变临时块，
