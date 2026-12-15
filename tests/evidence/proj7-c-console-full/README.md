@@ -64,7 +64,7 @@ bash tests/console_svc/run.sh loongarch
 
 ## 等待输入期间服务退出
 
-`run_waitread.py` 在前台运行 `waitread`：程序杀死控制台服务，子进程阻塞在
+`run_waitread.py` 在前台运行 `consoletest waitread`：程序杀死控制台服务，子进程阻塞在
 `read(0)`；服务换代就绪后向串口输入一行，等待者必须返回该行完整字节。
 
 | 架构 | 旧/新 PID | 等待者返回 |
