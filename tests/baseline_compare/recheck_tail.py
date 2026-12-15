@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from run import HERE, build, require, sample
-from run_pair import PREVIOUS_PAIR, SERIAL, audit, instrument
+from run_pair import FULL_ACK, PREVIOUS_PAIR, SERIAL, audit, instrument
 
 
 def main():
@@ -16,6 +16,7 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("candidate")
     parser.add_argument("out", type=Path)
+    parser.add_argument("--sector-ack", action="store_true")
     args = parser.parse_args()
     arch, out = args.arch, args.out.resolve()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
@@ -27,8 +28,9 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, (out / "tail.csv").open("w", newline="") as f:
         work = Path(tmp)
         kernels, image, fixture = build(arch, work, out, sha, SERIAL, paired=True,
-                                        previous_pair=PREVIOUS_PAIR)
-        instrument(arch, {k: kernels[k] for k in order}, out, order)
+                                        previous_pair=FULL_ACK if args.sector_ack else PREVIOUS_PAIR,
+                                        sector_ack=args.sector_ack)
+        instrument(arch, {k: kernels[k] for k in order}, out, order, args.sector_ack)
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow("round name p95 p99 wr_operations wr_bytes wr_total_time_ns log".split())
         for i in range(1, 13):
@@ -36,7 +38,7 @@ def main():
                 log = out / f"tail-{i}-{name}.log"
                 row, = sample(arch, name, kernels[name], image, fixture, work, log,
                               [("write", 4, 1)], retry_harts=True)
-                require(audit(row, name, work / "trial.img", order, True) == 0, row)
+                require(audit(row, name, work / "trial.img", order, True, args.sector_ack) == 0, row)
                 line, = re.findall(r"ticks((?: \d+)+)\n", log.read_text())
                 ticks = sorted(map(int, line.split()))
                 require(len(ticks) == 256 and ticks[0] > 0, log)

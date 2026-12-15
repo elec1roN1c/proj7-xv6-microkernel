@@ -20,7 +20,7 @@ index 19af084..f74b184 100644
 @@ -7,0 +8,2 @@
 +#include "svc.h"
 +#include "svcproxy.h"
-@@ -280,4 +282,13 @@ sys_ipc_recv(void)
+@@ -280,4 +282,17 @@ sys_ipc_recv(void)
          first->state = DELIVERED;
        }
 +      msg = first->msg;
@@ -29,7 +29,11 @@ index 19af084..f74b184 100644
 +         (msg.op == SVC_FILE_WRITE || msg.op == SVC_FILE_ACK || msg.op == SVC_FILE_STATUS))
 +        printf("joint file %d %d %d %lu %lu %lu\n",
 +               p->pid, msg.sender, msg.op, msg.args[0], msg.args[1], msg.args[2]);
-+      if(result == 0 && svc_role(p) == SVC_BLOCK && msg.op == SVC_BLOCK_WRITE &&
++      int block_write = msg.op == SVC_BLOCK_WRITE;
++#ifdef PROJ7_SECTOR_ACK
++      block_write |= msg.op == SVC_BLOCK_ACK;
++#endif
++      if(result == 0 && svc_role(p) == SVC_BLOCK && block_write &&
 +         msg.sender == svc_lookup(SVC_FS))
 +        printf("joint block %d %d %lu %lu %lu %lu\n",
 +               p->pid, msg.sender, msg.token, msg.args[0], msg.args[1], msg.args[2]);

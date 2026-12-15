@@ -138,7 +138,7 @@ def run(arch, work, case, cut):
         (case / "io.json").write_text(json.dumps(stats, indent=2) + "\n")
 
 
-def verify(arch, work, case, cut, legacy=False):
+def verify(arch, work, case, cut, legacy=False, sector_ack=False):
     log = (case / "run.log").read_text()
     start, = re.findall(r"^pair start (\d+) (\d+) (\d+) (\d+)$", log, re.M)
     pids, inos = list(map(int, start[::2])), list(map(int, start[1::2]))
@@ -168,10 +168,12 @@ def verify(arch, work, case, cut, legacy=False):
     if cut == "ok":
         stats = json.loads((case / "io.json").read_text())
         before = stats.pop("before")
-        expected = [(3 if legacy else 1, 3), (1, 1), (3, 3), (1, 1), (1, 1), (1, 1)]
-        for (phase, after), (ops, kib) in zip(stats.items(), expected, strict=True):
+        ack_bytes = 512 if sector_ack else 1024
+        expected = [(3 if legacy else 1, 3072), (1, 1024), (3, 3072),
+                    (1, 1024), (1, ack_bytes), (1, ack_bytes)]
+        for (phase, after), (ops, size) in zip(stats.items(), expected, strict=True):
             delta = tuple(after[k]-before[k] for k in ("wr_operations", "wr_bytes"))
-            require(delta == (ops, kib*1024), (phase, delta))
+            require(delta == (ops, size), (phase, delta))
             print(arch, phase, delta)
             before = after
 
@@ -270,6 +272,7 @@ def main():
     parser.add_argument("candidate")
     parser.add_argument("out", type=Path)
     parser.add_argument("--legacy-redo", action="store_true", help="expect three separate redo writes")
+    parser.add_argument("--sector-ack", action="store_true")
     args = parser.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], cwd=HERE, text=True).strip()
@@ -278,14 +281,14 @@ def main():
     print(args.arch, sha, flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        build(args.arch, sha, out, work, probe)
+        build(args.arch, sha, out, work, probe, args.sector_ack)
         cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
         if not args.legacy_redo:
             cuts += ["kick", "reply"]
         for cut in cuts:
             case = out / cut
             run(args.arch, work, case, cut)
-            verify(args.arch, work, case, cut, args.legacy_redo)
+            verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack)
             print(args.arch, case.name, "PASS", flush=True)
         for target, window in [(0, "normal")] + [(i, w) for i in (1, 2) for w in WINDOWS]:
             case = out / f"shared-{target}-{window}"

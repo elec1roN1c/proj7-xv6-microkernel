@@ -42,7 +42,8 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=False, previous_pair=None):
+def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=False, previous_pair=None,
+          sector_ack=False):
     kernels = {}
     third = ("candidate", candidate) if candidate else ("control", CURRENT)
     versions = [("buaa", BASE), ("team", team), third]
@@ -58,7 +59,8 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
         src = tree / "src"
         cmd = ["make", "-j4", f"ARCH={arch}", "kernel/kernel"]
         if paired and name in ("candidate", "previous"):
-            cmd.append("CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES")
+            cmd.append("CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES"
+                       + (" -DPROJ7_SECTOR_ACK" if sector_ack and name == "candidate" else ""))
         if name == "control":
             # Diagnostic only. Preserve user block I/O, the shared gate and exec.
             path = src / "kernel/file.c"

@@ -14,6 +14,15 @@ static const struct sample {
   uint64 token, dev, block;
   long expected_sector;  // -1 means reject before touching data or the queue
 } cases[] = {
+#ifdef PROJ7_SECTOR_ACK
+  { SVC_BLOCK_ACK, IPC_TOKEN_KERNEL, ROOTDEV, 1, 2 },
+  { SVC_BLOCK_ACK, 0, ROOTDEV, 1, -1 },
+  { SVC_BLOCK_ACK, IPC_TOKEN_KERNEL, ROOTDEV, 2, -1 },
+  { SVC_BLOCK_ACK, IPC_TOKEN_KERNEL, EXT2DEV, 1, -1 },
+  { SVC_BLOCK_ACK, IPC_TOKEN_KERNEL, FAT32DEV, 1, -1 },
+#else
+  { SVC_BLOCK_ACK, IPC_TOKEN_KERNEL, ROOTDEV, 1, -1 },
+#endif
   { SVC_BLOCK_READ,  0, ROOTDEV,  0, 0 },
   { SVC_BLOCK_WRITE, 0, ROOTDEV,  0, -1 },
   { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, ROOTDEV, FSSIZE-1, 2*(FSSIZE-1) },
@@ -45,7 +54,8 @@ dev_kick(int dev)
 {
   assert(dev == DEV_BLOCK && cases[next].expected_sector >= 0);
   assert(req()->sector == (uint64)cases[next].expected_sector);
-  assert(req()->type == (cases[next].op == SVC_BLOCK_WRITE ? VIRTIO_BLK_T_OUT : VIRTIO_BLK_T_IN));
+  assert(req()->type == (cases[next].op == SVC_BLOCK_READ ? VIRTIO_BLK_T_IN : VIRTIO_BLK_T_OUT));
+  assert(desc()[1].len == (cases[next].op == SVC_BLOCK_ACK ? 512 : BSIZE));
   *(uint8 *)(req() + 1) = 0;
   used()->idx++;
   submissions++;
@@ -60,7 +70,7 @@ int svc_ready(void) { return 0; }
 int
 ipc_data(struct ipc_msg *msg, void *buf, int n)
 {
-  assert(cases[next].expected_sector >= 0 && n == BSIZE);
+  assert(cases[next].expected_sector >= 0 && n == (msg->op == SVC_BLOCK_ACK ? 512 : BSIZE));
   transfers++;
   return 0;
 }

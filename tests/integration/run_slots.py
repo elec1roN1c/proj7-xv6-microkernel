@@ -16,7 +16,7 @@ from journal.run import Guest, journal_header
 from service.audit_root_write import MAGIC, RECEIPT, read_block, require
 
 
-def build(arch, sha, out, work):
+def build(arch, sha, out, work, sector_ack):
     raw = subprocess.check_output(["git", "archive", sha, "src"], cwd=HERE.parents[1])
     with tarfile.open(fileobj=io.BytesIO(raw)) as files:
         files.extractall(work, filter="data")
@@ -29,7 +29,8 @@ def build(arch, sha, out, work):
     src = work / "src"
     for name in ("left", "right", "fresh"):
         (src / name).write_bytes(INITIAL + b"\n")
-    (work / "slots.mk").write_text("CFLAGS += -DPROJ7_DUAL_RECEIPTS\n")
+    flags = "-DPROJ7_DUAL_RECEIPTS" + (" -DPROJ7_SECTOR_ACK" if sector_ack else "")
+    (work / "slots.mk").write_text("CFLAGS += " + flags + "\n")
     make = ["make", "-j4", "ARCH=" + arch, "JOURNAL_RECOVERY_TEST=1",
             "-f", "Makefile", "-f", "../slots.mk",
             "UPROGS=user/_init user/_sh user/_cat user/_echo user/_journalrecover left right fresh"]
@@ -75,7 +76,7 @@ def live(arch, work, case, first):
     print(arch, case.name, "PASS", pair, records(swapped), records(final), flush=True)
 
 
-def exercise(arch, kernel, case, code, step, expected):
+def exercise(arch, kernel, case, code, step, expected, ack_bytes):
     previous = "reuse"
     disk = case / "disk.img"
     sock = kernel.parent / "slots.sock"
@@ -101,7 +102,8 @@ def exercise(arch, kernel, case, code, step, expected):
                     if before is not None:
                         ops = after["wr_operations"] - before["wr_operations"]
                         written = after["wr_bytes"] - before["wr_bytes"]
-                        want = {"one": (1, 1024), "reuse": (6, 7168), "both": (1, 1024)}
+                        want = {"one": (1, ack_bytes), "reuse": (6, 6144 + ack_bytes),
+                                "both": (1, ack_bytes)}
                         require((ops, written) == want.get(phase, (0, 0)), (phase, ops, written))
                         print(code, phase, "writes", ops, "bytes", written, records(sb), flush=True)
                     before = after
@@ -135,6 +137,7 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("candidate")
     parser.add_argument("out", type=Path)
+    parser.add_argument("--sector-ack", action="store_true")
     args = parser.parse_args()
     arch, out = args.arch, args.out.resolve()
     out.mkdir(parents=True)
@@ -143,7 +146,7 @@ def main():
     print(arch, sha, flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        make = build(arch, sha, out, work)
+        make = build(arch, sha, out, work, args.sector_ack)
         kernels = work / "src/kernel"
         for code in ("f0", "f1", "s0", "s1", "legacy"):
             case = out / code
@@ -168,7 +171,8 @@ def main():
             expected = records(pages[blocks.index(1)])
             require([r[1] for r in expected] == [1, 1], expected)
             for step in ("start", "finish"):
-                exercise(arch, kernels / "kernel-journal-recovery", case, code, step, expected)
+                exercise(arch, kernels / "kernel-journal-recovery", case, code, step, expected,
+                         512 if args.sector_ack else 1024)
             with Guest(arch, kernels / "kernel", disk, case / "final.log", cpus=3) as g:
                 g.wait_for(b"\n$ ")
                 data = b"AAAA456789XY\nBBB3456789XY\n" if code[0] == "f" else b"AAAABBB789XY\n0123456789XY\n"

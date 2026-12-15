@@ -10,12 +10,12 @@ from statistics import median
 import sys
 
 from run import BASE, require
-from run_pair import PREVIOUS_PAIR, SERIAL
+from run_pair import FULL_ACK, PREVIOUS_PAIR, SERIAL
 
 NAMES = ("buaa", "team", "previous", "candidate")
 
 
-def check_order(rows):
+def check_order(rows, sector_ack=False):
     groups = [(key, [r["name"] for r in group]) for key, group in
               groupby(rows, lambda r: (r["phase"], int(r["round"]), int(r["clients"])))]
     keys = [(phase, i, c) for phase in ("speed", "latency") for i in range(1, 9)
@@ -24,6 +24,10 @@ def check_order(rows):
     for phase in ("speed", "latency"):
         for clients in (1, 2):
             orders = [order for (p, _, c), order in groups if (p, c) == (phase, clients)]
+            if sector_ack:
+                pair = ["previous", "candidate"]
+                require(orders == [pair, pair[::-1], pair[::-1], pair]*2, orders)
+                continue
             require(all(Counter(seq) == Counter(NAMES) for seq in orders), orders)
             require(all(Counter(col) == Counter(NAMES*2) for col in zip(*orders)), orders)
             pairs = Counter(edge for order in orders for edge in pairwise(order))
@@ -33,18 +37,20 @@ def check_order(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    folder = parser.parse_args().folder
+    parser.add_argument("--sector-ack", action="store_true")
+    args = parser.parse_args()
+    folder = args.folder
     meta = json.loads((folder / "build.json").read_text())
     require((meta["base"], meta["current"], meta["previous_pair"]) ==
-            (BASE, SERIAL, PREVIOUS_PAIR), meta)
+            (BASE, SERIAL, FULL_ACK if args.sector_ack else PREVIOUS_PAIR), meta)
     with (folder / "samples.csv").open() as f:
         rows = list(csv.DictReader(f))
-    check_order(rows)
+    check_order(rows, args.sector_ack)
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow("arch clients kernel ops p95 p99 pooled_p99 p99_min p99_max "
                     "speed_pairs latency_pairs wr_ops wr_KiB write_ms".split())
     for clients in ("1", "2"):
-        for name in NAMES:
+        for name in NAMES[2:] if args.sector_ack else NAMES:
             batch = [r for r in rows if r["clients"] == clients and r["name"] == name]
             speed, timed = batch[:8], batch[8:]
             ticks = []
@@ -58,9 +64,10 @@ def main():
                 pairs = int(r["pairs"])
                 if name != "buaa":
                     cap = 128 if clients == "2" and name in ("previous", "candidate") else 0
-                    saving = 4 if name == "candidate" else 2
+                    saving = 4 if args.sector_ack or name == "candidate" else 2
+                    solo_kib = 1664 if args.sector_ack and name == "candidate" else 1792
                     require(0 <= pairs <= cap and int(r["wr_operations"]) == 1536-saving*pairs
-                            and int(r["wr_bytes"]) == (1792-4*pairs)*1024, log)
+                            and int(r["wr_bytes"]) == (solo_kib-4*pairs)*1024, log)
                 if r["phase"] == "speed":
                     require(float(r["ops"]) == round(256e9/int(r["host_ns"]), 2), log)
                 else:

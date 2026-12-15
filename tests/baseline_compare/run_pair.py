@@ -15,10 +15,11 @@ from write_phases import CLOCK, patch
 
 SERIAL = "cfa1f8876c5649301bf0df8399ec105d596ee22e"
 PREVIOUS_PAIR = "96b45bb9b9d8404fa6110ce34752dc88f327af0d"
+FULL_ACK = "6c0be5e986f4881b01145642ca0f4768da4233f8"
 FLAGS = "CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES"
 
 
-def instrument(arch, kernels, out, paired):
+def instrument(arch, kernels, out, paired, sector_ack=False):
     # One VM per batch. Only print once the last filewrite has returned.
     for name, kernel in kernels.items():
         src = kernel.parents[1]
@@ -46,13 +47,13 @@ def instrument(arch, kernels, out, paired):
   return filewrite(f, p, n);''')])
         cmd = ["make", "-j4", f"ARCH={arch}", "kernel/kernel"]
         if name in paired:
-            cmd.append(FLAGS)
+            cmd.append(FLAGS + (" -DPROJ7_SECTOR_ACK" if sector_ack and name == "candidate" else ""))
         with (out / f"{name}.latency.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
     (out / "latency.json").write_text(json.dumps({k: digest(v) for k, v in kernels.items()}, indent=2))
 
 
-def audit(row, name, disk, paired, redo):
+def audit(row, name, disk, paired, redo, sector_ack=False):
     calls = row["calls"]
     with disk.open("rb") as f:
         f.seek(1024+96)
@@ -64,9 +65,11 @@ def audit(row, name, disk, paired, redo):
     # A solo commit writes 7 KiB in 6 requests. Two different data blocks,
     # a shared receipt block and two ACKs write 10 KiB. Coalescing the
     # three redo blocks changes just the request count from 10 to 8.
-    saving = 4 if redo and name == "candidate" else 2
-    pairs = (calls*7*1024 - row["wr_bytes"]) // 4096
-    require(0 <= pairs <= calls//2 and row["wr_bytes"] == (calls*7-4*pairs)*1024
+    # Sector ACK saves half a KiB per call, independently of pairing.
+    saving = 4 if sector_ack or (redo and name == "candidate") else 2
+    solo_bytes = calls * (6656 if sector_ack and name == "candidate" else 7168)
+    pairs = (solo_bytes - row["wr_bytes"]) // 4096
+    require(0 <= pairs <= calls//2 and row["wr_bytes"] == solo_bytes-4096*pairs
             and row["wr_operations"] == calls*6-saving*pairs, row)
     if pairs:
         require(name in paired and row["clients"] == 2, row)
@@ -84,19 +87,26 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("candidate")
     parser.add_argument("out", type=Path)
-    parser.add_argument("--redo", action="store_true",
-                        help="compare coalesced redo against the previous paired kernel")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sector-ack", action="store_true",
+                      help="compare independent 512-byte and full-block ACKs")
+    mode.add_argument("--redo", action="store_true",
+                      help="compare coalesced redo against the previous paired kernel")
     args = parser.parse_args()
     paired = ("previous", "candidate")
     arch, out = args.arch, args.out.resolve()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], cwd=HERE, text=True).strip()
     out.mkdir(parents=True)
+    previous = FULL_ACK if args.sector_ack else PREVIOUS_PAIR if args.redo else None
     with tempfile.TemporaryDirectory() as tmp, (out / "samples.csv").open("w", newline="") as f:
         work = Path(tmp)
         kernels, image, fixture = build(arch, work, out, sha, SERIAL, paired=True,
-                                        previous_pair=PREVIOUS_PAIR if args.redo else None)
-        if args.redo:
+                                        previous_pair=previous, sector_ack=args.sector_ack)
+        if args.sector_ack:
+            kernels = {k: kernels[k] for k in paired}
+            orders = [paired, paired[::-1], paired[::-1], paired]*2
+        elif args.redo:
             # Two balanced four-round blocks. Each kernel occupies every
             # position twice and follows every other kernel twice.
             names = list(kernels)
@@ -106,12 +116,13 @@ def main():
             orders = list(permutations(kernels))
         for name in kernels:
             log = (out / f"{name}.build.log").read_text()
+            require(("-DPROJ7_SECTOR_ACK" in log) == (args.sector_ack and name == "candidate"), name)
             for flag in FLAGS.split("=")[1].split():
                 require((flag in log) == (name in paired), (name, flag))
         writer = None
         for phase in ("speed", "latency"):
             if phase == "latency":
-                instrument(arch, kernels, out, paired)
+                instrument(arch, kernels, out, paired, args.sector_ack)
             for number, order in enumerate(orders, 1):
                 for clients in (1, 2) if number % 2 else (2, 1):
                     for name in order:
@@ -119,7 +130,7 @@ def main():
                         row, = sample(arch, name, kernels[name], image, fixture, work, log,
                                       [("write", 4, clients)], retry_harts=True)
                         row.update(phase=phase, round=number, name=name, log=log.name,
-                                   pairs=audit(row, name, work / "trial.img", paired, args.redo),
+                                   pairs=audit(row, name, work / "trial.img", paired, args.redo, args.sector_ack),
                                    ops="", p95="", p99="")
                         if phase == "speed":
                             row["ops"] = round(row["calls"]*1e9/row["host_ns"], 2)
