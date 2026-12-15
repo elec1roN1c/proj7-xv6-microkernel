@@ -12,6 +12,8 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
+> **12 月 15 日 · 下一阶段**　[三人分工与验收表](docs/team-progress/next.md) · [A 的任务](docs/team-progress/a.md) · [B 的任务](docs/team-progress/b.md) · [C 的任务](docs/team-progress/c.md) · [#22 复审记录](tests/evidence/proj7-a-pr22-1215/README.md)
+
 ## 这 4 个字节写进去了吗？
 
 文件里已有 `head`。应用写入 `tail`，文件服务却在回复前退出。新服务接手后，内核用**同一个请求号**查询磁盘上的完成记录，决定 `write` 的返回值。再用共享偏移的另一个描述符写入 `!`，看它落在哪里。
@@ -118,9 +120,9 @@ make verify-all
 | [ELF 冷启动与服务换代](tests/exec_route/README.md) | [7 条记录](tests/evidence/proj7-a-integration-1213/riscv-exec.csv) | [7 条记录](tests/evidence/proj7-a-integration-1213/loongarch-exec.csv) |
 | 普通文件请求路径 | [42 条记录](tests/evidence/proj7-a-integration-1213/riscv-files.csv) | [42 条记录](tests/evidence/proj7-a-integration-1213/loongarch-files.csv) |
 
-**覆盖边界**　每个架构各有 7 项操作在应用侧成功，但缺少文件服务接收记录，涉及三个卷的创建、首次写入和 FAT32 覆写。控制台测试覆盖发送中断与恢复，输入等待仍待验证。
+**12 月 15 日更新**　[12 月 14 日验收](tests/evidence/proj7-a-integration-1214/README.md)已补齐早期缺失的 7 项接收记录，并通过控制台阻塞输入换代测试。[#22](tests/evidence/proj7-a-pr22-1215/README.md) 将三卷创建、首写、覆写共 9 项的接收与写入记录，以及创建和首写期间的服务换代纳入强制检查。关闭和重开等阶段仍由内核处理。
 
-**性能代价**　与北航基线同机、等缓存比较，当前实测版本在 84 组配对中吞吐均低于基线。单客户端覆写 4 字节时，RISC-V 的吞吐中位数从每秒 242.8 笔降至 136.3 笔，LoongArch 从 252.6 笔降至 129.9 笔。[原始样本与分析](tests/evidence/proj7-buaa-compare/README.md) · [离线图表](docs/proj7-defense/performance.html)
+**性能代价**　与北航基线同机、等缓存比较，当时的实测版本在 84 组配对中吞吐均低于基线。单客户端覆写 4 字节时，RISC-V 的吞吐中位数从每秒 242.8 笔降至 136.3 笔，LoongArch 从 252.6 笔降至 129.9 笔。[原始样本与分析](tests/evidence/proj7-buaa-compare/README.md) · [离线图表](docs/proj7-defense/performance.html)
 
 ## 项目与团队
 
