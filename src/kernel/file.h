@@ -14,6 +14,17 @@ struct file {
   short major;       // FD_DEVICE
 };
 
+#ifdef PROJ7_PAIR_WRITES
+struct write_offer {
+  struct file *file;
+  char *data;
+  uint count;
+  int joined;
+};
+struct write_offer *root_next_write(void);
+int fs_finish_pair(void);
+#endif
+
 #define major(dev)  ((dev) >> 16 & 0xFFFF)
 #define minor(dev)  ((dev) & 0xFFFF)
 #define	mkdev(m,n)  ((uint)((m)<<16| (n)))

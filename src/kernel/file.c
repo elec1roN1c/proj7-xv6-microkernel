@@ -27,6 +27,9 @@ static struct {
   // reacquire the single receipt slot ahead of an already queued writer.
   uint64 next_writer;
   uint64 serving;
+#ifdef PROJ7_PAIR_WRITES
+  struct write_offer *next;
+#endif
 } root_io;
 struct {
   struct spinlock lock;
@@ -57,13 +60,52 @@ root_io_enter(int write)
   release(&root_io.lock);
 }
 
+#ifdef PROJ7_PAIR_WRITES
+// Only the immediately following ticket can join. Its owner stays in this
+// frame until the current writer leaves, including during service recovery.
+static __attribute__((noinline)) int
+enter_overwrite(struct file *f, uint64 addr, int n)
+{
+  char bytes[BSIZE];
+  struct write_offer offer = { .file = f, .data = bytes, .count = n };
+  acquire(&root_io.lock);
+  uint64 ticket = root_io.next_writer++;
+  if(ticket != root_io.serving){
+    release(&root_io.lock);
+    int ready = copyin(myproc()->pagetable, bytes, addr, n) == 0;
+    acquire(&root_io.lock);
+    while(ticket != root_io.serving){
+      if(ready && ticket == root_io.serving + 1)
+        root_io.next = &offer;
+      sleep(&root_io, &root_io.lock);
+    }
+  }
+  while(root_io.readers)
+    sleep(&root_io, &root_io.lock);
+  release(&root_io.lock);
+  return offer.joined;
+}
+
+struct write_offer *
+root_next_write(void)
+{
+  acquire(&root_io.lock);
+  struct write_offer *next = root_io.next;
+  release(&root_io.lock);
+  return next;
+}
+#endif
+
 void
 root_io_leave(int write)
 {
   acquire(&root_io.lock);
-  if(write)
+  if(write){
+#ifdef PROJ7_PAIR_WRITES
+    root_io.next = 0;
+#endif
     root_io.serving++;
-  else
+  } else
     root_io.readers--;
   // A last reader can only unblock a queued writer. A writer may
   // also have readers waiting, even after serving its final ticket.
@@ -289,7 +331,16 @@ filewrite(struct file *f, uint64 addr, int n)
     int ext2 = f->ip->dev == EXT2DEV && f->ip->fstype == FS_EXT2;
     int fat32 = f->ip->dev == FAT32DEV && f->ip->fstype == FS_FAT32;
     if(root || ext2 || fat32){
-      root_io_enter(1);
+#ifdef PROJ7_PAIR_WRITES
+      if(root && n > 0 && n <= BSIZE){
+        if(enter_overwrite(f, addr, n)){
+          ret = fs_finish_pair();
+          root_io_leave(1);
+          return ret;
+        }
+      } else
+#endif
+        root_io_enter(1);
       ilock(f->ip);
       int first = f->ip->type == T_FILE && n > 0 && !f->off && !f->ip->size;
       uint block = 0;

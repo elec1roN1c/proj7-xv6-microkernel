@@ -152,8 +152,39 @@ fs_write_eligible(struct inode *ip, uint offset, uint count)
          offset / BSIZE * BSIZE < ip->size;
 }
 
+// The caller owns the exclusive transaction and the inode lock.
 static int
-commit_write(struct root_write *request, char *bytes)
+store_write(struct root_write *request, char *bytes)
+{
+  struct inode *ip = request->file->ip;
+  int written = vfs_writei(ip, 0, (uint64)bytes, request->offset, request->count);
+  if(written != request->count)
+    return SVC_NOT_COMMITTED;
+  struct receipt receipt = {
+    .magic = RECEIPT_MAGIC, .state = RECEIPT_COMMITTED,
+    .id = request->id, .inum = ip->inum, .offset = request->offset,
+    .count = request->count, .result = written,
+  };
+  write_receipt(request->slot, &receipt);
+  return written;
+}
+
+#ifdef PROJ7_PAIR_WRITES
+#ifndef PROJ7_DUAL_RECEIPTS
+#error PROJ7_PAIR_WRITES requires PROJ7_DUAL_RECEIPTS
+#endif
+static char peer_data[BSIZE];
+
+static int
+overwrite(struct file *file, uint count)
+{
+  struct inode *ip = file->ip;
+  return fs_write_eligible(ip, file->off, count) && count <= ip->size - file->off;
+}
+#endif
+
+static int
+commit_write(struct root_write *request, struct root_write *peer)
 {
   struct inode *ip = request->file->ip;
   int result = SVC_NOT_COMMITTED;
@@ -162,24 +193,30 @@ commit_write(struct root_write *request, char *bytes)
   struct receipts table;
   read_receipts(&table);
   if(!valid_table(&table) || table.slot[request->slot].state == RECEIPT_COMMITTED ||
-     table.slot[0].id == request->id || table.slot[1].id == request->id){
+     table.slot[0].id == request->id || table.slot[1].id == request->id ||
+     (peer && (table.slot[1].state == RECEIPT_COMMITTED ||
+               table.slot[0].id == peer->id || table.slot[1].id == peer->id))){
     end_op();
     return SVC_RESULT_UNKNOWN;
   }
 #endif
   ilock(ip);
-  if(fs_write_eligible(ip, request->offset, request->count)){
-    int written = vfs_writei(ip, 0, (uint64)bytes, request->offset, request->count);
-    if(written == request->count){
-      struct receipt receipt = {
-        .magic = RECEIPT_MAGIC, .state = RECEIPT_COMMITTED,
-        .id = request->id, .inum = ip->inum, .offset = request->offset,
-        .count = request->count, .result = written,
-      };
-      write_receipt(request->slot, &receipt);
-      result = written;
+#ifdef PROJ7_PAIR_WRITES
+  if(peer){
+    struct inode *other = peer->file->ip;
+    ilock(other);
+    // Neither write can allocate or fault after both checks. xv6 has no
+    // transaction rollback, so never publish an unexpected partial write.
+    if(overwrite(request->file, request->count) && overwrite(peer->file, peer->count)){
+      result = store_write(request, snapshot);
+      if(result != request->count || store_write(peer, peer_data) != peer->count)
+        panic("short paired overwrite");
     }
-  }
+    iunlock(other);
+  } else
+#endif
+  if(fs_write_eligible(ip, request->offset, request->count))
+    result = store_write(request, snapshot);
   iunlock(ip);
   end_op();
   return result;
@@ -316,17 +353,34 @@ sys_fs_write_request(void)
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
   }
+  struct root_write *peer = 0;
+#ifdef PROJ7_PAIR_WRITES
+  if(size && msg.args[3]){
+    peer = &pending[1];
+    if(request != &pending[0] || !peer->file || peer->id != msg.args[3] ||
+       peer->caller != msg.sender || peer->active || peer->started){
+      release(&request_lock);
+      return SVC_RESULT_UNKNOWN;
+    }
+    peer->active = peer->started = 1;
+  }
+#endif
   request->active = 1;
   if(size)
     request->started = 1;
   release(&request_lock);
 
-  int result = size ? commit_write(request, snapshot) :
+  int result = size ? commit_write(request, peer) :
                      resolve_write(request, msg.op, (long)msg.args[3]);
 
   acquire(&request_lock);
   if(size)
     request->written = result;
+  if(peer){
+    peer->written = result > 0 ? (int)peer->count : result;
+    peer->active = 0;
+    wakeup(peer);
+  }
   request->active = 0;
   wakeup(request);
   release(&request_lock);
@@ -334,14 +388,14 @@ sys_fs_write_request(void)
 }
 
 static int
-exchange(struct root_write *request, int op, int expected, char *data)
+exchange(struct root_write *request, int op, uint64 arg3, char *data)
 {
   for(;;){
     int pid = svc_wait_ready(SVC_FS);
     if(pid < 0 || killed(myproc()))
       return op == SVC_FILE_WRITE ? SVC_NOT_COMMITTED : SVC_RESULT_UNKNOWN;
     struct ipc_msg msg = {
-      .op = op, .args = {request->id, request->offset, request->count, (long)expected},
+      .op = op, .args = {request->id, request->offset, request->count, arg3},
     };
     int size = data ? request->count : 0;
     int rc = kipc_guarded(pid, &msg, data, size, data ? IPC_TO_SERVER : 0, 0);
@@ -489,35 +543,84 @@ select_slot(struct file *file)
   return -1;
 }
 
-int
-fs_write_request(struct file *file, uint64 addr, int count)
+static struct root_write *
+register_write(struct file *file, int count, int slot)
 {
-  char data[BSIZE];
-  struct proc *p = myproc();
-  int slot = select_slot(file);
-  if(slot < 0)
-    return SVC_RESULT_UNKNOWN;
-  if(copyin(p->pagetable, data, addr, count) < 0)
-    return -1;
   if(!file->write_key){
     if(last_key == 0xffffffffU)
-      return -1;
+      return 0;
     file->write_key = ++last_key;
   }
   if(file->write_serial == 0xffffffffU)
-    return -1;
+    return 0;
   filedup(file);
   acquire(&request_lock);
   struct root_write *request = &pending[slot];
   *request = (struct root_write){
     .slot = slot,
     .file = file, .id = ((uint64)file->write_key << 32) | ++file->write_serial,
-    .caller = p->pid, .offset = file->off, .count = count,
+    .caller = myproc()->pid, .offset = file->off, .count = count,
     .decision = SVC_RESULT_UNKNOWN,
   };
   release(&request_lock);
+  return request;
+}
 
-  int result = exchange(request, SVC_FILE_WRITE, 0, data);
+#ifdef PROJ7_PAIR_WRITES
+// The first ticket sends one guarded WRITE. The second ticket later gets
+// its own result by ID, even if the original service never replied.
+static uint64
+join_next(struct root_write *leader)
+{
+  struct write_offer *next = root_next_write();
+  if(!next || leader->slot || pending[1].file || next->file->ip == leader->file->ip)
+    return 0;
+  struct receipts table;
+  read_receipts(&table);
+  if(!valid_table(&table) || table.slot[1].state == RECEIPT_COMMITTED)
+    return 0;
+  ilock(leader->file->ip);
+  int ok = overwrite(leader->file, leader->count);
+  iunlock(leader->file->ip);
+  ilock(next->file->ip);
+  ok = ok && overwrite(next->file, next->count);
+  iunlock(next->file->ip);
+  if(!ok)
+    return 0;
+
+  struct root_write *peer = register_write(next->file, next->count, 1);
+  if(!peer)
+    return 0;
+  memmove(peer_data, next->data, next->count);
+  next->joined = 1;
+  return peer->id;
+}
+
+int
+fs_finish_pair(void)
+{
+  int result = finish_write(&pending[1], SVC_RESULT_UNKNOWN);
+  return result == SVC_NOT_COMMITTED ? -1 : result;
+}
+#endif
+
+int
+fs_write_request(struct file *file, uint64 addr, int count)
+{
+  char data[BSIZE];
+  int slot = select_slot(file);
+  if(slot < 0)
+    return SVC_RESULT_UNKNOWN;
+  if(copyin(myproc()->pagetable, data, addr, count) < 0)
+    return -1;
+  struct root_write *request = register_write(file, count, slot);
+  if(!request)
+    return -1;
+  uint64 peer = 0;
+#ifdef PROJ7_PAIR_WRITES
+  peer = join_next(request);
+#endif
+  int result = exchange(request, SVC_FILE_WRITE, peer, data);
   result = finish_write(request, result);
   return result == SVC_NOT_COMMITTED ? -1 : result;
 }
