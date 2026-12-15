@@ -1,0 +1,12 @@
+loongarch ok accepted
+loongarch wr_bytes rejected
+loongarch wr_operations rejected
+loongarch p99 rejected
+loongarch order rejected
+loongarch missing rejected
+riscv ok accepted
+riscv wr_bytes rejected
+riscv wr_operations rejected
+riscv p99 rejected
+riscv order rejected
+riscv missing rejected

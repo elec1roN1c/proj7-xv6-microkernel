@@ -1,0 +1,178 @@
+loongarch 18375892277b025d52b45bd8c4a4e735a5d57fef
+loongarch staged (1, 3072)
+loongarch published (1, 1024)
+loongarch installed (3, 3072)
+loongarch commit (1, 1024)
+loongarch ack (1, 512)
+loongarch second (1, 512)
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch ok PASS
+cut.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+final-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+final-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+loongarch before PASS
+disk.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+discard-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+discard-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+loongarch staged PASS
+replay-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+replay-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+repeat-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+repeat-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch published PASS
+replay-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+replay-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+repeat-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+repeat-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch installed PASS
+cut.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+reuse.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+reuse.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+blocked-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+blocked-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch reuse-commit PASS
+loongarch commit PASS
+cut.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+reused-reboot.img: data=CCCC456789XY receipt=(827479878, 2, 17179869185, 16, 0, 3, 3) log_count=0
+reused-reboot.img: data=DDD3456789XY receipt=(827479878, 2, 17179869185, 16, 0, 3, 3) log_count=0
+loongarch reuse-ack PASS
+loongarch ack PASS
+cut.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch second PASS
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch kick PASS
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch reply PASS
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch ack1-kick PASS
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch ack1-reply PASS
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch ack2-kick PASS
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch ack2-reply PASS
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-0-normal PASS
+1-before.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-settled.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+loongarch shared-1-before PASS
+1-commit.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-1-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-1-ack PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-before.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch shared-2-before PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-commit.img: data=AAAABBB789XY receipt=(827479878, 1, 4294967298, 15, 4, 3, 3) log_count=0
+cut-reboot.img: data=AAAABBB789XY receipt=(827479878, 1, 4294967298, 15, 4, 3, 3) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-2-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+cut-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+2-settled.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-2-ack PASS
+loongarch 18375892277b025d52b45bd8c4a4e735a5d57fef
+f0 full writes 0 bytes 0 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3))
+f0 one writes 1 bytes 512 ((827479878, 2, 4294967297, 15, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3))
+f0 duplicate writes 0 bytes 0 ((827479878, 2, 4294967297, 15, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3))
+f0 reuse writes 6 bytes 6656 ((827479878, 2, 12884901889, 17, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3))
+f0 late writes 0 bytes 0 ((827479878, 2, 12884901889, 17, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3))
+f0 both writes 1 bytes 512 ((827479878, 2, 12884901889, 17, 0, 4, 4), (827479878, 2, 8589934593, 16, 0, 3, 3))
+loongarch f0 PASS
+f1 full writes 0 bytes 0 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3))
+f1 one writes 1 bytes 512 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 2, 8589934593, 16, 0, 3, 3))
+f1 duplicate writes 0 bytes 0 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 2, 8589934593, 16, 0, 3, 3))
+f1 reuse writes 6 bytes 6656 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 2, 12884901889, 17, 0, 4, 4))
+f1 late writes 0 bytes 0 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 2, 12884901889, 17, 0, 4, 4))
+f1 both writes 1 bytes 512 ((827479878, 2, 4294967297, 15, 0, 4, 4), (827479878, 2, 12884901889, 17, 0, 4, 4))
+loongarch f1 PASS
+s0 full writes 0 bytes 0 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 1, 4294967298, 15, 4, 3, 3))
+s0 one writes 1 bytes 512 ((827479878, 2, 4294967297, 15, 0, 4, 4), (827479878, 1, 4294967298, 15, 4, 3, 3))
+s0 duplicate writes 0 bytes 0 ((827479878, 2, 4294967297, 15, 0, 4, 4), (827479878, 1, 4294967298, 15, 4, 3, 3))
+s0 reuse writes 6 bytes 6656 ((827479878, 2, 8589934593, 17, 0, 4, 4), (827479878, 1, 4294967298, 15, 4, 3, 3))
+s0 late writes 0 bytes 0 ((827479878, 2, 8589934593, 17, 0, 4, 4), (827479878, 1, 4294967298, 15, 4, 3, 3))
+s0 both writes 1 bytes 512 ((827479878, 2, 8589934593, 17, 0, 4, 4), (827479878, 2, 4294967298, 15, 4, 3, 3))
+loongarch s0 PASS
+s1 full writes 0 bytes 0 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 1, 4294967298, 15, 4, 3, 3))
+s1 one writes 1 bytes 512 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 2, 4294967298, 15, 4, 3, 3))
+s1 duplicate writes 0 bytes 0 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 2, 4294967298, 15, 4, 3, 3))
+s1 reuse writes 6 bytes 6656 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 2, 8589934593, 17, 0, 4, 4))
+s1 late writes 0 bytes 0 ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 2, 8589934593, 17, 0, 4, 4))
+s1 both writes 1 bytes 512 ((827479878, 2, 4294967297, 15, 0, 4, 4), (827479878, 2, 8589934593, 17, 0, 4, 4))
+loongarch s1 PASS
+loongarch legacy PASS ((827479878, 2, 8589934593, 16, 0, 3, 3), (0, 0, 0, 0, 0, 0, 0)) ((827479878, 2, 12884901889, 19, 4, 1, 1), (0, 0, 0, 0, 0, 0, 0))
+loongarch live0 PASS ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3)) ((827479878, 1, 12884901889, 17, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3)) ((827479878, 2, 12884901889, 17, 0, 4, 4), (827479878, 2, 8589934593, 16, 0, 3, 3))
+loongarch live1 PASS ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 1, 8589934593, 16, 0, 3, 3)) ((827479878, 1, 4294967297, 15, 0, 4, 4), (827479878, 1, 12884901889, 17, 0, 4, 4)) ((827479878, 2, 4294967297, 15, 0, 4, 4), (827479878, 2, 12884901889, 17, 0, 4, 4))

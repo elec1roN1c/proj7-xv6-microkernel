@@ -1,0 +1,4 @@
+PASS: write authority, region limits, sector mapping and stale reply
+PASS: write authority, region limits, sector mapping and stale reply
+PASS: write authority, region limits, sector mapping and stale reply
+PASS: write authority, region limits, sector mapping and stale reply

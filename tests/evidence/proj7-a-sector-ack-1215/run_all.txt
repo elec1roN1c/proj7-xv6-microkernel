@@ -1,0 +1,45 @@
+===== test_baseline : 2026-12-15T07:20:32+00:00 =====
+test_baseline            PASS
+===== public_vfs : 2026-12-15T07:21:26+00:00 =====
+public_vfs               PASS
+===== ext2 : 2026-12-15T07:21:41+00:00 =====
+ext2                     PASS
+===== fat32 : 2026-12-15T07:22:09+00:00 =====
+fat32                    PASS
+===== error : 2026-12-15T07:22:38+00:00 =====
+error                    PASS
+===== semantics : 2026-12-15T07:23:06+00:00 =====
+semantics                PASS
+===== persist : 2026-12-15T07:23:52+00:00 =====
+persist                  PASS
+===== smp : 2026-12-15T07:24:26+00:00 =====
+smp                      PASS
+===== mount_lifecycle : 2026-12-15T07:25:42+00:00 =====
+mount_lifecycle          PASS
+===== remount_io : 2026-12-15T07:26:32+00:00 =====
+remount_io               PASS
+===== mount_storm : 2026-12-15T07:27:35+00:00 =====
+mount_storm              PASS
+===== loongarch_baseline : 2026-12-15T07:27:59+00:00 =====
+loongarch_baseline       PASS
+===== loongarch_public_vfs : 2026-12-15T07:29:09+00:00 =====
+loongarch_public_vfs     PASS
+===== loongarch_ext2 : 2026-12-15T07:29:25+00:00 =====
+loongarch_ext2           PASS
+===== loongarch_fat32 : 2026-12-15T07:29:56+00:00 =====
+loongarch_fat32          PASS
+===== loongarch_error : 2026-12-15T07:30:25+00:00 =====
+loongarch_error          PASS
+===== loongarch_semantics : 2026-12-15T07:30:52+00:00 =====
+loongarch_semantics      PASS
+===== loongarch_persist : 2026-12-15T07:31:37+00:00 =====
+loongarch_persist        PASS
+===== loongarch_smp : 2026-12-15T07:32:13+00:00 =====
+loongarch_smp            PASS
+===== loongarch_mount_lifecycle : 2026-12-15T07:33:36+00:00 =====
+loongarch_mount_lifecycle PASS
+===== loongarch_remount_io : 2026-12-15T07:34:26+00:00 =====
+loongarch_remount_io     PASS
+===== loongarch_mount_storm : 2026-12-15T07:35:35+00:00 =====
+loongarch_mount_storm    PASS
+run_all: PASS (22/22)
