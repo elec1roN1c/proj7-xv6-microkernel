@@ -74,6 +74,59 @@ def inspect(raw, backend, dev, boot, traced):
     return rows
 
 
+def check_create_exits(lines, dev, log):
+    actors, = [line for line in lines if line.startswith("route actors ")]
+    app, fs, blk = map(int, actors.split()[2:])
+    active = {app, fs, blk}
+    if len(active) != 3 or min(active) <= 0:
+        raise ValueError(f"invalid initial PIDs: {log}")
+    # Skip exec reads before the guest identifies its actors. Each cut must
+    # belong to the immediately preceding request and precede its handoff.
+    lines = lines[lines.index(actors)+1:]
+    created, reopened = [line for line in lines if line.startswith("route inode ")]
+    inode = int(created.split()[-1])
+    if inode <= 0 or created != f"route inode {dev} {inode}" or reopened != created:
+        raise ValueError(f"wrong file after reopen: {log}")
+    events = [line for line in lines
+              if line.startswith(("route token ", "route fs ", "mutation "))]
+    if len(events) != 17:
+        raise ValueError(f"expected four requests, exits and replacements, then a read: {log}")
+    tokens = set()
+    for i, (op, result) in enumerate(((0x4607, -1), (0x4607, 0), (0x4608, -1), (0x4608, 8))):
+        token_line, request, cut, handoff = events[4*i:4*i+4]
+        token = int(token_line.split()[-1])
+        new = int(handoff.split()[-1])
+        fields = request.split()
+        if (token_line != f"route token {token}" or not (1 << 63 <= token < 1 << 64) or token in tokens or
+                len(fields) != 8 or fields[:6] != ["route", "fs", str(fs), str(app), str(op), str(dev)] or
+                int(fields[6]) <= 0 or int(fields[7]) != (14 if i < 2 else 8) or
+                cut != f"mutation cut {i} {fs} {op} {token} {result}" or
+                handoff != f"mutation replacement {fs} {new}" or new <= 0 or new in active):
+            raise ValueError(f"incorrect request, exit or replacement at step {i}: {log}")
+        if i == 0:
+            parent = fields[6]
+        if fields[6] != (parent if i < 2 else str(inode)):
+            raise ValueError(f"wrong parent or first-write inode at step {i}: {log}")
+        if i == 3:
+            writer = fs
+            first_write = lines[lines.index(request)+1:lines.index(cut)]
+        tokens.add(token)
+        active.add(new)
+        fs = new
+    read = events[-1].split()
+    if len(read) != 8 or read[:5] != ["route", "fs", str(fs), str(app), str(dev)] or read[-1] != "8":
+        raise ValueError(f"final read did not reach the replacement service: {log}")
+    if dev == 1:
+        if read[5:7] != [str(inode), "0"]:
+            raise ValueError(f"wrong inode or offset on final read: {log}")
+    else:
+        # Mounted reads identify a block and a byte offset, not an inode.
+        completion = f"route blk {writer} {blk} 2 {dev} {read[5]} 1"
+        offsets = ("0",) if dev == 2 else ("0", "512")
+        if read[6] not in offsets or completion not in first_write:
+            raise ValueError(f"final read does not match a completed first-write block: {log}")
+
+
 def seed_trial(src, out, backend, dev, work, arch, exits=False):
     # Independent image: reboot before any overwrite can mask a missing first write.
     disk = work / "seed.img"
@@ -94,20 +147,7 @@ def seed_trial(src, out, backend, dev, work, arch, exits=False):
             if raw.splitlines()[-2:] != [b"route PASS", b"$ "]:
                 raise ValueError(f"seed readback failed: {log}")
             if boot == "create-exit":
-                lines = raw.decode().splitlines()
-                cuts = [list(map(int, line.split()[2:])) for line in lines if line.startswith("mutation cut ")]
-                ops = [0x4607, 0x4607, 0x4608, 0x4608]
-                requests = [line for line in lines if line.startswith("route fs ")
-                            and int(line.split()[4]) in ops]
-                if len(cuts) != 4 or len(requests) != 4 or len({c[1] for c in cuts}) != 4:
-                    raise ValueError(f"expected four distinct service exits: {log}")
-                for i, (step, pid, op, token, result) in enumerate(cuts):
-                    idx = lines.index(requests[i])
-                    if ((step, op, result) != (i, ops[i], [-1, 0, -1, 8][i]) or
-                            lines[idx-1] != f"route token {token}" or
-                            requests[i].split()[2:6:2] != [str(pid), str(op)] or
-                            int(requests[i].split()[5]) != dev):
-                        raise ValueError(f"incorrect exit or request: {log}")
+                check_create_exits(raw.decode().splitlines(), dev, log)
 
 
 def trial(src, out, kernel, backend, dev, traced, work, arch):
@@ -154,35 +194,41 @@ def main():
             tree.extractall(work, filter="data")
         src = work / "src"
         shutil.copyfile(HERE / "vfsroute.c", src / "user/vfsroute.c")
+        make = ["make", "-j4", "-f", "Makefile", "-f", str(HERE / "route.mk"), f"ARCH={args.arch}"]
         with (out / "build.log").open("wb") as log:
-            subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE / "route.mk"),
-                            f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-route", "fs.img",
-                            *(["kernel/kernel-create-exit"] if args.create_exits else [])],
+            subprocess.run([*make, "kernel/kernel", "kernel/kernel-route", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         with (src / "fs.img").open("rb") as image:
             digest = hashlib.file_digest(image, "sha256").hexdigest()
         (out / "revision.txt").write_text(
             f"candidate={sha}\narch={args.arch}\nfixture_sha256={digest}\n")
+        volumes = [("xv6", 1), ("ext2", 2), ("fat32", 3)]
         with (out / "routes.csv").open("w", newline="") as table:
             writer = csv.writer(table, lineterminator="\n")
             writer.writerow(FIELDS)
-            for backend, dev in [("xv6", 1), ("ext2", 2), ("fat32", 3)]:
+            for backend, dev in volumes:
                 plain = trial(src, out, "kernel", backend, dev, False, work, args.arch)
                 traced = trial(src, out, "kernel-route", backend, dev, True, work, args.arch)
                 if [r[:4] for r in plain] != [r[:4] for r in traced]:
                     raise ValueError(f"{backend}: observer changed application results")
                 seed_trial(src, out, backend, dev, work, args.arch)
-                if args.create_exits:
-                    seed_trial(src, out, backend, dev, work, args.arch, exits=True)
-                    print(f"{backend} CREATE and FIRST_WRITE exits PASS", flush=True)
                 writer.writerows(traced)
                 table.flush()
                 print(f"{sha[:7]} {backend}: ordinary and traced boots verified", flush=True)
 
-    if args.create_exits:
+        if not args.create_exits:
+            return
+        # Preserve the full table and identify missing deliveries even for
+        # revisions predating the operation codes used by the fault hook.
         for check in ("ext2_read", "fat32_read", "overwrite", "create"):
             script = HERE.parent / "service" / f"check_{check}_route.py"
             subprocess.run([sys.executable, script, out], check=True)
+        with (out / "build.log").open("ab") as log:
+            subprocess.run([*make, "kernel/kernel-create-exit"], cwd=src,
+                           stdout=log, stderr=subprocess.STDOUT, check=True)
+        for backend, dev in volumes:
+            seed_trial(src, out, backend, dev, work, args.arch, exits=True)
+            print(f"{backend} CREATE and FIRST_WRITE exits PASS", flush=True)
 
 
 if __name__ == "__main__":

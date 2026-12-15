@@ -1,0 +1,19 @@
+317eafe runner, adafbea src, exit 0
+NO FS RECEIPT: xv6 create
+NO FS RECEIPT: xv6 first-write
+NO FS RECEIPT: ext2 create
+NO FS RECEIPT: ext2 first-write
+NO FS RECEIPT: fat32 create
+NO FS RECEIPT: fat32 first-write
+riscv integration checks PASS. See files/routes.csv for service coverage.
+
+Updated runner, adafbea src, exit 1
+adafbea xv6: ordinary and traced boots verified
+adafbea ext2: ordinary and traced boots verified
+adafbea fat32: ordinary and traced boots verified
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+xv6 create missing SVC_FS delivery

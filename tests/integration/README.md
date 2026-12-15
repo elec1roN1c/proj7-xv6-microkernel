@@ -6,6 +6,7 @@
 set -eu
 bash tests/check_env.sh
 python3 tests/integration/test_fs_write_trace.py
+python3 tests/backend_route/test_create_exits.py
 out=$(mktemp -d)
 echo "$out"
 sha=$(git rev-parse HEAD)
@@ -178,12 +179,14 @@ done
 | 输出目录 | 检查 | 证据 |
 | --- | --- | --- |
 | root | 普通写、读等待、提交前退出、提交后缺回复、确认后缺回复 | before、observed、ack 下的 run.log、check.log、at-window.img 和 disk.img。宿主判定器独立核对文件和收据 |
-| files | xv6、ext2、FAT32 的普通内核与观察内核结果相同 | routes.csv 共 42 行。app_rc、fs_received、block_from_fs 分开看，不能用应用成功代替服务接收 |
+| files | xv6、ext2、FAT32 的普通内核与观察内核结果相同。核对创建、首写、覆写、冷读和 EOF | routes.csv 共 42 行。结合串口核对服务操作码和目标卷块完成。每卷另测 4 次退出，见 exit-*-create-exit.txt |
 | exec | /init 和三后端冷启动、段读取时换代 | routes.csv 共 7 行。RETRY 要有不同 PID，缓存命中允许没有新设备读 |
-| ext2 | 已有块覆写，分别在服务写前、写后退出 | ordinary 和 observed 目录中核对返回值、共享偏移与同盘重启 |
+| ext2、fat32 | 已有范围覆写，各跑普通内核、观察内核无故障、写前退出、写后未回复退出 | 每卷在 ordinary-0 和 observed-0/1/2 下核对返回值、共享偏移与同盘重启 |
 | block | 日志数据、日志头及收据回写期间块服务退出 | control 为无故障对照。对比 cut-reboot 与 final-reboot 两类启动 |
 
-脚本在现有断言失败时非零退出。末行 PASS 只覆盖表中测试。每条 `NO FS RECEIPT` 都指出缺少实际文件服务接收记录的操作。新操作码还需验证操作类型、设备和数据块。完整控制台输入及读者等待上限不在此套件中。
+总入口使用 [三后端验收](../backend_route/README.md) 的 `--create-exits`。三卷的创建、首写、覆写共 9 个阶段均须有匹配的文件服务接收记录。缺少任一项时脚本非零退出。关闭、重开等阶段的 `fs_received` 可以为空。创建和首写各在执行前和完成后未回复时退出，检查请求标识、旧进程到新进程的交接，以及最后一代收到的读请求。单独重启读回 `seedDATA` 后再核对覆写用例的 `NEXTDATA`，两组使用独立镜像。
+
+逐行比较 ELF 表前请对齐交叉工具链。对 `317eafe` 的 RISC-V 实测中，GCC 11.1 和 13.2 生成的 `/go` 装载总量相差 48 字节，后者多读了一个 FAT32 簇的前 9 字节。[两次结果与复跑命令](../evidence/proj7-b-merged-fs/README.md)
 
 ## 现场取证
 
@@ -193,7 +196,8 @@ done
 for arch in riscv loongarch; do
   echo "$arch"
   grep -E '^fswcheck: (begin|end)|^fswtrace: (cut|recv .*op=17922 |reply .*op=17923 )' "$out/$arch/root/observed/run.log"
-  grep -E '^(before:|commit:|ack:|at-window.img:|disk.img:|NO FS RECEIPT)' "$out/$arch.txt"
+  grep -E '^(before:|commit:|ack:|at-window.img:|disk.img:)|CREATE and FIRST_WRITE exits PASS' "$out/$arch.txt"
+  grep -E '^mutation (cut|replacement)' "$out/$arch/files/exit-fat32-create-exit.txt"
   cat "$out/$arch/exec/routes.csv"
 done
 ```
@@ -208,13 +212,18 @@ for arch in riscv loongarch; do
   bash tests/verify_a.sh "$arch" 20 "$out/verify"
   bash tests/service/run.sh "$arch" gate
 done
-python3 tests/service/run_inflight.py "$out/console"
+python3 tests/console_svc/run_inflight.py "$out/console"
 python3 tests/service/run_fs_inflight.py "$out/read"
 python3 tests/block_svc/run_inflight.py "$out/block"
 ```
 
 ## 来源与负对照
 
-原单写者验收的六个测试文件来自 A 验收提交 `c599ed26795bb07ac8297f21138b9a395404ff66` 的 tests/service，已应用仓库内 [B 的三窗口补丁](../evidence/proj7-b-formal-write/a-extra-windows.patch)。不需另取分支或再次打补丁。故障只在测试内核触发。历史提交可用时，执行 `python3 tests/integration/run.py riscv b4ccb16 "$out/old"` 应在 /init 报错 `missing or wrong FS delivery` 并非零退出。
+原单写者验收的六个测试文件来自 A 验收提交 `c599ed26795bb07ac8297f21138b9a395404ff66` 的 tests/service，已应用仓库内 [B 的三窗口补丁](../evidence/proj7-b-formal-write/a-extra-windows.patch)。故障只在测试内核触发。
 
-[12 月 13 日双架构结果](../evidence/proj7-a-integration-1213/README.md) · [答辩演示](../../docs/proj7-defense/README.md)
+保留历史提交时，可在当前检出中用以下两条命令分别验证负对照，预期均非零退出。
+
+- `python3 tests/integration/run.py riscv adafbea "$out/pre-create"` 会生成完整文件表，在第一处缺失时报 `xv6 create missing SVC_FS delivery`。该版已支持 FAT32 覆写，三卷创建和首写尚未接入。
+- `python3 tests/exec_route/run.py riscv b4ccb16 "$out/pre-exec"` 单独核对 ELF 路径，在 /init 报 `missing or wrong FS delivery`。单独运行可避开更早的文件检查。
+
+[12 月 14 日合并验收](../evidence/proj7-a-integration-1214/README.md) · [12 月 13 日双架构结果](../evidence/proj7-a-integration-1213/README.md) · [答辩演示](../../docs/proj7-defense/README.md)
