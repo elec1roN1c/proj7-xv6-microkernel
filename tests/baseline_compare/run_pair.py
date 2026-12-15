@@ -1,4 +1,4 @@
-"""Balanced BUAA / serial / paired 4-byte overwrites. Separate latency kernels."""
+"""Balanced BUAA / control / paired 4-byte overwrites. Separate latency kernels."""
 import argparse
 import csv
 from itertools import permutations
@@ -14,10 +14,11 @@ from run import HERE, build, digest, require, sample
 from write_phases import CLOCK, patch
 
 SERIAL = "cfa1f8876c5649301bf0df8399ec105d596ee22e"
+PREVIOUS_PAIR = "96b45bb9b9d8404fa6110ce34752dc88f327af0d"
 FLAGS = "CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES"
 
 
-def instrument(arch, kernels, out):
+def instrument(arch, kernels, out, paired):
     # One VM per batch. Only print once the last filewrite has returned.
     for name, kernel in kernels.items():
         src = kernel.parents[1]
@@ -44,14 +45,14 @@ def instrument(arch, kernels, out):
   }
   return filewrite(f, p, n);''')])
         cmd = ["make", "-j4", f"ARCH={arch}", "kernel/kernel"]
-        if name == "candidate":
+        if name in paired:
             cmd.append(FLAGS)
         with (out / f"{name}.latency.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
     (out / "latency.json").write_text(json.dumps({k: digest(v) for k, v in kernels.items()}, indent=2))
 
 
-def audit(row, name, disk):
+def audit(row, name, disk, paired, redo):
     calls = row["calls"]
     with disk.open("rb") as f:
         f.seek(1024+96)
@@ -61,12 +62,14 @@ def audit(row, name, disk):
         require(second == bytes(32), row)
         return 0
     # A solo commit writes 7 KiB in 6 requests. Two different data blocks,
-    # a shared receipt block and two ACKs write 10 KiB in 10 requests.
+    # a shared receipt block and two ACKs write 10 KiB. Coalescing the
+    # three redo blocks changes just the request count from 10 to 8.
+    saving = 4 if redo and name == "candidate" else 2
     pairs = (calls*7*1024 - row["wr_bytes"]) // 4096
     require(0 <= pairs <= calls//2 and row["wr_bytes"] == (calls*7-4*pairs)*1024
-            and row["wr_operations"] == calls*6-2*pairs, row)
+            and row["wr_operations"] == calls*6-saving*pairs, row)
     if pairs:
-        require(name == "candidate" and row["clients"] == 2, row)
+        require(name in paired and row["clients"] == 2, row)
         magic, state, rid, ino, off, n, result = struct.unpack("<IIQIIIi", second)
         require((magic, state, n, result) == (0x31525746, 2, 4, 4) and rid >> 32
                 and ino > 1 and pairs <= (rid & 0xffffffff) <= calls//2
@@ -81,30 +84,43 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("candidate")
     parser.add_argument("out", type=Path)
+    parser.add_argument("--redo", action="store_true",
+                        help="compare coalesced redo against the previous paired kernel")
     args = parser.parse_args()
+    paired = ("previous", "candidate")
     arch, out = args.arch, args.out.resolve()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], cwd=HERE, text=True).strip()
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp, (out / "samples.csv").open("w", newline="") as f:
         work = Path(tmp)
-        kernels, image, fixture = build(arch, work, out, sha, SERIAL, paired=True)
+        kernels, image, fixture = build(arch, work, out, sha, SERIAL, paired=True,
+                                        previous_pair=PREVIOUS_PAIR if args.redo else None)
+        if args.redo:
+            # Two balanced four-round blocks. Each kernel occupies every
+            # position twice and follows every other kernel twice.
+            names = list(kernels)
+            orders = [[names[(i+j) % 4] for j in pattern]
+                      for pattern in ((0, 1, 3, 2), (0, 3, 1, 2)) for i in range(4)]
+        else:
+            orders = list(permutations(kernels))
         for name in kernels:
             log = (out / f"{name}.build.log").read_text()
             for flag in FLAGS.split("=")[1].split():
-                require((flag in log) == (name == "candidate"), (name, flag))
+                require((flag in log) == (name in paired), (name, flag))
         writer = None
         for phase in ("speed", "latency"):
             if phase == "latency":
-                instrument(arch, kernels, out)
-            for number, order in enumerate(permutations(kernels), 1):
+                instrument(arch, kernels, out, paired)
+            for number, order in enumerate(orders, 1):
                 for clients in (1, 2) if number % 2 else (2, 1):
                     for name in order:
                         log = out / f"{phase}-{number}-{clients}-{name}.log"
                         row, = sample(arch, name, kernels[name], image, fixture, work, log,
                                       [("write", 4, clients)], retry_harts=True)
                         row.update(phase=phase, round=number, name=name, log=log.name,
-                                   pairs=audit(row, name, work / "trial.img"), ops="", p95="", p99="")
+                                   pairs=audit(row, name, work / "trial.img", paired, args.redo),
+                                   ops="", p95="", p99="")
                         if phase == "speed":
                             row["ops"] = round(row["calls"]*1e9/row["host_ns"], 2)
                         else:
@@ -123,11 +139,11 @@ def main():
     for clients in ("1", "2"):
         for name in kernels:
             group = [r for r in rows if r["clients"] == clients and r["name"] == name]
-            require(len(group) == 12, name)
+            require(len(group) == 2*len(orders), name)
             stats = {k: median(float(r[k]) for r in group if r[k]) for k in ("ops", "p95", "p99")}
             for phase in ("speed", "latency"):
                 pairs = sum(int(r["pairs"]) for r in group if r["phase"] == phase)
-                if name == "candidate" and clients == "2":
+                if name in paired and clients == "2":
                     require(pairs > 0, "no spontaneous pairs")
                 stats[phase + "_pairs"] = pairs
             print(arch, clients, name, stats)

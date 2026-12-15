@@ -1,5 +1,8 @@
 """Two user processes, one commit. Cut the service or power at durable boundaries."""
 import argparse
+from contextlib import ExitStack
+import json
+import socket
 from pathlib import Path
 import re
 import shutil
@@ -10,6 +13,7 @@ from run_two_writers import (ACK, DATA, HERE, INITIAL, STATUS, WRITE, WINDOWS, a
                              build, exercise, reboot, request_id, send)
 from run_slots import records, superblock
 from journal.run import Guest, journal_header
+from baseline_compare.run import counters, request
 from service.audit_root_write import MAGIC, check_disk, require
 
 
@@ -52,26 +56,73 @@ commit()''')
     patch("log.c", "    write_head();    // Write header", '''    batch_cut("staged");
     write_head();    // Write header''')
     patch("log.c", "    install_trans(0);", '''    batch_cut("published");
-    install_trans(0);''')
+    install_trans(0);
+    batch_cut("installed");''')
+
+    # Arm only the real 3-block WRITE, either after the kick or after
+    # completion before the block service replies. Do not touch the retry.
+    patch("ipc.c", "static void\npair_event", """int redo_kick_pid;
+static int redo_exit;
+static void
+pair_event""")
+    patch("ipc.c", "  if(!(m->token & IPC_TOKEN_KERNEL) ||", r'''  if(m->op == SVC_BLOCK_WRITE && m->args[2] == 3 && myproc()->pid == svc_lookup(SVC_BLOCK)){
+    printf("redo %s %d %lu %lu\n", reply ? "tx" : "rx", myproc()->pid, m->token, m->args[1]);
+    if(redo_exit == 'k' && !reply){
+      redo_kick_pid = myproc()->pid;
+      redo_exit = 0;
+    } else if(redo_exit == 'r' && reply){
+      redo_exit = 0;
+      kexit(1);
+    }
+    return;
+  }
+  if(!(m->token & IPC_TOKEN_KERNEL) ||''')
+    patch("ipc.c", "    if(cmd[0] != 'g')", """    if(cmd[0] == 'k' || cmd[0] == 'r'){
+      redo_exit = cmd[0];
+      return;
+    }
+    if(cmd[0] != 'g')""")
+    patch("dev.c", "  s->inflight = 1;\n  release(&s->lock);", """  s->inflight = 1;
+  release(&s->lock);
+  extern int redo_kick_pid;
+  if(p->pid == redo_kick_pid){
+    redo_kick_pid = 0;
+    kexit(1);
+  }""")
 
 
 def run(arch, work, case, cut):
     case.mkdir()
     disk = case / "disk.img"
     shutil.copyfile(work / "src/fs.img", disk)
-    phases = ["before", "staged", "published", "commit", "ack", "second"]
-    with Guest(arch, work / "src/kernel/kernel", disk, case / "run.log", cpus=3) as g:
+    phases = ["before", "staged", "published", "installed", "commit", "ack", "second"]
+    sock = work / "stats.sock" if cut == "ok" else None
+    with ExitStack() as stack:
+        g = stack.enter_context(Guest(arch, work / "src/kernel/kernel", disk, case / "run.log",
+                                      cpus=3, qmp=sock))
         g.wait_for(b"\n$ ")
+        if sock:
+            client = stack.enter_context(socket.socket(socket.AF_UNIX))
+            client.settimeout(5)
+            client.connect(str(sock))
+            stream = stack.enter_context(client.makefile("rwb", buffering=0))
+            require("QMP" in json.loads(stream.readline()), case)
+            request(stream, "qmp_capabilities")
+            stats = {}
         pos = len(g.output)
         send(g, "twowrite separate")
         for phase in phases:
-            if cut == "before" and phase in ("staged", "published", "commit"):
+            if cut == "before" and phase in ("staged", "published", "installed", "commit"):
                 continue
-            power = phase in ("staged", "published")
+            power = phase in ("staged", "published", "installed")
             marker = "batch " + phase if power else "pair parked"
             g.wait_for((marker + "\n").encode(), pos)
             pos = len(g.output)
-            if phase == cut:
+            if sock:
+                stats[phase] = counters(stream)
+            if phase == "before" and cut in ("kick", "reply"):
+                send(g, "k" if cut == "kick" else "r")
+            elif phase == cut:
                 if power:
                     return
                 shutil.copyfile(disk, case / "cut.img")
@@ -83,9 +134,11 @@ def run(arch, work, case, cut):
             else:
                 send(g, "g")
         g.wait_for(b"\n$ ", pos)
+    if sock:
+        (case / "io.json").write_text(json.dumps(stats, indent=2) + "\n")
 
 
-def verify(arch, work, case, cut):
+def verify(arch, work, case, cut, legacy=False):
     log = (case / "run.log").read_text()
     start, = re.findall(r"^pair start (\d+) (\d+) (\d+) (\d+)$", log, re.M)
     pids, inos = list(map(int, start[::2])), list(map(int, start[1::2]))
@@ -112,9 +165,31 @@ def verify(arch, work, case, cut):
             inspect(reboot(arch, work / "normal", path, case, cold, data), expected)
 
     disk = case / "disk.img"
-    if cut in ("staged", "published"):
+    if cut == "ok":
+        stats = json.loads((case / "io.json").read_text())
+        before = stats.pop("before")
+        expected = [(3 if legacy else 1, 3), (1, 1), (3, 3), (1, 1), (1, 1), (1, 1)]
+        for (phase, after), (ops, kib) in zip(stats.items(), expected, strict=True):
+            delta = tuple(after[k]-before[k] for k in ("wr_operations", "wr_bytes"))
+            require(delta == (ops, kib*1024), (phase, delta))
+            print(arch, phase, delta)
+            before = after
+
+    if not legacy and cut != "before":
+        events = re.findall(r"^redo (rx|tx) (\d+) (\d+) (\d+)$", log, re.M)
+        expected = {"kick": ["rx", "rx", "tx"], "reply": ["rx", "tx", "rx", "tx"]}
+        require([e[0] for e in events] == expected.get(cut, ["rx", "tx"]), events)
+        require(all(int(e[2]) >> 63 == 1 and e[3] == "3" for e in events), events)
+        require(events[-2][1:] == events[-1][1:], events)
+        if cut in expected:
+            require(events[0][1] != events[-1][1] and events[0][2] != events[-1][2], events)
+            if cut == "reply":
+                require(events[0][1:] == events[1][1:], events)
+
+    if cut in ("staged", "published", "installed"):
         blocks, payloads = journal_header(disk)
-        require(records(superblock(disk)) == empty and records(payloads[1]) == slots(1, 1), case)
+        home = slots(1, 1) if cut == "installed" else empty
+        require(records(superblock(disk)) == home and records(payloads[1]) == slots(1, 1), case)
         for index, lane in zip((0, 2), order):
             require(payloads[index][:12] == updated[lane], case)
         if cut == "staged":
@@ -159,7 +234,7 @@ def verify(arch, work, case, cut):
             rpc(j, ACK, result, result, True)
         rpc(j, ACK, result, result)
     require(not lines, lines)
-    if cut != "ok":
+    if cut not in ("ok", "kick", "reply"):
         snapshot = dict(before=empty, commit=slots(1, 1), ack=slots(2, 1), second=slots(2, 2))
         inspect(case / "cut.img", snapshot[cut], "cut")
     inspect(disk, empty if cut == "before" else slots(2, 2), "final")
@@ -194,6 +269,7 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("candidate")
     parser.add_argument("out", type=Path)
+    parser.add_argument("--legacy-redo", action="store_true", help="expect three separate redo writes")
     args = parser.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], cwd=HERE, text=True).strip()
@@ -203,10 +279,13 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         build(args.arch, sha, out, work, probe)
-        for cut in ("ok", "before", "staged", "published", "commit", "ack", "second"):
+        cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
+        if not args.legacy_redo:
+            cuts += ["kick", "reply"]
+        for cut in cuts:
             case = out / cut
             run(args.arch, work, case, cut)
-            verify(args.arch, work, case, cut)
+            verify(args.arch, work, case, cut, args.legacy_redo)
             print(args.arch, case.name, "PASS", flush=True)
         for target, window in [(0, "normal")] + [(i, w) for i in (1, 2) for w in WINDOWS]:
             case = out / f"shared-{target}-{window}"

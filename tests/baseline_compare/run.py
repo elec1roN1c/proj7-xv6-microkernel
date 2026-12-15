@@ -42,10 +42,12 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=False):
+def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=False, previous_pair=None):
     kernels = {}
     third = ("candidate", candidate) if candidate else ("control", CURRENT)
     versions = [("buaa", BASE), ("team", team), third]
+    if previous_pair:
+        versions.insert(2, ("previous", previous_pair))
     if layout:
         versions.insert(1, ("unpaired", BEFORE_PAIR))
     for name, sha in versions:
@@ -55,7 +57,7 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
             files.extractall(tree, filter="data")
         src = tree / "src"
         cmd = ["make", "-j4", f"ARCH={arch}", "kernel/kernel"]
-        if paired and name == "candidate":
+        if paired and name in ("candidate", "previous"):
             cmd.append("CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES")
         if name == "control":
             # Diagnostic only. Preserve user block I/O, the shared gate and exec.
@@ -73,8 +75,7 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
         with (out / f"{name}.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         kernels[name] = src / "kernel/kernel"
-    with Guest(arch, kernels["buaa"], image, out / "seed.log", cpus=3) as g:
-        g.wait_for(b"\n$ ")
+    with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair)) as g:
         require(g.shell("pairbench seed") == b"pairbench seed\nseeded\n$ ", "seed")
     if layout:
         del kernels["buaa"]  # BUAA provides only the application and seed disk.
@@ -82,7 +83,7 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
     hashes["image"] = digest(image)
     hashes["binary"] = digest(image.parent / "user/_pairbench")
     (out / "build.json").write_text(json.dumps(dict(base=BEFORE_PAIR if layout else BASE,
-        current=team, candidate=candidate, arch=arch,
+        current=team, candidate=candidate, previous_pair=previous_pair, arch=arch,
         cpus=sorted(os.sched_getaffinity(0)), hashes=hashes), indent=2) + "\n")
     return kernels, image, hashes["image"]
 
@@ -169,7 +170,7 @@ def boot(arch, kernel, disk, log, retry_harts, sha=None, **options):
 def verify(arch, name, kernel, disk, log, case, count, retry_harts=False):
     _, chunk, clients = case
     raw = receipt(disk)
-    if name not in ("team", "candidate", "unpaired"):
+    if name not in ("team", "candidate", "previous", "unpaired"):
         require(raw == bytes(32), f"unexpected receipt: {log}")
     else:
         magic, state, req, ino, off, n, result = struct.unpack("<IIQIIIi", raw)
