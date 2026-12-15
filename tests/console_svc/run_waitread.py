@@ -67,7 +67,7 @@ def main():
             if not wait_for("init: starting sh", 60):
                 raise RuntimeError("no shell")
             time.sleep(0.5)
-            qemu.stdin.write(b"waitread\n")
+            qemu.stdin.write(b"consoletest waitread\n")
             qemu.stdin.flush()
             if not wait_for("waitread: killed=", 60):
                 raise RuntimeError("no replacement marker")
