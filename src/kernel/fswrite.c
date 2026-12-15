@@ -363,9 +363,9 @@ exchange(struct root_write *request, int op, int expected, char *data)
 }
 
 #ifdef PROJ7_DUAL_RECEIPTS
-// Trusted recovery path for durable records with no live owner. The caller
-// holds a reference to the open file, never an inode lock. A lookup must
-// neither resurrect an old write nor advance this new descriptor's offset.
+// Caller holds an open file reference and no inode lock. A live request
+// keeps its pin until a matching ACK. Recovery after reboot only borrows
+// the supplied file and must not advance its offset.
 int
 fs_recover_receipt(struct file *file, uint64 id, uint off, uint count, int op, int expected)
 {
@@ -377,26 +377,42 @@ fs_recover_receipt(struct file *file, uint64 id, uint off, uint count, int op, i
   struct receipts table;
   read_receipts(&table);
   int result = SVC_RESULT_UNKNOWN;
-  if(valid_table(&table)){
-    for(int i = 0; i < RECEIPT_SLOTS; i++){
-      if(table.slot[i].id != id || pending[i].file)
-        continue;
-      struct root_write *p = &pending[i];
-      acquire(&request_lock);
-      *p = (struct root_write){
-        .file = file, .id = id, .caller = myproc()->pid, .offset = off,
-        .count = count, .slot = i, .started = 1,
-      };
-      release(&request_lock);
-      result = exchange(p, op, expected, 0);
-      acquire(&request_lock);
-      while(p->active)
-        sleep(p, &request_lock);
-      *p = (struct root_write){0};
-      release(&request_lock);
+  if(!valid_table(&table))
+    goto done;
+  for(int i = 0; i < RECEIPT_SLOTS; i++){
+    struct receipt *r = &table.slot[i];
+    if(r->id != id)
+      continue;
+    if(r->inum != file->ip->inum || r->offset != off || r->count != count ||
+       (op == SVC_FILE_ACK && r->result != expected))
       break;
-    }
+    struct root_write *p = &pending[i];
+    int live = p->file != 0;
+    if(live && (p->file != file || p->id != id || p->written != r->result ||
+                !p->offset_settled))
+      break;
+
+    acquire(&request_lock);
+    if(!live)
+      *p = (struct root_write){
+        .file = file, .id = id, .offset = off, .count = count, .slot = i, .started = 1,
+      };
+    p->caller = myproc()->pid;
+    release(&request_lock);
+    result = exchange(p, op, expected, 0);
+    acquire(&request_lock);
+    while(p->active)
+      sleep(p, &request_lock);
+    p->caller = 0;
+    int settled = op == SVC_FILE_ACK && result == r->result;
+    if(!live || settled)
+      *p = (struct root_write){0};
+    release(&request_lock);
+    if(live && settled)
+      fileclose(file);
+    break;
   }
+done:
   root_io_leave(1);
   return result;
 }
