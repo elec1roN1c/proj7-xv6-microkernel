@@ -41,7 +41,7 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build(arch, work, out, candidate=None, team=CURRENT, layout=False):
+def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=False):
     kernels = {}
     third = ("candidate", candidate) if candidate else ("control", CURRENT)
     versions = [("buaa", BASE), ("team", team), third]
@@ -54,6 +54,8 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False):
             files.extractall(tree, filter="data")
         src = tree / "src"
         cmd = ["make", "-j4", f"ARCH={arch}", "kernel/kernel"]
+        if paired and name == "candidate":
+            cmd.append("CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES")
         if name == "control":
             # Diagnostic only. Preserve user block I/O, the shared gate and exec.
             path = src / "kernel/file.c"
@@ -146,11 +148,16 @@ def verify(arch, name, kernel, disk, log, case, count):
         words = count//clients
         require(req >> 32 and ino > 1 and (magic, state, req & 0xffffffff, off, n, result)
                 == (0x31525746, 2, words, (words-1)*chunk, chunk, chunk), raw.hex())
+    with disk.open("rb") as f:
+        f.seek(1024+96)
+        second = f.read(32)
     with Guest(arch, kernel, disk, log.with_suffix(".reboot.log"), cpus=3) as g:
         g.wait_for(b"\n$ ")
         cmd = f"pairbench check {chunk} {clients}"
         require(g.shell(cmd) == f"{cmd}\nchecked\n$ ".encode(), g.serial)
-    require(receipt(disk) == raw, "receipt changed on reboot")
+    with disk.open("rb") as f:
+        f.seek(1024+64)
+        require(f.read(64) == raw + second, "receipt changed on reboot")
     return raw.hex()
 
 

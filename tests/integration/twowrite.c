@@ -23,9 +23,16 @@ main(int argc, char **argv)
   struct stat st[2];
   check(argc == 2);
   int shared = strcmp(argv[1], "shared") == 0;
-  check(shared || strcmp(argv[1], "separate") == 0);
+  int reopen = strcmp(argv[1], "reopen") == 0;
+  check(shared || reopen || strcmp(argv[1], "separate") == 0);
+  if(reopen){
+    data[0] = "CCCC";
+    data[1] = "DDD";
+  }
   for(int i = 0; i < 2; i++){
-    if(shared && i){
+    if(reopen){
+      fd[i] = open(paths[i], O_RDWR);
+    } else if(shared && i){
       fd[i] = dup(fd[0]);
     } else {
       int tmp = open(paths[i], O_CREATE | O_TRUNC | O_WRONLY);
@@ -55,14 +62,17 @@ main(int argc, char **argv)
   }
   printf("pair result %d %d\n", result[0], result[1]);
   for(int i = 0; i < 2; i++)
-    check(result[i] == -1 || result[i] == strlen(data[i]));
+    check(result[i] == -1 || (reopen && result[i] == -3) || result[i] == strlen(data[i]));
   for(int i = 0; i < (shared ? 1 : 2); i++){
     int off = result[i] > 0 ? result[i] : 0;
     if(shared && result[1] > 0)
       off += result[1];
     char buf[13];
     check(read(fd[i], buf, sizeof(buf)) == 12-off);
-    check(memcmp(buf, initial+off, 12-off) == 0);
+    char *expected = initial;
+    if(reopen && !off)
+      expected = i ? "BBB3456789XY" : "AAAA456789XY";
+    check(memcmp(buf, expected+off, 12-off) == 0);
     check(read(fd[i], buf, 1) == 0);
   }
   printf("pair offsets PASS\n");

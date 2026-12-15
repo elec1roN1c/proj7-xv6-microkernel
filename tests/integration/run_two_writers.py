@@ -20,7 +20,7 @@ DATA = (b"AAAA", b"BBB")
 WINDOWS = ("before", "commit", "ack")
 
 
-def build(arch, sha, out, work):
+def build(arch, sha, out, work, pair_probe=None):
     raw = subprocess.check_output(["git", "archive", sha, "src"], cwd=HERE.parents[1])
     with tarfile.open(fileobj=io.BytesIO(raw)) as files:
         files.extractall(work, filter="data")
@@ -28,11 +28,15 @@ def build(arch, sha, out, work):
     shutil.copyfile(HERE / "twowrite.c", src / "user/twowrite.c")
     make = ["make", "-j4", "ARCH=" + arch,
             "UPROGS=user/_init user/_sh user/_cat user/_twowrite"]
+    if pair_probe:
+        make.append("CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES")
     with (out / "build.log").open("wb") as log:
         subprocess.run(make + ["kernel/kernel", "fs.img"], cwd=src, stdout=log,
                        stderr=subprocess.STDOUT, check=True)
         shutil.copyfile(src / "kernel/kernel", work / "normal")
         subprocess.run(["git", "apply", str(HERE / "twowrite.patch")], cwd=work, check=True)
+        if pair_probe:
+            pair_probe(src / "kernel")
         subprocess.run(make + ["kernel/kernel"], cwd=src, stdout=log,
                        stderr=subprocess.STDOUT, check=True)
 
