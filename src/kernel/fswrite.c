@@ -19,6 +19,11 @@
 #define RECEIPT_MAGIC 0x31525746U
 #define RECEIPT_COMMITTED 1
 #define RECEIPT_ACKED 2
+#ifdef PROJ7_DUAL_RECEIPTS
+#define RECEIPT_SLOTS 2
+#else
+#define RECEIPT_SLOTS 1
+#endif
 
 struct receipt {
   uint magic;
@@ -31,7 +36,7 @@ struct receipt {
 };
 _Static_assert(sizeof(struct receipt) == 32, "root write receipt size");
 
-// The root I/O writer gate serializes access to the receipt slot. A pending
+// The root I/O writer gate still serializes all submissions. Each pending
 // request pins its open description until a caller confirms the decision.
 struct root_write {
   struct file *file;
@@ -44,9 +49,10 @@ struct root_write {
   int written;
   int offset_settled;
   int decision;
+  int slot;
 };
 static struct spinlock request_lock;
-static struct root_write pending;
+static struct root_write pending[RECEIPT_SLOTS];
 static uint last_key;
 static uint64 boot_receipt_id;
 
@@ -73,21 +79,23 @@ fs_write_init(void)
   initlock(&request_lock, "root write");
 }
 
-static struct receipt
-read_receipt(void)
+struct receipts {
+  struct receipt slot[RECEIPT_SLOTS];
+};
+
+static void
+read_receipts(struct receipts *table)
 {
-  struct receipt receipt;
   struct buf *bp = bread(ROOTDEV, RECEIPT_BLOCK);
-  memmove(&receipt, bp->data + RECEIPT_OFFSET, sizeof(receipt));
+  memmove(table, bp->data + RECEIPT_OFFSET, sizeof(*table));
   brelse(bp);
-  return receipt;
 }
 
 static void
-write_receipt(struct receipt *receipt)
+write_receipt(int index, struct receipt *receipt)
 {
   struct buf *bp = bread(ROOTDEV, RECEIPT_BLOCK);
-  memmove(bp->data + RECEIPT_OFFSET, receipt, sizeof(*receipt));
+  memmove(bp->data + RECEIPT_OFFSET + index * sizeof(*receipt), receipt, sizeof(*receipt));
   log_write(bp);
   brelse(bp);
 }
@@ -103,14 +111,33 @@ valid_receipt(struct receipt *receipt)
          receipt->result == (int)receipt->count;
 }
 
+// An empty slot is all zeroes. Never choose one of two records with the same ID.
+static int
+valid_table(struct receipts *table)
+{
+  static const struct receipt empty;
+  for(int i = 0; i < RECEIPT_SLOTS; i++){
+    struct receipt *r = &table->slot[i];
+    if(memcmp(r, &empty, sizeof(*r)) == 0)
+      continue;
+    if(!valid_receipt(r) || (i && r->id == table->slot[0].id))
+      return 0;
+  }
+  return 1;
+}
+
 void
 fs_write_seed(void)
 {
-  struct receipt receipt = read_receipt();
-  // Only this one record survives reboot. New opens cannot reuse its ID.
-  if(valid_receipt(&receipt)){
-    last_key = SVC_FILE_KEY(receipt.id);
-    boot_receipt_id = receipt.id;
+  struct receipts table;
+  read_receipts(&table);
+  for(int i = 0; i < RECEIPT_SLOTS; i++){
+    struct receipt *r = &table.slot[i];
+    if(valid_receipt(r) && SVC_FILE_KEY(r->id) > last_key){
+      last_key = SVC_FILE_KEY(r->id);
+      if(RECEIPT_SLOTS == 1)
+        boot_receipt_id = r->id;
+    }
   }
 }
 
@@ -131,6 +158,15 @@ commit_write(struct root_write *request, char *bytes)
   struct inode *ip = request->file->ip;
   int result = SVC_NOT_COMMITTED;
   begin_op_exclusive();
+#ifdef PROJ7_DUAL_RECEIPTS
+  struct receipts table;
+  read_receipts(&table);
+  if(!valid_table(&table) || table.slot[request->slot].state == RECEIPT_COMMITTED ||
+     table.slot[0].id == request->id || table.slot[1].id == request->id){
+    end_op();
+    return SVC_RESULT_UNKNOWN;
+  }
+#endif
   ilock(ip);
   if(fs_write_eligible(ip, request->offset, request->count)){
     int written = vfs_writei(ip, 0, (uint64)bytes, request->offset, request->count);
@@ -140,7 +176,7 @@ commit_write(struct root_write *request, char *bytes)
         .id = request->id, .inum = ip->inum, .offset = request->offset,
         .count = request->count, .result = written,
       };
-      write_receipt(&receipt);
+      write_receipt(request->slot, &receipt);
       result = written;
     }
   }
@@ -152,43 +188,43 @@ commit_write(struct root_write *request, char *bytes)
 static int
 resolve_write(struct root_write *request, int op, long expected)
 {
-  static const struct receipt empty;
-  struct receipt receipt = read_receipt();
-  int result = SVC_NOT_COMMITTED;
-  if(memcmp(&receipt, &empty, sizeof(receipt)) != 0){
-    if(!valid_receipt(&receipt))
+  struct receipts table;
+  read_receipts(&table);
+  if(!valid_table(&table))
+    return SVC_RESULT_UNKNOWN;
+
+  for(int i = 0; i < RECEIPT_SLOTS; i++){
+    struct receipt *r = &table.slot[i];
+    if(!r->id || r->id != request->id)
+      continue;
+    if(r->inum != request->file->ip->inum || r->offset != request->offset ||
+       r->count != request->count || (op == SVC_FILE_ACK && expected != r->result))
       return SVC_RESULT_UNKNOWN;
-    if(receipt.id == request->id){
-      if(receipt.inum != request->file->ip->inum || receipt.offset != request->offset ||
-         receipt.count != request->count)
-        return SVC_RESULT_UNKNOWN;
-      result = receipt.result;
-    } else if(receipt.state != RECEIPT_ACKED && receipt.id != boot_receipt_id){
-      return SVC_RESULT_UNKNOWN;
-    }
-  }
-  if(op == SVC_FILE_ACK){
-    if(expected != result)
-      return SVC_RESULT_UNKNOWN;
-    if(result > 0 && receipt.state == RECEIPT_COMMITTED){
+    int result = r->result;
+    if(op == SVC_FILE_ACK && r->state == RECEIPT_COMMITTED){
       begin_op_exclusive();
-      // WRITE has installed the data and receipt and cleared the journal.
-      // Under xv6's atomic-sector assumption only the low state byte can
-      // change. Either value after interruption permits the same ACK retry.
+      // Revalidate under the buffer lock. Only the target state byte changes.
       struct buf *bp = bread(ROOTDEV, RECEIPT_BLOCK);
-      uchar *slot = bp->data + RECEIPT_OFFSET;
-      if(memcmp(slot, &receipt, sizeof(receipt)) != 0){
+      uchar *base = bp->data + RECEIPT_OFFSET;
+      if(memcmp(base, &table, sizeof(table)) != 0){
         result = SVC_RESULT_UNKNOWN;
       } else {
-        receipt.state = RECEIPT_ACKED;
-        memmove(slot, &receipt, sizeof(receipt));
+        r->state = RECEIPT_ACKED;
+        memmove(base + i * sizeof(*r), r, sizeof(*r));
         bwrite(bp);
       }
       brelse(bp);
       end_op();
     }
+    return result;
   }
-  return result;
+
+  // Only the assigned slot can establish a negative decision for a live WRITE.
+  struct receipt *own = &table.slot[request->slot];
+  if(request->written > 0 || (op == SVC_FILE_ACK && expected != SVC_NOT_COMMITTED) ||
+     (own->state == RECEIPT_COMMITTED && own->id != boot_receipt_id))
+    return SVC_RESULT_UNKNOWN;
+  return SVC_NOT_COMMITTED;
 }
 
 static int
@@ -270,9 +306,12 @@ sys_fs_write_request(void)
     return SVC_RESULT_UNKNOWN;
 
   acquire(&request_lock);
-  struct root_write *request = &pending;
-  if(!request->file || request->active || request->caller != msg.sender ||
-     request->id != msg.args[0] || request->offset != msg.args[1] ||
+  struct root_write *request = 0;
+  for(int i = 0; i < RECEIPT_SLOTS; i++)
+    if(pending[i].file && pending[i].id == msg.args[0])
+      request = &pending[i];
+  if(!request || request->active || request->caller != msg.sender ||
+     request->offset != msg.args[1] ||
      request->count != msg.args[2] || (size && request->started)){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
@@ -323,6 +362,46 @@ exchange(struct root_write *request, int op, int expected, char *data)
   }
 }
 
+#ifdef PROJ7_DUAL_RECEIPTS
+// Trusted recovery path for durable records with no live owner. The caller
+// holds a reference to the open file, never an inode lock. A lookup must
+// neither resurrect an old write nor advance this new descriptor's offset.
+int
+fs_recover_receipt(struct file *file, uint64 id, uint off, uint count, int op, int expected)
+{
+  if(file->type != FD_INODE || file->ip->dev != ROOTDEV || !id ||
+     (op != SVC_FILE_STATUS && op != SVC_FILE_ACK))
+    return SVC_RESULT_UNKNOWN;
+
+  root_io_enter(1);
+  struct receipts table;
+  read_receipts(&table);
+  int result = SVC_RESULT_UNKNOWN;
+  if(valid_table(&table)){
+    for(int i = 0; i < RECEIPT_SLOTS; i++){
+      if(table.slot[i].id != id || pending[i].file)
+        continue;
+      struct root_write *p = &pending[i];
+      acquire(&request_lock);
+      *p = (struct root_write){
+        .file = file, .id = id, .caller = myproc()->pid, .offset = off,
+        .count = count, .slot = i, .started = 1,
+      };
+      release(&request_lock);
+      result = exchange(p, op, expected, 0);
+      acquire(&request_lock);
+      while(p->active)
+        sleep(p, &request_lock);
+      *p = (struct root_write){0};
+      release(&request_lock);
+      break;
+    }
+  }
+  root_io_leave(1);
+  return result;
+}
+#endif
+
 static int
 finish_write(struct root_write *request, int result)
 {
@@ -364,12 +443,43 @@ finish_write(struct root_write *request, int result)
   return acknowledged ? decision : SVC_RESULT_UNKNOWN;
 }
 
+// Called with the root writer gate held. A retry on the same open file
+// must settle its old offset before it may issue a new request.
+static int
+select_slot(struct file *file)
+{
+  for(int i = 0; i < RECEIPT_SLOTS; i++){
+    struct root_write *p = &pending[i];
+    if(p->file && (RECEIPT_SLOTS == 1 || p->file == file) &&
+       finish_write(p, SVC_RESULT_UNKNOWN) == SVC_RESULT_UNKNOWN)
+      return -1;
+  }
+  if(RECEIPT_SLOTS == 1)
+    return 0;
+
+  struct receipts table;
+  read_receipts(&table);
+  if(!valid_table(&table))
+    return -1;
+  for(int i = 0; i < RECEIPT_SLOTS; i++)
+    if(!pending[i].file && table.slot[i].state != RECEIPT_COMMITTED)
+      return i;
+
+  // A dead caller may have no remaining aliases. Retry its decision, never
+  // retire a record left by a previous boot without an explicit matching ACK.
+  for(int i = 0; i < RECEIPT_SLOTS; i++)
+    if(pending[i].file && finish_write(&pending[i], SVC_RESULT_UNKNOWN) != SVC_RESULT_UNKNOWN)
+      return i;
+  return -1;
+}
+
 int
 fs_write_request(struct file *file, uint64 addr, int count)
 {
   char data[BSIZE];
   struct proc *p = myproc();
-  if(pending.file && finish_write(&pending, SVC_RESULT_UNKNOWN) == SVC_RESULT_UNKNOWN)
+  int slot = select_slot(file);
+  if(slot < 0)
     return SVC_RESULT_UNKNOWN;
   if(copyin(p->pagetable, data, addr, count) < 0)
     return -1;
@@ -382,15 +492,17 @@ fs_write_request(struct file *file, uint64 addr, int count)
     return -1;
   filedup(file);
   acquire(&request_lock);
-  pending = (struct root_write){
+  struct root_write *request = &pending[slot];
+  *request = (struct root_write){
+    .slot = slot,
     .file = file, .id = ((uint64)file->write_key << 32) | ++file->write_serial,
     .caller = p->pid, .offset = file->off, .count = count,
     .decision = SVC_RESULT_UNKNOWN,
   };
   release(&request_lock);
 
-  int result = exchange(&pending, SVC_FILE_WRITE, 0, data);
-  result = finish_write(&pending, result);
+  int result = exchange(request, SVC_FILE_WRITE, 0, data);
+  result = finish_write(request, result);
   return result == SVC_NOT_COMMITTED ? -1 : result;
 }
 
