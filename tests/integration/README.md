@@ -80,6 +80,32 @@ done
 
 [逐步预期、测试边界与证据](../evidence/proj7-a-dual-receipts-1215/README.md)
 
+## 真实双客户端合并提交
+
+在开发容器的仓库根目录运行。使用 `e138fac` 的内核和 `496b59d` 的测试脚本。性能对照另需本地有 `41290d3` 和 `cfa1f88` 两个 Git 对象。两个构建开关一起打开才启用合并，普通构建维持单槽。切换标志时要重新编译，并隔离磁盘镜像。
+
+```sh
+set -eu
+unset CPPFLAGS
+out=$(mktemp -d)
+echo "$out"
+rev=e138fac
+flags="-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES"
+for a in riscv loongarch; do
+  python3 tests/integration/run_pair.py "$a" "$rev" "$out/pair-$a"
+  CPPFLAGS="$flags" python3 tests/integration/run.py "$a" "$rev" "$out/integration-$a" --ack
+  python3 tests/integration/run.py "$a" "$rev" "$out/default-$a" --ack --two-writers
+done
+# Choose six available logical CPUs on this host and keep them fixed.
+for a in riscv loongarch; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/run_pair.py "$a" "$rev" "$out/perf-$a"
+done
+```
+
+每端 16 项专项涵盖合并成功、4 个服务退出位置、2 个日志断电位置、2 个切断盘复用场景和 7 个共享偏移场景。故障内核只在临时源码中等待相邻写者并设置停点。冷启动、切断盘复用和吞吐对照不带这些停点。旧 `--two-writers` 脚本要求两个独立 WRITE，留给串行版本。
+
+性能脚本每端跑 36 批吞吐和 36 批延迟。`samples.csv` 的 `speed` 行看 `ops`，`latency` 行看 `p95/p99`。每行记录设备计数和重启前后核对过的两槽。每批 256 次 4 字节覆写，按各架构自己的时钟刻度比较尾延迟。LoongArch 出现 hart 启动横幅后、init 输出之前超时，仅在磁盘哈希不变时最多再启动两次。保留 `boot-timeout` 日志，应用命令发出后不重试。[数据和判读](../evidence/proj7-a-client-pair-1215/README.md)
+
 ## 如何判读
 
 | 输出目录 | 检查 | 证据 |

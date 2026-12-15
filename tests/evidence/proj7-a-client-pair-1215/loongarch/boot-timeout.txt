@@ -1,0 +1,100 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/tmpgl0nj4kh/buaa/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/tmpgl0nj4kh/trial.img,if=none,format=raw,id=x0,cache=directsync -qmp unix:/tmp/tmpgl0nj4kh/qmp,server=on,wait=off
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+speed-1-1-buaa.log write 4 1 1090528 4 1536
+speed-1-1-team.log write 4 1 1215261 5 1536
+speed-1-1-candidate.log write 4 1 1103226 5 1536
+speed-1-2-buaa.log write 4 2 500909 6 770
+speed-1-2-team.log write 4 2 1256427 6 1536
+speed-1-2-candidate.log write 4 2 947130 7 1280
+speed-2-2-buaa.log write 4 2 503667 6 770
+speed-2-2-candidate.log write 4 2 982812 7 1280
+speed-2-2-team.log write 4 2 1234343 6 1536
+speed-2-1-buaa.log write 4 1 1189353 4 1536
+speed-2-1-candidate.log write 4 1 1206748 5 1536
+speed-2-1-team.log write 4 1 1303739 5 1536
+speed-3-1-team.log write 4 1 1246963 5 1536
+speed-3-1-buaa.log write 4 1 1186163 4 1536
+speed-3-1-candidate.log write 4 1 1287370 5 1536
+speed-3-2-team.log write 4 2 1220713 6 1536
+Traceback (most recent call last):
+  File "/repo/tests/baseline_compare/run_pair.py", line 137, in <module>
+    main()
+  File "/repo/tests/baseline_compare/run_pair.py", line 104, in main
+    row, = sample(arch, name, kernels[name], image, fixture, work, log,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/repo/tests/baseline_compare/run.py", line 171, in sample
+    g.wait_for(b"\n$ ")
+  File "/repo/tests/journal/run.py", line 62, in wait_for
+    raise RuntimeError(f"timed out waiting for {marker!r}; see {self.serial}")
+RuntimeError: timed out waiting for b'\n$ '; see /out/bench-loongarch/speed-3-2-buaa.log
+qemu-system-loongarch64 -machine virt -kernel /tmp/tmps8m9h17c/buaa/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/tmps8m9h17c/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)
+speed-1-1-buaa.log write 4 1 1111200 4 1536
+speed-1-1-team.log write 4 1 1255735 5 1536
+speed-1-1-candidate.log write 4 1 1210878 5 1536
+speed-1-2-buaa.log write 4 2 637635 6 770
+speed-1-2-team.log write 4 2 1229835 6 1536
+speed-1-2-candidate.log write 4 2 983519 7 1280
+speed-2-2-buaa.log write 4 2 509767 6 770
+speed-2-2-candidate.log write 4 2 924675 7 1280
+speed-2-2-team.log write 4 2 1199199 6 1536
+speed-2-1-buaa.log write 4 1 1063794 4 1536
+speed-2-1-candidate.log write 4 1 1184449 5 1536
+speed-2-1-team.log write 4 1 1357877 5 1536
+speed-3-1-team.log write 4 1 1340707 5 1536
+speed-3-1-buaa.log write 4 1 1144734 4 1536
+speed-3-1-candidate.log write 4 1 1392576 5 1536
+speed-3-2-team.log write 4 2 1256788 6 1536
+speed-3-2-buaa.log write 4 2 687859 6 770
+speed-3-2-candidate.log write 4 2 1524708 7 1280
+speed-4-2-team.log write 4 2 1580796 6 1536
+speed-4-2-candidate.log write 4 2 1048501 7 1280
+speed-4-2-buaa.log write 4 2 599077 6 770
+speed-4-1-team.log write 4 1 1288083 5 1536
+speed-4-1-candidate.log write 4 1 1271483 5 1536
+speed-4-1-buaa.log write 4 1 1124524 4 1536
+speed-5-1-candidate.log write 4 1 1235681 5 1536
+speed-5-1-buaa.log write 4 1 1124805 4 1536
+speed-5-1-team.log write 4 1 1272277 5 1536
+speed-5-2-candidate.log write 4 2 1101272 7 1280
+speed-5-2-buaa.log write 4 2 622018 6 770
+speed-5-2-team.log write 4 2 1362970 6 1536
+speed-6-2-candidate.log write 4 2 991383 7 1280
+speed-6-2-team.log write 4 2 1236952 6 1536
+speed-6-2-buaa.log write 4 2 566311 6 770
+speed-6-1-candidate.log write 4 1 1273223 5 1536
+speed-6-1-team.log write 4 1 1247474 5 1536
+speed-6-1-buaa.log write 4 1 1263084 4 1536
+latency-1-1-buaa.log write 4 1 1143702 4 1536
+latency-1-1-team.log write 4 1 1463853 5 1536
+latency-1-1-candidate.log write 4 1 1367958 5 1536
+latency-1-2-buaa.log write 4 2 592947 6 770
+latency-1-2-team.log write 4 2 1370325 6 1536
+latency-1-2-candidate.log write 4 2 1145052 7 1280
+latency-2-2-buaa.log write 4 2 582695 6 770
+Traceback (most recent call last):
+  File "/repo/tests/baseline_compare/run_pair.py", line 137, in <module>
+    main()
+  File "/repo/tests/baseline_compare/run_pair.py", line 104, in main
+    row, = sample(arch, name, kernels[name], image, fixture, work, log,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/repo/tests/baseline_compare/run.py", line 181, in sample
+    rows[0]["receipt"] = verify(arch, name, kernel, disk, log, cases[0], rows[0]["calls"])
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/repo/tests/baseline_compare/run.py", line 155, in verify
+    g.wait_for(b"\n$ ")
+  File "/repo/tests/journal/run.py", line 62, in wait_for
+    raise RuntimeError(f"timed out waiting for {marker!r}; see {self.serial}")
+RuntimeError: timed out waiting for b'\n$ '; see /out/retry-loongarch/latency-2-2-buaa.reboot.log
