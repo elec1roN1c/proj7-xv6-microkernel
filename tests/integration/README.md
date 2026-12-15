@@ -82,7 +82,7 @@ done
 
 ## 真实双客户端合并提交
 
-在开发容器的仓库根目录运行。使用 `e138fac` 的内核和 `496b59d` 的测试脚本。性能对照另需本地有 `41290d3` 和 `cfa1f88` 两个 Git 对象。两个构建开关一起打开才启用合并，普通构建维持单槽。切换标志时要重新编译，并隔离磁盘镜像。
+在开发容器的仓库根目录运行。本段使用 `e138fac` 的内核。当前脚本复跑旧内核要加 `--legacy-redo`。性能对照另需本地有 `41290d3` 和 `cfa1f88` 两个 Git 对象。两个构建开关一起打开才启用合并，普通构建维持单槽。切换标志时要重新编译，并隔离磁盘镜像。
 
 ```sh
 set -eu
@@ -92,7 +92,7 @@ echo "$out"
 rev=e138fac
 flags="-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES"
 for a in riscv loongarch; do
-  python3 tests/integration/run_pair.py "$a" "$rev" "$out/pair-$a"
+  python3 tests/integration/run_pair.py "$a" "$rev" "$out/pair-$a" --legacy-redo
   CPPFLAGS="$flags" python3 tests/integration/run.py "$a" "$rev" "$out/integration-$a" --ack
   python3 tests/integration/run.py "$a" "$rev" "$out/default-$a" --ack --two-writers
 done
@@ -102,9 +102,41 @@ for a in riscv loongarch; do
 done
 ```
 
-每端 16 项专项涵盖合并成功、4 个服务退出位置、2 个日志断电位置、2 个切断盘复用场景和 7 个共享偏移场景。故障内核只在临时源码中等待相邻写者并设置停点。冷启动、切断盘复用和吞吐对照不带这些停点。旧 `--two-writers` 脚本要求两个独立 WRITE，留给串行版本。
+原验收的 16 项专项涵盖合并成功、4 个服务退出位置、2 个日志断电位置、2 个切断盘复用场景和 7 个共享偏移场景。当前脚本额外检查回写后清头前断电，旧内核共 17 项。故障内核只在临时源码中等待相邻写者并设置停点。冷启动、切断盘复用和吞吐对照不带这些停点。旧 `--two-writers` 脚本要求两个独立 WRITE，留给串行版本。
 
 性能脚本每端跑 36 批吞吐和 36 批延迟。`samples.csv` 的 `speed` 行看 `ops`，`latency` 行看 `p95/p99`。每行记录设备计数和重启前后核对过的两槽。每批 256 次 4 字节覆写，按各架构自己的时钟刻度比较尾延迟。LoongArch 出现 hart 启动横幅后、init 输出之前超时，仅在磁盘哈希不变时最多再启动两次。保留 `boot-timeout` 日志，应用命令发出后不重试。[数据和判读](../evidence/proj7-a-client-pair-1215/README.md)
+
+## 合并三块重做日志
+
+在仓库根目录的开发容器内运行。使用 `670a75b` 内核，另需本地有 `41290d3`、`cfa1f88`、`96b45bb` 三个历史提交。保持各次测试盘独立，换编译开关前清理旧构建。下面的脚本在临时目录编译。
+
+```sh
+set -eu
+unset CPPFLAGS
+out=$(mktemp -d)
+echo "$out"
+rev=670a75b
+flags="-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES"
+for a in riscv loongarch; do
+  python3 tests/integration/run_pair.py "$a" 96b45bb "$out/old-$a" --legacy-redo
+  python3 tests/integration/run_pair.py "$a" "$rev" "$out/new-$a"
+  CPPFLAGS="$flags" python3 tests/integration/run.py "$a" "$rev" "$out/pair-$a" --ack
+  python3 tests/integration/run.py "$a" "$rev" "$out/default-$a" --ack --two-writers
+done
+
+# Use the same six available logical CPUs for both runs.
+for a in loongarch riscv; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/run_pair.py "$a" "$rev" "$out/perf-$a" --redo
+  python3 tests/baseline_compare/analyze_redo.py "$out/perf-$a"
+done
+for a in loongarch riscv; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/recheck_tail.py "$a" "$rev" "$out/tail-$a"
+done
+```
+
+每端旧版 17 项、新版 19 项。`ok/io.json` 中 `before → staged` 应从 3 次降到 1 次，仍为 3072 字节。之后五段依次写 1、3、1、1、1 次。`installed` 在回写完毕但日志头未清时断电。`kick` 和 `reply` 在块服务发出设备通知后、完成尚未回复时退出。替代服务必须用新的 PID 和 IPC 令牌重试同一段数据。
+
+`--redo` 在同一架构上复用北航应用和初始盘，四版平衡轮换 8 轮，每版单、双客户端各测吞吐和延迟，每批 256 次 4 B 覆写。共 128 批及 128 次重启校验。单客户端始终应为 1536 次设备写。双客户端每成功合并一组，新版相对两笔单写少 4 次请求，上版少 2 次。完成其他回归后再计时。`recheck_tail.py` 另测新旧两版各 12 批单客户端延迟，交替先后顺序，不并入四版主对照。[双架构实测和原始记录](../evidence/proj7-a-redo-1215/README.md)
 
 ## 如何判读
 
