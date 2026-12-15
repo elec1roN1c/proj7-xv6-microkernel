@@ -48,7 +48,7 @@ void            hal_irq_mask(int, int);
 
 // blkproxy.c
 int             block_rpc(struct buf*, int);
-void            block_write_pair(uint, uint, uchar*);
+void            block_write_redo(uint, uint, uchar*, int);
 
 // dev.c
 void            dev_init(void);

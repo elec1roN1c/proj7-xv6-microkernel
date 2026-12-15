@@ -4,7 +4,11 @@
 #define IPC_TOKEN_KERNEL (1UL << 63)
 #define IPC_DATA_MAX 1024
 // Larger kernel sends borrow the caller's immutable buffer until return.
+#ifdef PROJ7_PAIR_WRITES
+#define IPC_KERNEL_MAX (3 * IPC_DATA_MAX)
+#else
 #define IPC_KERNEL_MAX (2 * IPC_DATA_MAX)
+#endif
 #define IPC_OP_ERROR (-1)
 
 // kipc_guarded only: the receiver never successfully received this request.

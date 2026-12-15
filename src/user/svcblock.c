@@ -17,7 +17,7 @@
 #define DATA_PAGE  4
 
 static struct dev_info info;
-static char bounce[2 * BSIZE];
+static char bounce[IPC_KERNEL_MAX];
 static uint16 used_seen;
 
 #ifdef ARCH_LOONGARCH
@@ -369,10 +369,11 @@ handle(struct ipc_msg *m)
     return 0;
   }
   uint64 count = m->args[2];
-  int pair = m->op == SVC_BLOCK_WRITE && count == 2 &&
-             m->args[0] == ROOTDEV && m->args[1] < FSSIZE - 1;
+  int redo = m->op == SVC_BLOCK_WRITE && m->args[0] == ROOTDEV &&
+             count >= 2 && count <= sizeof(bounce) / BSIZE &&
+             m->args[1] <= FSSIZE - count;
   if((m->op != SVC_BLOCK_READ && m->op != SVC_BLOCK_WRITE) ||
-     (count != 1 && !pair)){
+     (count != 1 && !redo)){
     logmsg("svcblock: bad request\n");
     return -1;
   }
@@ -389,7 +390,7 @@ handle(struct ipc_msg *m)
   } else if(dev != ROOTDEV || block >= FSSIZE){
     return -1;
   }
-  _Static_assert(2 * BSIZE <= PG, "journal pair exceeds DMA page");
+  _Static_assert(sizeof(bounce) <= PG, "journal redo exceeds DMA page");
   int bytes = count * BSIZE;
   if(write){
     if(ipc_data(m, bounce, bytes) < 0){

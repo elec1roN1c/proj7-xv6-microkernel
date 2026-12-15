@@ -78,8 +78,10 @@ block_rpc(struct buf *b, int write)
 }
 
 void
-block_write_pair(uint dev, uint blockno, uchar *data)
+block_write_redo(uint dev, uint blockno, uchar *data, int count)
 {
-  _Static_assert(2 * BSIZE <= IPC_KERNEL_MAX, "journal pair exceeds IPC slot");
-  transfer(dev, blockno, data, 2, 1);
+  if(dev != ROOTDEV || count < 2 || count > IPC_KERNEL_MAX / BSIZE ||
+     blockno > FSSIZE - count)
+    panic("bad redo range");
+  transfer(dev, blockno, data, count, 1);
 }
