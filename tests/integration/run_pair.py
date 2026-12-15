@@ -136,6 +136,7 @@ def verify(arch, work, case, cut):
 
     def rpc(j, op, arg, result, stop=False):
         nonlocal fs
+        require(len(lines) >= (1 if stop and cut == "before" else 2), f"missing RPC {op} for {ids[j]}")
         token = int(lines[0].split()[-1])
         require(fs > 0 and fs not in pids and token >> 63 == 1 and token not in tokens, case)
         tokens.add(token)

@@ -1,6 +1,7 @@
 """Compare the shipped kernels using one BUAA application and fixture per ISA."""
 import argparse
 import csv
+from contextlib import contextmanager
 import hashlib
 import io
 from itertools import permutations
@@ -138,7 +139,34 @@ def receipt(disk):
         return f.read(32)
 
 
-def verify(arch, name, kernel, disk, log, case, count):
+@contextmanager
+def boot(arch, kernel, disk, log, retry_harts, sha=None, **options):
+    # LoongArch sometimes stalls after the hart banners, before init.
+    # Retry only this pre-shell timeout and preserve the original console.
+    # Never discard a measurement or re-run an application command.
+    retry = retry_harts and arch == "loongarch"
+    if retry and sha is None:
+        sha = digest(disk)
+    for attempt in range(3):
+        with Guest(arch, kernel, disk, log, cpus=3, **options) as g:
+            try:
+                g.wait_for(b"\n$ ")
+            except RuntimeError as exc:
+                if (not retry or attempt == 2 or "timed out" not in str(exc)
+                        or b"hart " not in g.output or b"init:" in g.output):
+                    raise
+            else:
+                yield g
+                return
+        saved = log.with_suffix(f".boot-timeout-{attempt+1}.log")
+        log.rename(saved)
+        print(f"pre-shell timeout: {saved.name}", flush=True)
+        require(digest(disk) == sha, "disk changed on stalled boot")
+        if "qmp" in options:
+            options["qmp"].unlink(missing_ok=True)
+
+
+def verify(arch, name, kernel, disk, log, case, count, retry_harts=False):
     _, chunk, clients = case
     raw = receipt(disk)
     if name not in ("team", "candidate", "unpaired"):
@@ -151,8 +179,7 @@ def verify(arch, name, kernel, disk, log, case, count):
     with disk.open("rb") as f:
         f.seek(1024+96)
         second = f.read(32)
-    with Guest(arch, kernel, disk, log.with_suffix(".reboot.log"), cpus=3) as g:
-        g.wait_for(b"\n$ ")
+    with boot(arch, kernel, disk, log.with_suffix(".reboot.log"), retry_harts) as g:
         cmd = f"pairbench check {chunk} {clients}"
         require(g.shell(cmd) == f"{cmd}\nchecked\n$ ".encode(), g.serial)
     with disk.open("rb") as f:
@@ -161,14 +188,13 @@ def verify(arch, name, kernel, disk, log, case, count):
     return raw.hex()
 
 
-def sample(arch, name, kernel, fixture, sha, work, log, cases):
+def sample(arch, name, kernel, fixture, sha, work, log, cases, retry_harts=False):
     disk = work / "trial.img"
     shutil.copyfile(fixture, disk)
     require(digest(disk) == sha and receipt(disk) == bytes(32), "bad fixture")
     sock = work / "qmp"
     sock.unlink(missing_ok=True)
-    with Guest(arch, kernel, disk, log, cpus=3, qmp=sock) as g:
-        g.wait_for(b"\n$ ")
+    with boot(arch, kernel, disk, log, retry_harts, sha, qmp=sock) as g:
         require((b"init: required svcfs ready" in g.output) == (name != "buaa"), log)
         with socket.socket(socket.AF_UNIX) as client:
             client.settimeout(5)
@@ -178,7 +204,7 @@ def sample(arch, name, kernel, fixture, sha, work, log, cases):
                 request(stream, "qmp_capabilities")
                 rows = [measure(g, stream, case) for case in cases]
     if cases[0][0] == "write":
-        rows[0]["receipt"] = verify(arch, name, kernel, disk, log, cases[0], rows[0]["calls"])
+        rows[0]["receipt"] = verify(arch, name, kernel, disk, log, cases[0], rows[0]["calls"], retry_harts)
     return rows
 
 

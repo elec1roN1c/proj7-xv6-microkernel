@@ -102,7 +102,7 @@ def main():
                     for name in order:
                         log = out / f"{phase}-{number}-{clients}-{name}.log"
                         row, = sample(arch, name, kernels[name], image, fixture, work, log,
-                                      [("write", 4, clients)])
+                                      [("write", 4, clients)], retry_harts=True)
                         row.update(phase=phase, round=number, name=name, log=log.name,
                                    pairs=audit(row, name, work / "trial.img"), ops="", p95="", p99="")
                         if phase == "speed":
