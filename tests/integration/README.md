@@ -37,6 +37,49 @@ done
 
 [场景编号、预期结果和归档](../evidence/proj7-a-two-writers-1214/README.md)
 
+## 双收据槽验收
+
+在开发容器的仓库根目录执行。`fd5f5a2` 为本次内核版本，使用包含本目录测试脚本的检出。每次用新输出目录。`run_slots.py` 自动在临时源码目录编译双槽内核，普通内核不含测试调用。`run_batch_probe.py` 对较早的 `33b0dbb` 仍使用当时的临时补丁，对新版本直接编译双槽实现。
+
+```sh
+set -eu
+out=$(mktemp -d)
+echo "$out"
+rev=fd5f5a2
+for a in riscv loongarch; do
+  python3 tests/integration/run_slots.py "$a" "$rev" "$out/slots/$a"
+  python3 tests/integration/run_batch_probe.py "$a" "$rev" "$out/batch/$a"
+  python3 tests/integration/run.py "$a" "$rev" "$out/default/$a" --ack --two-writers
+  CPPFLAGS=-DPROJ7_DUAL_RECEIPTS python3 tests/integration/run.py "$a" "$rev" "$out/dual/$a" --ack --two-writers
+done
+```
+
+每架构专项应有 `f0 f1 s0 s1 legacy live0 live1` 七项 PASS。`f` 为不同文件，`s` 为同一文件，末位是先确认的槽。`live` 通过测试服务对指定 ACK 返回未知来保留两条活跃请求。`legacy` 用单槽布局检验兼容性。`.bin` 是每个停点的 1 KiB 超级块，`io.json` 来自制造日志切断的阶段，阶段间设备写增量见脚本标准输出。所有测试盘均来自副本，双槽盘不能交给只识别第一张收据的旧内核继续写。
+
+宿主状态机和串口解析检查可先单独运行。
+
+```sh
+set -eu
+for mode in default dual;do
+  flags=
+  if test "$mode" = dual;then flags=-DPROJ7_DUAL_RECEIPTS;fi
+  cc -O2 -std=gnu11 -fno-builtin -ffunction-sections -fdata-sections -Wl,--gc-sections $flags tests/service/root_write_test.c -o /tmp/receipts
+  /tmp/receipts
+done
+python3 tests/integration/test_fs_write_trace.py
+```
+
+完整用户测试应在内核源码等同于 `fd5f5a2` 的干净测试目录中运行。该脚本会重建镜像，分开目录可保留各自的日志。
+
+```sh
+for a in riscv loongarch; do
+  bash tests/full_usertests.sh "$a"
+  CPPFLAGS=-DPROJ7_DUAL_RECEIPTS bash tests/full_usertests.sh "$a"
+done
+```
+
+[逐步预期、测试边界与证据](../evidence/proj7-a-dual-receipts-1215/README.md)
+
 ## 如何判读
 
 | 输出目录 | 检查 | 证据 |

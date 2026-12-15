@@ -1,0 +1,19 @@
+fd5f5a2a7978311523e1a1a33b6bb524e96dc67d
+734f0e1334f66929722d03738278d101cd4d8dea
+default riscv 69/69 usertests, --two-writers 14/14, --ack integration PASS
+default loongarch 69/69 usertests, --two-writers 14/14, --ack integration PASS
+dual riscv 69/69 usertests, --two-writers 14/14, --ack integration PASS
+dual loongarch 69/69 usertests, --two-writers 14/14, --ack integration PASS
+riscv 7/7 slot cases, 14/14 storage cases
+loongarch 7/7 slot cases, 14/14 storage cases
+root write tests passed
+dual receipts: PASS
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.004s
+
+OK
+user-default-loongarch fs_recover_receipt symbols 0
+user-default-riscv fs_recover_receipt symbols 0
+user-dual-loongarch fs_recover_receipt symbols 1
+user-dual-riscv fs_recover_receipt symbols 1

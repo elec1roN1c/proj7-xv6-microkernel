@@ -32,7 +32,10 @@ def build(arch, sha, out, work):
 
         # Private second build, solely for the high-water mark comparison.
         shutil.copyfile(work / "src/kernel/kernel", work / "normal")
-        subprocess.run(["git", "apply", str(HERE / "batch_seed.patch")], cwd=work, check=True)
+        if "PROJ7_DUAL_RECEIPTS" in (work / "src/kernel/fswrite.c").read_text():
+            make += ["-W", "kernel/fswrite.c", "CPPFLAGS=-DPROJ7_DUAL_RECEIPTS"]
+        else:
+            subprocess.run(["git", "apply", str(HERE / "batch_seed.patch")], cwd=work, check=True)
         subprocess.run(make + ["kernel/kernel"], cwd=work / "src", stdout=log,
                        stderr=subprocess.STDOUT, check=True)
 

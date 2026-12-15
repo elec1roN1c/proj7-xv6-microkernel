@@ -117,6 +117,14 @@ kipc_guarded(int pid, struct ipc_msg *msg, void *data, int size, int direction, 
   return 0;
 }
 
+static struct receipt
+read_receipt(void)
+{
+  struct receipts table;
+  read_receipts(&table);
+  return table.slot[0];
+}
+
 static void
 test_receipt_classification(void)
 {
@@ -125,29 +133,29 @@ test_receipt_classification(void)
   struct root_write request = { .file = &file, .id = 0x200000003UL, .offset = 4, .count = 4 };
   struct receipt record = {0};
 
-  write_receipt(&record);
+  write_receipt(0, &record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == SVC_NOT_COMMITTED,
         "an empty slot should prove no commit");
   record.count = 4;
-  write_receipt(&record);
+  write_receipt(0, &record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == SVC_RESULT_UNKNOWN,
         "a nonempty slot without valid magic should remain unknown");
 
   record = (struct receipt){ RECEIPT_MAGIC, RECEIPT_ACKED, 0x300000002UL, 43, 0, 2, 2 };
-  write_receipt(&record);
+  write_receipt(0, &record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == SVC_NOT_COMMITTED,
         "an unrelated acknowledged record may precede this request");
   record.state = RECEIPT_COMMITTED;
-  write_receipt(&record);
+  write_receipt(0, &record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == SVC_RESULT_UNKNOWN,
         "a different unacknowledged request may still need recovery");
   record.state = 9;
-  write_receipt(&record);
+  write_receipt(0, &record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == SVC_RESULT_UNKNOWN,
         "an invalid old record should remain unknown");
 
   record = (struct receipt){ RECEIPT_MAGIC, RECEIPT_COMMITTED, request.id, 42, 4, 4, 4 };
-  write_receipt(&record);
+  write_receipt(0, &record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == 4, "matching commit");
   check(resolve_write(&request, SVC_FILE_ACK, 3) == SVC_RESULT_UNKNOWN && !ack_writes,
         "wrong result must not acknowledge");
@@ -155,7 +163,7 @@ test_receipt_classification(void)
   check(resolve_write(&request, SVC_FILE_ACK, 4) == SVC_RESULT_UNKNOWN && !ack_writes &&
         !exclusive && read_receipt().magic != RECEIPT_MAGIC, "changed receipt must not be overwritten");
   change_slot = 0;
-  write_receipt(&record);
+  write_receipt(0, &record);
   disk.data[BSIZE-1] = 0xab;
   uchar expected[BSIZE];
   memmove(expected, disk.data, BSIZE);
@@ -166,7 +174,7 @@ test_receipt_classification(void)
   check(ack_writes == 1 && !exclusive && !memcmp(disk.data, expected, BSIZE),
         "ACK must change only its state byte, once");
   record.offset++;
-  write_receipt(&record);
+  write_receipt(0, &record);
   check(resolve_write(&request, SVC_FILE_STATUS, 0) == SVC_RESULT_UNKNOWN,
         "a matching ID with different metadata should remain unknown");
 }
@@ -179,7 +187,7 @@ test_cross_caller_recovery(void)
   struct file shared = { .ip = &inode, .off = 4, .ref = 2 };
   struct file other = { .ip = &other_inode, .off = 0, .ref = 1 };
   struct receipt empty = {0};
-  write_receipt(&empty);
+  write_receipt(0, &empty);
 
   stop_writer = 1;
   check(fs_write_request(&shared, (uint64)"tail", 4) == SVC_RESULT_UNKNOWN,
@@ -207,9 +215,97 @@ test_cross_caller_recovery(void)
         "after acknowledgment a different file can use the receipt slot");
 }
 
+#ifdef PROJ7_DUAL_RECEIPTS
+static int gated;
+void root_io_enter(int write) { check(write && !gated++, "recovery gate"); }
+void root_io_leave(int write) { check(write && gated-- == 1, "unbalanced gate"); }
+
+static void
+test_dual(void)
+{
+  struct inode ip = { .dev = ROOTDEV, .inum = 42, .fstype = FS_XV6, .type = T_FILE, .size = 16 };
+  struct file f[3];
+  for(int i = 0; i < 3; i++)
+    f[i] = (struct file){.type = FD_INODE, .ip = &ip, .ref = 1};
+  struct receipt pair[2] = {
+    {RECEIPT_MAGIC, RECEIPT_COMMITTED, 0x200000001UL, 42, 0, 4, 4},
+    {RECEIPT_MAGIC, RECEIPT_COMMITTED, 0x700000001UL, 42, 4, 3, 3},
+  };
+  memmove(disk.data + RECEIPT_OFFSET, pair, sizeof(pair));
+  fs_write_seed();
+  check(last_key == 7, "seed must include the second slot");
+  check(fs_write_request(&f[2], (uint64)"new", 3) < 0 && !writes && !ack_writes &&
+        !memcmp(disk.data + RECEIPT_OFFSET, pair, sizeof(pair)), "full table changed");
+  struct root_write a = {.file=&f[0], .id=pair[0].id, .count=4};
+  struct root_write b = {.file=&f[1], .id=pair[1].id, .offset=4, .count=3};
+  check(resolve_write(&a, SVC_FILE_STATUS, 0) == 4 &&
+        resolve_write(&b, SVC_FILE_STATUS, 0) == 3, "independent results");
+  check(resolve_write(&b, SVC_FILE_ACK, 4) == SVC_RESULT_UNKNOWN && !ack_writes, "wrong length");
+  b.offset++;
+  check(resolve_write(&b, SVC_FILE_STATUS, 0) == SVC_RESULT_UNKNOWN, "wrong offset");
+  b.offset--;
+  change_slot = 1;
+  check(resolve_write(&b, SVC_FILE_ACK, 3) == SVC_RESULT_UNKNOWN && !ack_writes &&
+        !exclusive, "table changed before ACK");
+  change_slot = 0;
+  memmove(disk.data + RECEIPT_OFFSET, pair, sizeof(pair));
+  check(resolve_write(&b, SVC_FILE_ACK, 3) == 3 &&
+        resolve_write(&b, SVC_FILE_ACK, 3) == 3 && ack_writes == 1, "duplicate ACK");
+  check(fs_write_request(&f[2], (uint64)"new", 3) == 3 && f[2].write_key == 8 &&
+        writes == 1 && ack_writes == 2, "reuse second slot");
+  check(resolve_write(&b, SVC_FILE_ACK, 3) == SVC_RESULT_UNKNOWN &&
+        !memcmp(disk.data + RECEIPT_OFFSET, pair, sizeof(pair[0])) &&
+        resolve_write(&a, SVC_FILE_STATUS, 0) == 4 && ack_writes == 2, "late ACK");
+
+  memmove(disk.data + RECEIPT_OFFSET + 32, pair, 32);
+  check(resolve_write(&a, SVC_FILE_ACK, 4) == SVC_RESULT_UNKNOWN && ack_writes == 2,
+        "ambiguous ID");
+  disk.data[RECEIPT_OFFSET + 32] ^= 1;
+  check(fs_write_request(&f[0], (uint64)"x", 1) < 0 && writes == 1, "corrupt table");
+  memset(disk.data, 0, BSIZE);
+  lose_ack = 1;
+  check(fs_write_request(&f[0], (uint64)"ab", 2) == SVC_RESULT_UNKNOWN && f[0].off == 2,
+        "first lost ACK");
+  check(fs_write_request(&f[1], (uint64)"c", 1) == SVC_RESULT_UNKNOWN && f[1].off == 1 &&
+        writes == 3, "second lost ACK");
+  check(fs_write_request(&f[2], (uint64)"x", 1) < 0 && writes == 3, "both contexts busy");
+  uint64 id = pending[1].id;
+  check(fs_recover_receipt(&f[1], id, 0, 1, SVC_FILE_STATUS, 0) == 1 &&
+        fs_recover_receipt(&f[0], id, 0, 1, SVC_FILE_STATUS, 0) == SVC_RESULT_UNKNOWN,
+        "only the owning open file may recover a live request");
+  check(fs_recover_receipt(&f[1], id, 0, 1, SVC_FILE_ACK, 1) == SVC_RESULT_UNKNOWN &&
+        f[1].ref == 2, "failed recovery lost the pin");
+  lose_ack = 0;
+  check(fs_recover_receipt(&f[1], id, 0, 1, SVC_FILE_ACK, 1) == 1 &&
+        f[1].ref == 1 && f[0].ref == 2 && f[1].off == 1, "explicit ACK settled twice");
+  lose_ack = 1;
+  check(fs_write_request(&f[1], (uint64)"!", 1) == SVC_RESULT_UNKNOWN &&
+        f[1].off == 2 && f[0].off == 2, "second slot reuse");
+  struct receipts old, now;
+  read_receipts(&old);
+  lose_ack = 0;
+  check(old.slot[1].id == id+1 && old.slot[1].state == RECEIPT_COMMITTED &&
+        fs_recover_receipt(&f[1], id, 0, 1, SVC_FILE_ACK, 1) == SVC_RESULT_UNKNOWN,
+        "stale ACK accepted");
+  read_receipts(&now);
+  check(!memcmp(&old, &now, sizeof(old)) && f[1].ref == 2 && !gated, "stale ACK changed slot");
+  check(fs_write_request(&f[0], (uint64)"!", 1) == 1 && f[0].off == 3 && f[0].ref == 1 &&
+        writes == 5 && !exclusive, "first alias settled twice");
+  check(fs_recover_receipt(&f[1], id+1, 1, 1, SVC_FILE_ACK, 1) == 1 &&
+        f[1].ref == 1 && f[1].off == 2 && !gated, "final release");
+  puts("dual receipts: PASS");
+}
+#endif
+
 int
 main(int argc, char **argv)
 {
+#ifdef PROJ7_DUAL_RECEIPTS
+  if(argc == 1 || argv[1][0] == 'd'){
+    test_dual();
+    return 0;
+  }
+#endif
   if(argc == 1 || argv[1][0] == 'r')
     test_receipt_classification();
   if(argc == 1 || argv[1][0] == 'c')
