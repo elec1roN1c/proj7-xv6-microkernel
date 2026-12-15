@@ -372,13 +372,18 @@ handle(struct ipc_msg *m)
   int redo = m->op == SVC_BLOCK_WRITE && m->args[0] == ROOTDEV &&
              count >= 2 && count <= sizeof(bounce) / BSIZE &&
              m->args[1] <= FSSIZE - count;
-  if((m->op != SVC_BLOCK_READ && m->op != SVC_BLOCK_WRITE) ||
+  int ack = 0;
+#ifdef PROJ7_SECTOR_ACK
+  ack = m->op == SVC_BLOCK_ACK && m->args[0] == ROOTDEV &&
+        m->args[1] == 1 && count == 1;
+#endif
+  if((m->op != SVC_BLOCK_READ && m->op != SVC_BLOCK_WRITE && !ack) ||
      (count != 1 && !redo)){
     logmsg("svcblock: bad request\n");
     return -1;
   }
 
-  int write = m->op == SVC_BLOCK_WRITE;
+  int write = m->op == SVC_BLOCK_WRITE || ack;
   if(write && !(m->token & IPC_TOKEN_KERNEL))
     return -1;
 
@@ -391,7 +396,7 @@ handle(struct ipc_msg *m)
     return -1;
   }
   _Static_assert(sizeof(bounce) <= PG, "journal redo exceeds DMA page");
-  int bytes = count * BSIZE;
+  int bytes = ack ? SVC_ACK_BYTES : count * BSIZE;
   if(write){
     if(ipc_data(m, bounce, bytes) < 0){
       logmsg("svcblock: write data\n");
