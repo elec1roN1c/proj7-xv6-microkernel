@@ -59,14 +59,20 @@ commit()''')
     install_trans(0);
     batch_cut("installed");''')
 
-    # Arm only the real 3-block WRITE, either after the kick or after
-    # completion before the block service replies. Do not touch the retry.
+    # Arm one redo or sector ACK after the kick or just before reply.
+    # The replacement service must finish the retry without another cut.
     patch("ipc.c", "static void\npair_event", """int redo_kick_pid;
 static int redo_exit;
 static void
 pair_event""")
-    patch("ipc.c", "  if(!(m->token & IPC_TOKEN_KERNEL) ||", r'''  if(m->op == SVC_BLOCK_WRITE && m->args[2] == 3 && myproc()->pid == svc_lookup(SVC_BLOCK)){
-    printf("redo %s %d %lu %lu\n", reply ? "tx" : "rx", myproc()->pid, m->token, m->args[1]);
+    patch("ipc.c", "  if(!(m->token & IPC_TOKEN_KERNEL) ||", r'''  int redo = m->op == SVC_BLOCK_WRITE && m->args[2] == 3;
+  int sector = 0;
+#ifdef PROJ7_SECTOR_ACK
+  sector = m->op == SVC_BLOCK_ACK && m->args[2] == 1;
+#endif
+  if((redo || sector) && myproc()->pid == svc_lookup(SVC_BLOCK)){
+    printf("%s %s %d %lu %lu\n", redo ? "redo" : "sector", reply ? "tx" : "rx",
+           myproc()->pid, m->token, m->args[1]);
     if(redo_exit == 'k' && !reply){
       redo_kick_pid = myproc()->pid;
       redo_exit = 0;
@@ -120,8 +126,9 @@ def run(arch, work, case, cut):
             pos = len(g.output)
             if sock:
                 stats[phase] = counters(stream)
-            if phase == "before" and cut in ("kick", "reply"):
-                send(g, "k" if cut == "kick" else "r")
+            prefix = {"before": "", "commit": "ack1-", "ack": "ack2-"}.get(phase)
+            if prefix is not None and cut in (prefix+"kick", prefix+"reply"):
+                send(g, "k" if cut.endswith("kick") else "r")
             elif phase == cut:
                 if power:
                     return
@@ -177,16 +184,26 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False):
             print(arch, phase, delta)
             before = after
 
-    if not legacy and cut != "before":
-        events = re.findall(r"^redo (rx|tx) (\d+) (\d+) (\d+)$", log, re.M)
+    def check_block(trace, label, block, fault):
+        events = re.findall(rf"^{label} (rx|tx) (\d+) (\d+) (\d+)$", trace, re.M)
         expected = {"kick": ["rx", "rx", "tx"], "reply": ["rx", "tx", "rx", "tx"]}
-        require([e[0] for e in events] == expected.get(cut, ["rx", "tx"]), events)
-        require(all(int(e[2]) >> 63 == 1 and e[3] == "3" for e in events), events)
+        require([e[0] for e in events] == expected.get(fault, ["rx", "tx"]), events)
+        require(all(int(e[2]) >> 63 == 1 and e[3] == block for e in events), events)
         require(events[-2][1:] == events[-1][1:], events)
-        if cut in expected:
+        if fault in expected:
             require(events[0][1] != events[-1][1] and events[0][2] != events[-1][2], events)
-            if cut == "reply":
+            if fault == "reply":
                 require(events[0][1:] == events[1][1:], events)
+
+    if not legacy and cut != "before":
+        check_block(log, "redo", "3", cut)
+    if cut.startswith(("ack1-", "ack2-")):
+        target, fault = cut.split("-")
+        for j, rid in enumerate(ids, 1):
+            # Only count attempts inside the matching file-service ACK.
+            trace, = re.findall(rf"^pair rx \d+ \d+ {ACK} {rid} .*?\n(.*?)^pair tx \d+ \d+ {ACK} {rid} ",
+                                log, re.M | re.S)
+            check_block(trace, "sector", "1", fault if target == f"ack{j}" else None)
 
     if cut in ("staged", "published", "installed"):
         blocks, payloads = journal_header(disk)
@@ -236,8 +253,8 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False):
             rpc(j, ACK, result, result, True)
         rpc(j, ACK, result, result)
     require(not lines, lines)
-    if cut not in ("ok", "kick", "reply"):
-        snapshot = dict(before=empty, commit=slots(1, 1), ack=slots(2, 1), second=slots(2, 2))
+    snapshot = dict(before=empty, commit=slots(1, 1), ack=slots(2, 1), second=slots(2, 2))
+    if cut in snapshot:
         inspect(case / "cut.img", snapshot[cut], "cut")
     inspect(disk, empty if cut == "before" else slots(2, 2), "final")
 
@@ -285,6 +302,8 @@ def main():
         cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
         if not args.legacy_redo:
             cuts += ["kick", "reply"]
+        if args.sector_ack:
+            cuts += ["ack1-kick", "ack1-reply", "ack2-kick", "ack2-reply"]
         for cut in cuts:
             case = out / cut
             run(args.arch, work, case, cut)

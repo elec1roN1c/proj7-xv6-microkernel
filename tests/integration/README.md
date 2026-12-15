@@ -138,6 +138,41 @@ done
 
 `--redo` 在同一架构上复用北航应用和初始盘，四版平衡轮换 8 轮，每版单、双客户端各测吞吐和延迟，每批 256 次 4 B 覆写。共 128 批及 128 次重启校验。单客户端始终应为 1536 次设备写。双客户端每成功合并一组，新版相对两笔单写少 4 次请求，上版少 2 次。完成其他回归后再计时。`recheck_tail.py` 另测新旧两版各 12 批单客户端延迟，交替先后顺序，不并入四版主对照。[双架构实测和原始记录](../evidence/proj7-a-redo-1215/README.md)
 
+## 单客户端分段计时与扇区确认
+
+在开发容器的仓库根目录执行。需要本地保留 `41290d3`、`cfa1f88`、`96b45bb`、`6c0be5e` 和 `1837589`。性能测试串行运行，若主机 CPU 编号不同，请把整个实验统一绑到同一组六个可用逻辑 CPU。
+
+```sh
+set -eu
+unset CPPFLAGS
+out=$(mktemp -d)
+echo "$out"
+rev=1837589
+flags="-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES -DPROJ7_SECTOR_ACK"
+for a in riscv loongarch; do
+  python3 tests/integration/run_pair.py "$a" 6c0be5e "$out/refpair-$a"
+  python3 tests/integration/run_pair.py "$a" "$rev" "$out/pair-$a" --sector-ack
+  python3 tests/integration/run_slots.py "$a" "$rev" "$out/slots-$a" --sector-ack
+  CPPFLAGS="$flags" python3 tests/integration/run.py "$a" "$rev" "$out/int-$a" --ack
+  python3 tests/integration/run.py "$a" "$rev" "$out/default-$a" --ack --two-writers
+done
+for a in riscv loongarch; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/single_cost.py "$a" 6c0be5e "$out/single-$a"
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/single_cost.py "$a" 6c0be5e "$out/cost-$a" --phases
+done
+for a in loongarch riscv; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/run_pair.py "$a" "$rev" "$out/ack-$a" --sector-ack
+  python3 tests/baseline_compare/analyze_redo.py "$out/ack-$a" --sector-ack
+done
+for a in loongarch riscv; do
+  taskset -c 4,6,8,10,12,14 python3 tests/baseline_compare/recheck_tail.py "$a" "$rev" "$out/tail-$a" --sector-ack
+done
+```
+
+`single_cost.py` 比较 `96b45bb` 和 `6c0be5e` 的单客户端路径。诊断构建在每批结束后输出一次分段计数，仅适用于这里的单写者。后两项比较 `6c0be5e` 和启用扇区确认的 `1837589`。注意不要把两组 CSV 中的 `previous` 混用。
+
+每端旧版合并提交 19 项、扇区确认版 23 项、独立槽位 7 项。`ack1-kick` 和 `ack1-reply` 分别让块服务在第一笔 ACK 通知设备后、完成未回复时退出，`ack2-kick` 和 `ack2-reply` 对第二笔执行同样的操作。核对两笔 ACK 各自的请求序列、重试 PID、IPC 令牌和重启后的盘面。检查 `pair-*/ok/io.json`，两次 ACK 各产生 1 次 512 B 写入。槽位测试中重复、过期确认不写盘，确认仅改变偏移 68 或 100 的一个字节。性能批次均有重启检查。[分段占比、性能表和故障记录](../evidence/proj7-a-sector-ack-1215/README.md)
+
 ## 如何判读
 
 | 输出目录 | 检查 | 证据 |
