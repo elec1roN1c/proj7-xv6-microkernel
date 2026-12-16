@@ -27,7 +27,8 @@ def check(backend, dev, name, sizes, read_phase):
     actors, reads, _ = phase(cold, read_phase)
     v1_lines = [line.split() for line in reads
                 if line.startswith(f"route read {actors[1]} {actors[0]} ")] if backend == "ext2" else []
-    if v1_lines:
+    if dev == 2:
+        require(len(v1_lines) == 1, "missing v1 request")
         snap = out / "kernel-route-ext2-cold.ext2"
         gz = out / "kernel-route-ext2-cold.ext2.gz"
         data = snap.read_bytes() if snap.exists() else gzip.decompress(gz.read_bytes())
@@ -37,6 +38,8 @@ def check(backend, dev, name, sizes, read_phase):
             if len(w) >= 10 and w[4] == "4" and w[8] == str(dev):
                 inum, off = int(w[5]), int(w[6])
                 maps.append((str(image.block_of(inum, off)), str(off % 1024)))
+        require(lines[0] == f"route map {app} {inum} {off} {maps[0][0]}", "write mapping mismatch")
+        lines = lines[1:]
     else:
         maps = [line.split()[5:7] for line in reads
                 if line.startswith(f"route fs {actors[1]} {actors[0]} {dev} ")]

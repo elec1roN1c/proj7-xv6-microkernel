@@ -131,3 +131,31 @@ done
 
 这是 B 的预览（测试发送端 + `--preview`），不是 A 的正式 op 4 发送端；
 端到端 v1 验收仍需 A 的共享头文件与发送端提交。
+
+## 7. 按 A 的 PR #25 反馈修订并在联调候选验证
+
+A 的诊断（`tests/evidence/proj7-a-ext2-logical-1216/integration.tar.gz`）指出三处
+旧字段假设：覆写阶段把 `route map` 写映射行算进三行收据；ELF 把 op 4 当成
+`op==dev` 并误拒块集合；create-exit 的最终读仍按 op 2 检查。修订如下：
+
+- `tests/backend_route/run.py`：ext2 快照改在新启动后保存；`check_create_exits`
+  新增磁盘参数，dev==2 时按 v1 校验首写块（盘面解析）、换代后 `route fs ... 4 inode 0 8`、
+  `route read` token 与迁移范围内核映射零命中；不传磁盘时保留历史 op 2 路径。
+- `tests/exec_route/trace.c` 输出 `elf token`；`run.py` 校验 token 唯一且高位，
+  对 ext2 要求 op 4、dev=2，并用快照解析 `/mnt/go` 的块集合与冷启动块完成一致。
+- `tests/service/check_overwrite_route.py`：dev==2 严格要求 1 条 v1 读，按快照取
+  目标块，并要求覆写阶段首行是合法的 `route map` 写映射；`tests/ext2_overwrite/route.mk`
+  为覆盖内核加 `--wrap=ext2_file_read_block`。
+- `tests/service/check_create_route.py`：ext2 冷读只接受 `4`。
+- `tests/service/check_ext2_read_route.py`：默认只按 v1 判；历史证据需显式
+  `--old`。
+
+联调候选 `3a03e5c`（A 发送端 + B `9f712b8`）双架构实跑：
+
+| 项目 | RISC-V | LoongArch |
+|---|---|---|
+| `backend_route --create-exits` | PASS（ext2 v1 冷读块 164、写映射、8 次换代） | PASS |
+| `exec_route` | PASS（inode 15，块 164/168–170） | PASS（块 164/168–172） |
+| 历史 `test_create_exits.py` 回放 | 3 tests OK | — |
+
+输出在 `v1-*/`（`*.ext2.gz` 需 `gunzip -k` 后可复跑）。

@@ -21,7 +21,7 @@ ROWS = {
 SERIAL = (BASE / "kernel-route-ext2-cold.txt").read_text()
 
 
-def v1_trace(read_line="route read 6 9 4 15 0 8 2 99", blk="164", extra=""):
+def v1_trace(read_line="route read 6 9 4 15 0 8 2 9223372036854775907", blk="164", extra=""):
     body = read_line + ("\n" + extra if extra else "")
     head = SERIAL.split("route begin read\n", 1)[0]
     tail = SERIAL.split("route end 8\n", 1)[1]
@@ -48,7 +48,7 @@ def main():
     # 2. Missing receive record: the service never reports the read.
     expect_reject("missing receive record", v1_trace(read_line="route map 9 15 0 164"))
     # 3. Old PID substituted for the current file service.
-    expect_reject("old PID", v1_trace(read_line="route read 5 9 4 15 0 8 2 99"))
+    expect_reject("old PID", v1_trace(read_line="route read 5 9 4 15 0 8 2 9223372036854775907"))
     # 4. Kernel old-map hit inside the migrated range.
     expect_reject("kernel map hit", v1_trace(extra="route map 9 15 0 164"))
     # 5. Old op 2 request still used for the migrated read.

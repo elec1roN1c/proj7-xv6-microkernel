@@ -44,6 +44,7 @@ __wrap_sys_ipc_recv(void)
     if(copyin(p->pagetable, (char *)&m, addr, sizeof(m)) < 0)
       panic("exec trace copy");
     if(m.sender == app){
+      printf("elf token %lu\n", m.token);
       printf("elf fs %d %d %d %lu %lu %lu %lu\n",
              p->pid, m.sender, m.op, m.args[0], m.args[1], m.args[2], m.args[3]);
       // Header reads are 64 and 56 bytes. Interrupt a segment before reply.

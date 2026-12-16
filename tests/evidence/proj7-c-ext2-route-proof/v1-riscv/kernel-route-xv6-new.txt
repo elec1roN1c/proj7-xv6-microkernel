@@ -1,0 +1,120 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/backend-route-rf2myea1/src/kernel/kernel-route -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/backend-route-rf2myea1/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+route fs 6 1 1 21 0 64
+route blk 6 5 1 1 406 1
+route fs 6 1 1 21 64 56
+route fs 6 1 1 21 120 56
+route fs 6 1 1 21 4096 1024
+route blk 6 5 1 1 410 1
+route fs 6 1 1 21 5120 1024
+route blk 6 5 1 1 411 1
+route fs 6 1 1 21 6144 881
+route blk 6 5 1 1 412 1
+route fs 6 1 1 21 176 56
+route fs 6 1 1 21 8192 16
+route blk 6 5 1 1 414 1
+init: starting sh
+route fs 6 7 1 32 0 64
+route blk 6 5 1 1 797 1
+route fs 6 7 1 32 64 56
+route fs 6 7 1 32 120 56
+route fs 6 7 1 32 4096 1024
+route blk 6 5 1 1 801 1
+route fs 6 7 1 32 5120 1024
+route blk 6 5 1 1 802 1
+route fs 6 7 1 32 6144 1024
+route blk 6 5 1 1 803 1
+route fs 6 7 1 32 7168 1024
+route blk 6 5 1 1 804 1
+route fs 6 7 1 32 8192 1024
+route blk 6 5 1 1 805 1
+route fs 6 7 1 32 9216 281
+route blk 6 5 1 1 806 1
+route fs 6 7 1 32 176 56
+route fs 6 7 1 32 12288 16
+route blk 6 5 1 1 809 1
+route blk 6 5 1 1 810 1
+$ vfsroute new /rt.bin 1
+route fs 6 8 1 47 0 64
+route blk 6 5 1 1 1437 1
+route fs 6 8 1 47 64 56
+route fs 6 8 1 47 120 56
+route fs 6 8 1 47 4096 1024
+route blk 6 5 1 1 1441 1
+route fs 6 8 1 47 5120 1024
+route blk 6 5 1 1 1442 1
+route fs 6 8 1 47 6144 1024
+route blk 6 5 1 1 1443 1
+route fs 6 8 1 47 7168 1024
+route blk 6 5 1 1 1444 1
+route fs 6 8 1 47 8192 1024
+route blk 6 5 1 1 1445 1
+route fs 6 8 1 47 9216 817
+route blk 6 5 1 1 1446 1
+route fs 6 8 1 47 176 56
+route actors 8 6 5
+route begin create
+route token 9223372036854775884
+route fs 6 8 17927 1 1 14
+route blk 6 5 2 1 2 1
+route blk 6 5 2 1 36 1
+route blk 6 5 2 1 47 1
+route blk 6 5 2 1 2 1
+route end 3
+route inode 1 49
+route begin first-write
+route token 9223372036854775890
+route fs 6 8 17928 1 49 8
+route blk 6 5 1 1 46 1
+route blk 6 5 1 1 1454 1
+route blk 6 5 2 1 3 1
+route blk 6 5 2 1 4 1
+route blk 6 5 1 1 5 1
+route blk 6 5 2 1 5 1
+route blk 6 5 2 1 2 1
+route blk 6 5 2 1 46 1
+route blk 6 5 2 1 1454 1
+route blk 6 5 2 1 36 1
+route blk 6 5 2 1 2 1
+route end 8
+route begin close-first
+route end 0
+route begin reopen
+route end 3
+route inode 1 49
+route begin read
+route fs 6 8 1 49 0 8
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route begin open-overwrite
+route end 3
+route inode 1 49
+route begin overwrite
+route fs 6 8 17922 4294967297 0 4
+route blk 6 5 1 1 1 1
+route blk 6 5 2 1 2 1
+route blk 6 5 2 1 1454 1
+route blk 6 5 2 1 1 1
+route blk 6 5 2 1 2 1
+route fs 6 8 17924 4294967297 0 4
+route blk 6 5 2 1 1 1
+route end 4
+route fs 6 8 1 49 4 4
+route begin close-overwrite
+route end 0
+route PASS
+$ 

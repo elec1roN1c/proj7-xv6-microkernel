@@ -1,5 +1,22 @@
 # C · 驱动与验证
 
+## 2026-12-16 · 按 A 的 #25 反馈修订并在联调候选验证
+
+按 A 在 [PR #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25)
+的反馈修了三处旧字段假设，并显式区分历史与 v1 判据：
+
+- 覆写检查：dev==2 要求 1 条 v1 读，按快照取块，并要求覆写阶段首行为合法
+  `route map` 写映射（核对合法写映射）；覆盖内核加 `--wrap=ext2_file_read_block`。
+- ELF：trace 增加 `elf token`；校验 token 唯一/高位，ext2 要求 op 4、dev=2，
+  并按快照解析块集合与冷启动块完成一致。
+- create-exit：按 A 的判据校验首写块、换代后 `route fs ... 4 inode 0 8` 与
+  `route read` token；历史回放路径保留。`check_ext2_read_route.py` 默认只按 v1，
+  历史证据显式 `--old`。
+
+在 A+B 联调候选 `3a03e5c` 上双架构实跑：`backend_route --create-exits` 与
+`exec_route` 均通过（RISC-V/LoongArch）。证据在
+`tests/evidence/proj7-c-ext2-route-proof/v1-*`。
+
 ## 2026-12-16 · LoongArch 基线、v1 判定器与反例单测
 
 - **LoongArch 基线**：与 RISC-V 一致，`route map 9 15 0 164`、

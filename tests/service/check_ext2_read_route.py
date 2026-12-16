@@ -90,6 +90,7 @@ def v1_checks(out, serial, rows):
     inum, offset, length, dev = int(req[5]), int(req[6]), int(req[7]), req[8]
     require(dev == "2", "v1 read must carry EXT2DEV")
     require(inum > 0 and offset == 0 and length == 8, f"unexpected v1 arguments: {req[5:9]}")
+    require(1 << 63 <= int(req[9]) < 1 << 64, "bad token")
 
     # The kernel must not map blocks for migrated reads.
     for line in maps:
@@ -118,7 +119,9 @@ def v1_checks(out, serial, rows):
 
 
 def main():
-    out = Path(sys.argv[1])
+    args = sys.argv[1:]
+    old_mode = "--old" in args
+    out = Path([a for a in args if a != "--old"][0])
     with (out / "routes.csv").open(newline="") as source:
         rows = {
             row["phase"]: row

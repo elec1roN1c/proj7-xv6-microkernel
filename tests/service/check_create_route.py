@@ -24,7 +24,7 @@ for dev, backend in enumerate(("xv6", "ext2", "fat32"), 1):
     for boot in ("new", "cold"):
         phases = {row["phase"]: row for row in rows if (row["backend"], row["boot"]) == (backend, boot)}
         read, eof = phases["read"], phases["eof"]
-        expected = "READ" if dev == 1 else (("4", "2") if backend == "ext2" else (str(dev),))
+        expected = "READ" if dev == 1 else (("4",) if backend == "ext2" else (str(dev),))
         require(read["app_rc"] == "8" and read["fs_received"] in (expected if isinstance(expected, tuple) else (expected,)),
                 f"{backend} {boot} missing eight-byte service read")
         require(eof["app_rc"] == "0" and not eof["fs_received"] and

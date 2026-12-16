@@ -13,6 +13,16 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
 
+from service.check_ext2_read_route import Ext2Image
+
+
+def snapshot(disk, path):
+    with disk.open("rb") as f:
+        f.seek(2000 * 1024)
+        data = f.read(4096 * 1024)
+    path.write_bytes(data)
+    return Ext2Image(data)
+
 PATHS = ["/go", "/mnt/go", "/fat/go"]
 
 
@@ -30,7 +40,7 @@ def elf_reads(binary):
     return reads
 
 
-def check(raw, path, mode, dev, binary):
+def check(raw, path, mode, dev, binary, volume=None):
     lines = raw.decode().splitlines()
     begin, = [s for s in lines if s.startswith("elf begin ")]
     pid = int(begin.split()[2])
@@ -42,7 +52,10 @@ def check(raw, path, mode, dev, binary):
     blocks = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("elf blk ")]
     kills = [int(s.split()[2]) for s in events if s.startswith("elf kill ")]
     maps = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("route map ")]
-    if not fs or any(len(r) != 7 or r[1:3] != (pid, dev) or r[0] == pid for r in fs):
+    tokens = [int(s.split()[2]) for s in events if s.startswith("elf token ")]
+    if len(tokens) != len(fs) or len(tokens) != len(set(tokens)) or any(not 1 << 63 <= t < 1 << 64 for t in tokens):
+        raise ValueError("bad ELF tokens")
+    if not fs or any(len(r) != 7 or r[1:3] != (pid, 4 if dev == 2 else dev) or r[0] == pid for r in fs):
         raise ValueError(f"{path}: missing or wrong FS delivery")
     v1 = dev == 2 and any(r[2] == 4 for r in fs)
     if v1:
@@ -84,7 +97,11 @@ def check(raw, path, mode, dev, binary):
     if dev == 1:
         block_set = None
     elif dev == 2:
-        block_set = {r[3] for r in fs if r[2] == 2}
+        inode, = {r[3] for r in fs}
+        block_set = {volume.block_of(inode, r[4]) for r in fs}
+        if 0 in block_set or (mode == "COLD" and block_set != {b[3] for b in blocks}):
+            raise ValueError("wrong cold ELF blocks")
+        print(f"{path} {mode} inode {inode} data {sorted(block_set)}")
     else:
         block_set = {r[3] for r in fs}
     for sender, server, device, block in blocks:
@@ -117,6 +134,7 @@ def trial(src, out, arch):
     rows = []
     for name in ("kernel", "kernel-exec"):
         traced = name == "kernel-exec"
+        volume = snapshot(image, out / "elf.ext2") if traced else None
         with Guest(arch, kernel.with_name(name), image, out / f"{name}.log", cpus=3) as g:
             g.wait_for(b"\n$ ")
             if traced:
@@ -128,7 +146,7 @@ def trial(src, out, arch):
                     if raw.splitlines()[-2:] != [mode.encode(), b"$ "]:
                         raise ValueError(f"{path}: bad program output")
                     if traced:
-                        rows.append(check(raw, path, mode, dev, src / "user/_echo"))
+                        rows.append(check(raw, path, mode, dev, src / "user/_echo", volume))
             for path in ("/absent", "/bad"):
                 if f"exec {path} failed\n".encode() not in g.shell(path):
                     raise ValueError(f"{path}: expected exec failure")
