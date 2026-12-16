@@ -29,6 +29,9 @@ __wrap_sys_ipc_recv(void)
       printf("route token %lu\n", m.token);
     printf("route fs %d %d %d %lu %lu %lu\n",
            p->pid, m.sender, m.op, m.args[0], m.args[1], m.args[2]);
+    if(m.op == 4)
+      printf("route read %d %d %d %lu %lu %lu %lu %lu\n",
+             p->pid, m.sender, m.op, m.args[0], m.args[1], m.args[2], m.args[3], m.token);
   }
   return rc;
 }

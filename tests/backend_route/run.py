@@ -167,6 +167,13 @@ def trial(src, out, kernel, backend, dev, traced, work, arch):
                     raise ValueError(f"{backend} mount failed: {log}")
             raw = guest.shell(f"vfsroute {boot} {path} {dev}")
             rows.extend(inspect(raw, backend, dev, boot, traced))
+            if backend == "ext2" and boot == "cold":
+                # C independent observation: keep the ext2 partition from
+                # this boot's disk for block mapping checks.
+                snap = out / f"{kernel}-ext2-cold.ext2"
+                with disk.open("rb") as source, snap.open("wb") as target:
+                    source.seek(2000 * 1024)
+                    target.write(source.read(4096 * 1024))
             if backend == "fat32":
                 mode = "fat-seed" if boot == "new" else "fat-cross"
                 raw = guest.shell(f"vfsroute {mode} {path} {dev}")
