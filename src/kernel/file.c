@@ -200,7 +200,7 @@ int
 read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
 {
   char data[BSIZE];
-  if(ip->type != T_FILE ||
+  if(ip->type != T_FILE || (ip->fstype == FS_EXT2 && ip->dev != EXT2DEV) ||
      (ip->fstype != FS_XV6 && ip->fstype != FS_EXT2 && ip->fstype != FS_FAT32))
     return -1;
   if(off > ip->size || off + n < off)
@@ -219,7 +219,11 @@ read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
     if(pid < 0)
       return -1;
     struct ipc_msg msg = { .op = SVC_FS_READ_INODE, .args = { ip->inum, offset, chunk } };
-    if(ip->fstype == FS_EXT2){
+    // Select per slice: a single read can cross into double indirection.
+    if(ip->fstype == FS_EXT2 && offset / BSIZE < NDIRECT + NINDIRECT){
+      msg.op = SVC_FS_READ_EXT2_LOGICAL;
+      msg.args[3] = ip->dev;
+    } else if(ip->fstype == FS_EXT2){
       uint block;
       if(ext2_file_read_block(ip, offset, &block) < 0)
         return -1;
@@ -237,8 +241,8 @@ read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
         continue; // A read can be replayed after the service is replaced.
       return -1;
     }
-    if(msg.op != request.op || msg.args[0] != request.args[0] ||
-       msg.args[1] != request.args[1] || msg.args[2] != chunk ||
+    if(msg.sender != pid || msg.op != request.op ||
+       memcmp(msg.args, request.args, sizeof(request.args)) != 0 ||
        either_copyout(user_dst, addr + done, data, chunk) < 0)
       return -1;
     done += chunk;
