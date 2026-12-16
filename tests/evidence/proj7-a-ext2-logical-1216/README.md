@@ -31,7 +31,17 @@ for arch in riscv loongarch; do
 done
 ```
 
-## 与 C 的草稿联调
+## 默认配置完整回归
+
+[双端完整日志和二次检出证据](verify.tar.gz) · [A 的草稿 #26](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/26) · [C 的补充反馈](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25#issuecomment-7769727593)
+
+从 `3a03e5c` 干净导出后在开发容器执行 `make verify-all`，退出码 0，最后一行 `verify-all: ALL GREEN`。不含下方任何诊断差异。基础 22/22，含已打开后删除、重挂载和持久化。块服务和控制台在两端分别通过。RISC-V、LoongArch 的完整 `usertests` 各 69/69，三核，未用 `-q`，两端均有 69 个不同测试名和最终通过行，含 6 个慢测。总入口不包含 C 的新路线判定器。
+
+从 `33752ba` 再次干净检出，`src` 树和 `3a03e5c` 同为 `8a22554e5eff830ecf2ec16db2d5be2c1c708df9`。在该检出运行 `python3 tests/backend_route/test_create_exits.py`，原有 3 项历史回放测试通过。用该检出的 HEAD 分别复跑 A 的 12 项、B 的正式普通读与冷读及 3 类反例，均通过。没有用旧回放代替 v1 换代验收。
+
+解包后在归档根目录运行 `sha256sum -c gate.sha256`。`verify.txt` 是总入口输出，`full/tests` 下为双端的服务和完整用户测试原始日志。`versions.txt` 依次为复跑版本、最初受测版本和对应生产源码树。`confirm.txt` 与 `repeat` 是二次检出的命令、串口和停机分区。
+
+## 与 C 的 PR #25 联调
 
 [双端串口、停机分区和诊断差异](integration.tar.gz) · [原始 #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/4258d63d033037945f24d8837f6dc84f6ebf2ef4)
 
@@ -97,5 +107,14 @@ exec → kexec → ELF 头 / 程序头 / loadseg ────┴→ read_service
 ```
 
 普通读和 ELF 先进入共享 I/O 门再锁 inode。内核保持身份、长度裁剪、分片和交付，服务按盘面解释直接块和一级间接块，空洞补零。返回错误不走旧路径。只有普通读整体成功且返回正数才推进共享偏移，ELF 读取失败则放弃装载。路径查找、目录、写映射、缓存及从 274432 起的读映射留在内核。图中块服务为本次默认配置。
+
+### A 负责范围的可追溯记录
+
+| 工作 | 已能定位的依据 | 人工归属 |
+| --- | --- | --- |
+| 通用 IPC 与恢复 | `c03dd2e` 分离负载，`2cb697b` 缩小接收扫描范围，`cfa1f88` 验证双收据 | 本轮复用，既往设计与修改比例待核 |
+| 普通读和 ELF | 北航提供 VFS、ELF 装载与 ext2 基础。`d5f50c3` 将 ELF 头、程序头和段读取接到服务，`bba654e` 调整读门唤醒 | 本轮沿用，既往个人贡献待核 |
+| 总集成与材料 | `900ef81` 排队写者与恢复，`46e9207` 创建、首写和重开验收，`cfa1f88` 答辩材料更新 | 含团队协作，个人讲解和历史来源待核 |
+| 本轮逻辑读 | `2d5310e` 接口，`d34b18f`、`6c152c9` 生产改动，`0260a02`、`2ef8a49` 测试，`78cdd91` 联调记录 | A 决定迁移范围、操作码、设备字段、错误语义和独立快照。实现与自动验证由 Codex 完成 |
 
 **来源与复核**　基线提供 VFS、挂载卷和设备等基础实现，现有 IPC、监督、写恢复和缓存沿用上轮主线。A 的五项决策见[接口](../../../docs/proj7-ext2-logical-read.md)，本轮 A 代码、测试、图表与复跑由 Codex 完成，原始指令见 [A 页](../../../docs/team-progress/a.md)。B 的实现和 C 的观察器各自保留原来源记录。历史人工修改比例、A 本人讲解与手动复跑、B 交叉复跑、C 独立判据均待相关人员核实。
