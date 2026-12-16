@@ -1,5 +1,14 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-16 · A 的正式发送端和异常测试已交付
+
+- 共享头 `d34b18f` 可单独引用。`6c152c9` 在每片起点按 268 KiB 分流并校验服务 PID、操作码和全部四个 64 位参数。B 的接收端在 #23，A 分支不能单独用作发布版。
+- [A+B 联调候选](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/a-ext2-read-integration) `3a03e5c` 使用 B 的 `9f712b8`。两端 A 的 10 个故障用例和 B 的非预览用例通过。删去第 4 个参数校验的负对照在两端均被检出。[验收记录](../../tests/evidence/proj7-a-ext2-logical-1216/README.md) · [命令](../../tests/ext2_read_contract/README.md)
+- [已反馈 #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25#issuecomment-7769312970)。请 C 修复覆写链接、ELF 和 #22 的旧字段假设，显式区分历史及 v1 判据。下一步由 B 独立复跑 A 的用例，C 交付修订后的观察器，再同提交完成三方验收。
+- **贡献记录**　A 选定 v1 五项设计。本轮新增代码、测试及记录均由 Codex（GPT-6，精确构建号未提供）生成并自动复验。A 本人复核、独立运行、历史贡献比例核实仍待记录，不能按提交者姓名归为人工实现。
+
+> 可以，先把 PR #25 存在的问题和具体修复要求反馈给 C，把目前我的任务全部完成，不用教学，做到关键节点就同步到 GitHub。
+
 ## 2026-12-15 · ext2 逻辑读接口 v1 已定，等待实现
 
 [接口说明与联调示例](../proj7-ext2-logical-read.md) · [阶段计划](next.md)
