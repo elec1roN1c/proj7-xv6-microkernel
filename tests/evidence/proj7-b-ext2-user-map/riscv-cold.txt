@@ -1,0 +1,49 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/ext2-user-map-yt7llfe3/src/kernel/kernel-map -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/ext2-user-map-yt7llfe3/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcconsole: mapped
+svc: svcblock: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mapread retry
+mapread app 9 inode 15 fs 6
+slice 6 9 9223372036854775908 15 12285 3 2
+fetch 9223372036854775908 2 1
+fetch 9223372036854775908 2 2
+fetch 9223372036854775908 2 21
+fetch 9223372036854775908 2 166
+slice 6 9 9223372036854775909 15 12288 5 2
+fetch 9223372036854775909 2 1
+fetch 9223372036854775909 2 2
+fetch 9223372036854775909 2 21
+fetch 9223372036854775909 2 167
+fetch 9223372036854775909 2 168
+cut 9223372036854775909
+slice 10 9 9223372036854775912 15 12288 5 2
+fetch 9223372036854775912 2 1
+fetch 9223372036854775912 2 2
+fetch 9223372036854775912 2 21
+fetch 9223372036854775912 2 167
+fetch 9223372036854775912 2 168
+mapread DIRind01 alias 12293 next fs 10
+slice 10 9 9223372036854776234 15 274429 3 2
+fetch 9223372036854776234 2 1
+fetch 9223372036854776234 2 2
+fetch 9223372036854776234 2 21
+fetch 9223372036854776234 2 167
+fetch 9223372036854776234 2 169
+mapread PASS
+$ /mnt/echo ELF_OK
+ELF_OK
+$ unlinkopen /mnt/open.bin
+unlinkopen: ok
+$

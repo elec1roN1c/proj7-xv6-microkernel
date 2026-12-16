@@ -1,0 +1,73 @@
+# ext2 普通文件由 svcfs 选块的验证
+
+2026-12-16 · B · [接口 v1](../../docs/proj7-ext2-logical-read.md) 对应主线 `2d5310e`。实现与夹具为 `38f13ca`。本轮由 Codex 生成和运行，个人复核、C 的独立观察和三方联合验收待完成。
+
+[两端快照和记录](../evidence/proj7-b-ext2-user-map/evidence.tar.gz) · [RISC-V 串口](../evidence/proj7-b-ext2-user-map/riscv-cold.txt) · [LoongArch 串口](../evidence/proj7-b-ext2-user-map/loongarch-cold.txt)
+
+## 已验证的范围
+
+| 构建 | RISC-V | LoongArch | 验证内容 |
+| --- | --- | --- | --- |
+| 测试发送端，三核 QEMU | 普通启动、冷启动均通过 | 普通启动、冷启动均通过 | 非对齐跨块、直接块到一级间接块、空洞、268 KiB 分界、短读、EOF、换代和共享偏移、挂载盘 ELF、打开后删除 |
+| 默认生产配置，保留操作码 2 | 集成通过 | 集成通过 | 每端根盘三个窗口各一次，双写者 14 项，三后端创建和首写、覆写、ELF、块服务换代与 ACK |
+| 从本轮快照复查串口 | 原始通过，3 个反例被拒绝 | 原始通过，3 个反例被拒绝 | 分别删去 inode 读取、删去间接表读取、替换目标块 |
+
+默认构建沿用 [file.c](../../src/kernel/file.c) 的选路。A 的共享头文件定义 `SVC_FS_READ_EXT2_LOGICAL` 后，[svcfs.c](../../src/user/svcfs.c) 会编译操作码 4 的处理分支。操作码 2 继续供较大偏移使用。`--preview` 只在临时导出中补测试发送端和编译参数，沿用旧内核的重试循环。它未测试 A 的新版回复校验。新旧路径的内核命中、块服务完成和 EOF 零 I/O 由 C 独立观察。
+
+## 从第 12 个直接块读到第一个间接数据块
+
+两端的 `/mnt/bmap.bin` 在本轮镜像中都是 inode 15，长度 274438。先停掉第一轮 QEMU，截取同一组合盘内的 ext2 分区。用 `debugfs imap` 查得 inode 在块 21 的偏移 0x300。每片从头读取块 1 的超级块、块 2 的组描述符和 inode 表块，避免写入、重挂载或换代后沿用旧的块号。
+
+1. 偏移 12285 除以 1024 得到逻辑块 11、块内偏移 1021。`i_block[11]` 指向卷内块 166，取末尾 3 字节 `DIR`。
+2. 偏移 12288 对应逻辑块 12。`i_block[12]` 指向一级间接表 167，表项 0 指向块 168，取前 5 字节 `ind01`。
+3. 测试内核在第二片进入回复时令服务 6 退出。服务 10 用新 token 重新处理第二片。第一片仅收一次，应用得到 `DIRind01`，别名从 12293 读到 `next`。
+4. 从 274429 读 8 字节，前 3 字节来自表项 255，后 5 字节跨入保留范围，合为 `LASTmore`。再读 8 字节只得到 `!`，两个描述符随后均返回 0。
+
+`slice` 依次记录文件服务 PID、应用 PID、内核 token、inode、偏移、长度、设备号。`fetch` 记录同一 token 下成功的 `fs_read_block` 调用，含缓存命中。每次都从本轮盘面推导块号。初版只查超级块、组描述符和目标块，删除 inode 或间接表记录仍可通过。现按请求检查完整取块次序与退出位置。
+
+## 复跑和反例
+
+在仓库根目录运行，需要 Python 3.12、e2fsprogs、两套交叉工具链和 QEMU。第一个程序直接运行文件服务的分发循环，用内存盘和宿主端 IPC 替身检查 64 位参数、磁盘范围、128/256 字节 inode、空洞、读取失败、旧操作码和回复字段。
+
+```sh
+set -eu
+unset CPPFLAGS
+out=$(mktemp -d)
+echo "$out"
+cc -Wall -Werror -fno-builtin -Isrc -DSVC_FS_READ_EXT2_LOGICAL=4 tests/ext2_user_map/service.c -o "$out/service"
+"$out/service"
+python3 tests/backend_route/test_create_exits.py -v
+for arch in riscv loongarch; do
+  python3 tests/ext2_user_map/run.py "$arch" 38f13ca "$out/$arch" --preview
+  python3 tests/ext2_user_map/test_trace.py "$out/$arch"
+done
+```
+
+RISC-V 负对照使用同一入口，将提交换成 `2d5310e` 并指定新目录。保留 `--preview` 时，旧服务不识别操作码 4，首读报 `mapread FAIL HEAD`。去掉该参数，旧版能读对字节，冷启动时没有触发新请求的退出点，报 `mapread FAIL replacement`。两种情况都必须返回非零。
+
+归档保存了本轮预验的 Git 树号 `77c9006d3096a0105b2578d3b45759f954465648`，可用 `git rev-parse '38f13ca^{tree}'` 核对。只重放现有证据时运行下列命令。
+
+```sh
+set -eu
+out=$(mktemp -d)
+tar -xzf tests/evidence/proj7-b-ext2-user-map/evidence.tar.gz -C "$out"
+for arch in riscv loongarch; do
+  (cd "$out/$arch" && sha256sum -c ext2.sha256)
+  python3 tests/ext2_user_map/test_trace.py "$out/$arch"
+done
+```
+
+三方集成后用同一候选提交复跑，去掉 `--preview`。在包含 A、B、C 成果的检出中运行下列命令。检查失败时保留本轮完整目录，先区分发送端、服务解析和观测记录。
+
+```sh
+set -eu
+unset CPPFLAGS
+sha=$(git rev-parse HEAD)
+out=$(mktemp -d)
+echo "$sha $out"
+for arch in riscv loongarch; do
+  python3 tests/ext2_user_map/run.py "$arch" "$sha" "$out/$arch"
+  python3 tests/ext2_user_map/test_trace.py "$out/$arch"
+  python3 tests/integration/run.py "$arch" "$sha" "$out/integration-$arch" --ack --two-writers
+done
+```
