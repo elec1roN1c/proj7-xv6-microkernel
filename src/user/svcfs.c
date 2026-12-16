@@ -70,9 +70,9 @@ read_request(struct ipc_msg *request)
 }
 
 static int
-read_mapped_request(struct ipc_msg *request, uint dev)
+read_data(struct ipc_msg *request, uint dev, uint64 number, uint64 offset)
 {
-  uint64 number = request->args[0], offset = request->args[1], len = request->args[2];
+  uint64 len = request->args[2];
   uint limit = dev == EXT2DEV ? EXT2SIZE : FAT32_BLOCKS;
   if(number >= limit || offset >= BSIZE || !len || len > BSIZE - offset)
     return -1;
@@ -84,6 +84,70 @@ read_mapped_request(struct ipc_msg *request, uint dev)
   }
   return ipc_data(request, block.data + offset, len);
 }
+
+#ifdef SVC_FS_READ_EXT2_LOGICAL
+// Byte offsets below follow the on-disk ext2 layout in kernel/ext2.c.
+// Each fs_read_block replaces block.data, so keep only decoded values.
+static uint
+ext2_u16(uint pos)
+{
+  return block.data[pos] | ((uint)block.data[pos + 1] << 8);
+}
+
+static uint
+ext2_u32(uint pos)
+{
+  return ext2_u16(pos) | (ext2_u16(pos + 2) << 16);
+}
+
+static int
+read_ext2_logical(struct ipc_msg *request)
+{
+  uint64 inum = request->args[0], offset = request->args[1];
+  uint64 len = request->args[2];
+  if(request->args[3] != EXT2DEV || !inum || offset >= MAXFILE * BSIZE ||
+     !len || len > BSIZE - offset % BSIZE)
+    return -1;
+
+  // The mounted volume uses 1 KiB blocks and one block group.
+  if(fs_read_block(1, block.data, EXT2DEV) < 0)
+    return -1;
+  uint inodes = ext2_u32(0), blocks = ext2_u32(4);
+  uint first = ext2_u32(20), stride = ext2_u16(88);
+  if(!stride)
+    stride = 128;
+  if(ext2_u16(56) != 0xef53 || ext2_u32(24) != 0 || first != 1 ||
+     blocks <= first + 1 || blocks > EXT2SIZE || blocks > ext2_u32(32) ||
+     inum > inodes || inodes > ext2_u32(40) ||
+     stride < 128 || BSIZE % stride)
+    return -1;
+
+  if(fs_read_block(first + 1, block.data, EXT2DEV) < 0)
+    return -1;
+  uint table = ext2_u32(8); // bg_inode_table
+  if(table <= first + 1 || table >= blocks ||
+     (uint64)inodes * stride > (uint64)(blocks - table) * BSIZE)
+    return -1;
+  uint64 pos = (uint64)table * BSIZE + (inum - 1) * stride;
+  if(fs_read_block(pos / BSIZE, block.data, EXT2DEV) < 0)
+    return -1;
+  uint base = pos % BSIZE, size = ext2_u32(base + 4);
+  if((ext2_u16(base) & 0xf000) != 0x8000 || offset >= size || len > size - offset)
+    return -1;
+
+  uint index = offset / BSIZE;
+  uint slot = index < NDIRECT ? index : NDIRECT;
+  uint number = ext2_u32(base + 40 + 4 * slot); // i_block[slot]
+  if(index >= NDIRECT && number){
+    if(number >= blocks || fs_read_block(number, block.data, EXT2DEV) < 0)
+      return -1;
+    number = ext2_u32(4 * (index - NDIRECT));
+  }
+  if(number >= blocks)
+    return -1;
+  return read_data(request, EXT2DEV, number, offset % BSIZE);
+}
+#endif
 
 int
 main(void)
@@ -99,9 +163,14 @@ main(void)
     else if(request.op == SVC_FS_READ_INODE){
       if(read_request(&request) < 0)
         request.op = IPC_OP_ERROR;
+#ifdef SVC_FS_READ_EXT2_LOGICAL
+    } else if(request.op == SVC_FS_READ_EXT2_LOGICAL){
+      if(read_ext2_logical(&request) < 0)
+        request.op = IPC_OP_ERROR;
+#endif
     } else if(request.op == SVC_FS_READ_EXT2 || request.op == SVC_FS_READ_FAT32){
       uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
-      if(read_mapped_request(&request, dev) < 0)
+      if(read_data(&request, dev, request.args[0], request.args[1]) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_CREATE || request.op == SVC_FS_FIRST_WRITE){
       uint64 dev = request.args[0], len = request.args[2];
