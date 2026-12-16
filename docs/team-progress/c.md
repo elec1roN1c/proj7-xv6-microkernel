@@ -10,6 +10,10 @@
   可见 `route read`（op 4，四参数 + token）时要求迁移范围内 `route map` 零命中、
   服务选块与快照一致、EOF 零请求零 I/O；否则保持旧版两条事件检查。旧版双架构
   基线仍通过。
+- **判定器兼容**：`check_create_route.py` 接受 ext2 读 `fs_received` 为 4 或 2；
+  `check_overwrite_route.py` 用 ext2 快照解析 v1 读的物理块；`exec_route/trace.c`
+  打印第 4 参数、`run.py` 校验 op 4 的绝对偏移、EXT2DEV 与内核映射零命中。
+  旧版 `exec_route`（RISC-V）回归通过，见 `exec-old-riscv/`。
 - **反例单测**：`tests/service/test_check_ext2_read_route.py` 用基线快照与合成
   v1 trace 验证五种拒绝：错目标块、漏掉接收记录、旧 PID、迁移范围内核映射命中、
   旧 op 2。仍待真实 op 4 候选上的端到端反例。

@@ -41,15 +41,24 @@ def check(raw, path, mode, dev, binary):
     fs = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("elf fs ")]
     blocks = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("elf blk ")]
     kills = [int(s.split()[2]) for s in events if s.startswith("elf kill ")]
-    if not fs or any(r[1:3] != (pid, dev) or r[0] == pid for r in fs):
+    maps = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("route map ")]
+    if not fs or any(len(r) != 7 or r[1:3] != (pid, dev) or r[0] == pid for r in fs):
         raise ValueError(f"{path}: missing or wrong FS delivery")
+    v1 = dev == 2 and any(r[2] == 4 for r in fs)
+    if v1:
+        for r in fs:
+            if r[2] == 4 and r[6] != dev:
+                raise ValueError(f"{path}: v1 ELF read missing EXT2DEV")
+        for pid_m, inum_m, off_m, blk_m in maps:
+            if pid_m == pid and off_m < 274432:
+                raise ValueError(f"{path}: kernel mapped ext2 block during v1 ELF read")
     servers = {r[0] for r in fs}
     if len(servers) != 1 + int(mode == "RETRY"):
         raise ValueError(f"{path}: unexpected service generations")
     if mode == "RETRY":
         old, = kills
         i = next(i for i, r in enumerate(fs) if r[0] != old)
-        if (i == 0 or fs[i-1][1:] != fs[i][1:] or fs[i][-1] < 512 or
+        if (i == 0 or fs[i-1][1:] != fs[i][1:] or fs[i][5] < 512 or
                 any(r[0] == old for r in fs[i:])):
             raise ValueError(f"{path}: request not replayed by replacement")
         fs.pop(i-1)
@@ -59,8 +68,12 @@ def check(raw, path, mode, dev, binary):
     i = total = 0
     for offset, length in elf_reads(binary):
         while length > 0:
-            _, _, _, _, start, n = fs[i]
-            if not 0 < n <= length or (dev == 1 and start != offset):
+            r = fs[i]
+            op, start, n = r[2], r[4], r[5]
+            if op == 4:
+                if not 0 < n <= length or start != offset:
+                    raise ValueError(f"{path}: wrong v1 ELF read at {offset}")
+            elif not 0 < n <= length or (dev == 1 and start != offset):
                 raise ValueError(f"{path}: wrong ELF read at {offset}")
             total += n
             offset += n
@@ -68,9 +81,16 @@ def check(raw, path, mode, dev, binary):
             i += 1
     if i != len(fs):
         raise ValueError(f"{path}: extra requests")
+    if dev == 1:
+        block_set = None
+    elif dev == 2:
+        block_set = {r[3] for r in fs if r[2] == 2}
+    else:
+        block_set = {r[3] for r in fs}
     for sender, server, device, block in blocks:
-        if (sender not in servers or server in servers | {pid} or device != dev or
-                (dev != 1 and block not in {r[3] for r in fs})):
+        if sender not in servers or server in servers | {pid} or device != dev:
+            raise ValueError(f"{path}: unrelated block completion")
+        if block_set is not None and block not in block_set:
             raise ValueError(f"{path}: unrelated block completion")
     if mode == "COLD" and not blocks:
         raise ValueError(f"{path}: no cold block completion from FS")
