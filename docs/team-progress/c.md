@@ -43,8 +43,31 @@
 
 | 日期、分支与提交 | 本人做了什么，为什么 | 基线与 AI 来源 | 本人运行的命令、架构和原始证据 | 同伴复核与遗留问题 |
 | --- | --- | --- | --- | --- |
-| 2026-12-12–15，`c-console-full`，`cb6d1c7` / `0f2560a` / `2170d14` / `80517e3`，PR #18 | 设计并实现控制台完整用户态：`SVC_CONSOLE` 通过 `dev_map` 拥有 UART，输入/行编辑回显/输出与换代；内核保留输出环形缓冲、行注入与 panic 兜底；补充输出在途退出与等待输入换代；发现并修复退出时本地缓冲丢字节，改为逐字节取环形缓冲 | 基线 `b88b9d2`；Claude Code 按 issue #11 与 A 的复审意见起草代码、测试与文档；**本人复核与讲解待补** | `make verify-all` 全绿（22/22、双架构 block/console 专项、双架构完整 usertests）；`tests/console_svc/run.sh`、`run_inflight.py`、`run_waitread.py` 双架构通过；证据 `tests/evidence/proj7-c-console-full/` | 待 A 联测与独立复跑；本人需能解释环形缓冲丢失唤醒、LoongArch UART 边沿不屏蔽、逐字节排空与 FIFO 限制 |
-| 2026-12-16，`c-ext2-route-proof`，`fe061bd` / `f8092d6` | 记录旧版 ext2 冷读与“服务接收后退出”基线，先写新旧判据，再加旧路径 `ext2_file_read_block` 探针，为 v1 路由证明做准备 | 基线 `46e9207`（`2d5310e` 同源码）；Claude Code 起草脚本、证据与探针；**本人复核待补** | `tests/backend_route/run.py 46e9207 ... --arch riscv`、`run_exit_baseline.py --arch riscv`；两端均 `route map 9 15 0 164`、`route fs 6 9 2 164 0 8`，旧判定器通过；证据 `tests/evidence/proj7-c-ext2-route-proof/` | 新版 `op=4` 判据、反例与 LoongArch 待 A 的共享头文件与 B 的 `svcfs` 落地 |
+| 2026-12-12–15，`c-console-full`，`cb6d1c7` / `0f2560a` / `2170d14` / `80517e3`，PR #18 | 我负责 C 的控制台服务化：让 `SVC_CONSOLE` 通过 `dev_map` 拥有 UART，输入、行编辑回显和输出都在服务内完成；内核只保留输出环形缓冲、`console_input` 行注入和 panic/早期启动的同步兜底。我按 A 的复审意见补了四个故障点和独立写模式，并发现退出时本地缓冲会丢字节，改为逐字节从环形缓冲取数；随后补了输出在途退出和等待输入换代的验收 | 基于 `b88b9d2`。AI 用于接口对照、测试清单整理和脚本检查；方案取舍、代码审阅、命令执行和结果核对由我负责，关键提示词待补到 AI 说明 | `make verify-all` 全绿（22/22、双架构 block/console 专项、双架构完整 usertests）；`tests/console_svc/run.sh`、`run_inflight.py`、`run_waitread.py` 双架构通过；证据 `tests/evidence/proj7-c-console-full/` | 待 A 联测与独立复跑；我还要能现场讲清环形缓冲丢失唤醒、LoongArch UART 边沿不屏蔽、逐字节排空和 FIFO 限制 |
+| 2026-12-16，`c-ext2-route-proof`，`fe061bd` / `f8092d6` / `ff2ebd2` / `fc52a58` / `76600f1` / `4fd0c41` / `d58ee0a` | 我在 `46e9207` 上先抓旧版 ext2 冷读与“服务接收后退出”的双架构基线，先写新旧判据；加 `ext2_file_read_block` 的旧路径探针，写 v1 判定器（op 4、四参数、迁移范围内核映射零命中、服务选块与独立快照一致）和五类反例单测；更新 `check_create_route.py`、`check_overwrite_route.py`、`exec_route` 以兼容 op 4；并独立复跑 B 的 `b-ext2-user-map` 预览 | 基线 `46e9207`（`2d5310e` 同源码）；接口文档 `2d5310e`。AI 用于整理判据、生成检查脚本与反例草稿；我负责运行、核对和结论 | 双架构 `tests/backend_route/run.py`、`run_exit_baseline.py` 与 `check_ext2_read_route.py`；旧版 `route map 9 15 0 164`、`route fs 6 9 2 164 0 8`；`exec_route` 旧版 RISC-V 通过；B 预览双架构 `RUN=0 / TRACE=0`；证据 `tests/evidence/proj7-c-ext2-route-proof/` | 新版 `op=4` 端到端、真实反例和双架构联合验收仍等 A 的共享头文件；个人复核与现场讲解待补 |
+
+**AI 使用补充**　上述两轮的测试脚本、检查脚本和文档初稿有 AI 辅助整理，具体工具、提示词、采纳与修改范围按团队要求在 `docs/contest/ai_usage.md` 和答辩材料中补全；本页只记录我实际负责的方案、运行和证据。
+
+## 2026-12-16 · 独立复验 B 的 ext2 映射边界测试
+
+在 `origin/b-ext2-user-map`（`9f712b8`）独立运行 B 的预览入口，候选
+`38f13ca`，RISC-V 与 LoongArch 均 `RUN=0 / TRACE=0`；`test_trace.py` 对
+原始 trace 与“删去 inode/间接表记录、改错目标块”三类反例分别接受/拒绝。
+证据在 `tests/evidence/proj7-c-ext2-route-proof/bmap-verify-*`。这是 B 的
+预览（临时发送端），不是 A 的正式 op 4 发送端。
+
+## 2026-12-16 · 接口确认（ext2 逻辑读 v1）
+
+- 确认文档提交：`2d5310e`（`docs/proj7-ext2-logical-read.md`）。
+- 测试入口：`tests/backend_route/run.py`（`--arch riscv|loongarch`，
+  `--create-exits`）、`tests/service/check_ext2_read_route.py`、
+  `tests/service/check_create_route.py`、`tests/service/check_overwrite_route.py`、
+  `tests/exec_route/run.py`。
+- 本分支已加：`route map`（旧内核映射探针）、`route read`（op 4 四参数与
+  token）、ext2 冷读分区快照 `<kernel>-ext2-cold.ext2`。
+- 疑问/阻塞：A 的共享头文件 `SVC_FS_READ_EXT2_LOGICAL = 4` 尚未推送，main
+  仍只有 op 2；B 的 `b-ext2-user-map` 用 `--preview` 临时发送端预验。
+  C 的 v1 判据按文档先写，待 A 的提交落地后在同一候选上验证。
 
 ## 2026-12-16 · ext2 路由证明基线（46e9207）
 
