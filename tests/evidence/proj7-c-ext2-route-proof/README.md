@@ -99,3 +99,15 @@ route map 9 15 0 164
 应用 9、inode 15、偏移 0、块 164，与旧 `route fs ... 2 164 ...` 一致；
 `check_ext2_read_route.py` 仍通过。新版 v1 要求迁移范围（偏移 < 274432）
 内该前缀 0 次，越界片仍出现作为正对照。
+
+## 5. LoongArch 基线（同日）
+
+`baseline-loongarch/`、`exit-baseline-loongarch/` 与 RISC-V 同构：
+
+```text
+route map 9 15 0 164
+route fs 6 9 2 164 0 8
+```
+
+`check_ext2_read_route.py` 通过（PID 9 -> 6 -> 5、块 164）；接收后退出用例
+`ext2 exit baseline: PASS (loongarch)`。两架构的旧版基线一致。

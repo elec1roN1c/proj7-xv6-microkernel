@@ -1,11 +1,24 @@
 # C · 驱动与验证
 
+## 2026-12-16 · 接口确认（ext2 逻辑读 v1）
+
+- 确认文档提交：`2d5310e`（`docs/proj7-ext2-logical-read.md`）。
+- 测试入口：`tests/backend_route/run.py`（`--arch riscv|loongarch`，
+  `--create-exits`）、`tests/service/check_ext2_read_route.py`、
+  `tests/service/check_create_route.py`、`tests/service/check_overwrite_route.py`、
+  `tests/exec_route/run.py`。
+- 本分支已加：`route map`（旧内核映射探针）、`route read`（op 4 四参数与
+  token）、ext2 冷读分区快照 `<kernel>-ext2-cold.ext2`。
+- 疑问/阻塞：A 的共享头文件 `SVC_FS_READ_EXT2_LOGICAL = 4` 尚未推送，main
+  仍只有 op 2；B 的 `b-ext2-user-map` 用 `--preview` 临时发送端预验。
+  C 的 v1 判据按文档先写，待 A 的提交落地后在同一候选上验证。
+
 ## 2026-12-16 · 个人贡献与 AI 使用记录
 
 | 日期、分支与提交 | 本人做了什么，为什么 | 基线与 AI 来源 | 本人运行的命令、架构和原始证据 | 同伴复核与遗留问题 |
 | --- | --- | --- | --- | --- |
 | 2026-12-12–15，`c-console-full`，`cb6d1c7` / `0f2560a` / `2170d14` / `80517e3`，PR #18 | 设计并实现控制台完整用户态：`SVC_CONSOLE` 通过 `dev_map` 拥有 UART，输入/行编辑回显/输出与换代；内核保留输出环形缓冲、行注入与 panic 兜底；补充输出在途退出与等待输入换代；发现并修复退出时本地缓冲丢字节，改为逐字节取环形缓冲 | 基线 `b88b9d2`；Claude Code 按 issue #11 与 A 的复审意见起草代码、测试与文档；**本人复核与讲解待补** | `make verify-all` 全绿（22/22、双架构 block/console 专项、双架构完整 usertests）；`tests/console_svc/run.sh`、`run_inflight.py`、`run_waitread.py` 双架构通过；证据 `tests/evidence/proj7-c-console-full/` | 待 A 联测与独立复跑；本人需能解释环形缓冲丢失唤醒、LoongArch UART 边沿不屏蔽、逐字节排空与 FIFO 限制 |
-| 2026-12-16，`c-ext2-route-proof`，`fe061bd` / `f8092d6` | 记录旧版 ext2 冷读与“服务接收后退出”基线，先写新旧判据，再加旧路径 `ext2_file_read_block` 探针，为 v1 路由证明做准备 | 基线 `46e9207`（`2d5310e` 同源码）；Claude Code 起草脚本、证据与探针；**本人复核待补** | `tests/backend_route/run.py 46e9207 ... --arch riscv`、`run_exit_baseline.py --arch riscv`；旧版 `route map 9 15 0 164` 命中且旧判定器通过；证据 `tests/evidence/proj7-c-ext2-route-proof/` | 仅 RISC-V；新版 `op=4` 判据、反例与 LoongArch 待 A 的共享头文件与 B 的 `svcfs` 落地 |
+| 2026-12-16，`c-ext2-route-proof`，`fe061bd` / `f8092d6` | 记录旧版 ext2 冷读与“服务接收后退出”基线，先写新旧判据，再加旧路径 `ext2_file_read_block` 探针，为 v1 路由证明做准备 | 基线 `46e9207`（`2d5310e` 同源码）；Claude Code 起草脚本、证据与探针；**本人复核待补** | `tests/backend_route/run.py 46e9207 ... --arch riscv`、`run_exit_baseline.py --arch riscv`；两端均 `route map 9 15 0 164`、`route fs 6 9 2 164 0 8`，旧判定器通过；证据 `tests/evidence/proj7-c-ext2-route-proof/` | 新版 `op=4` 判据、反例与 LoongArch 待 A 的共享头文件与 B 的 `svcfs` 落地 |
 
 ## 2026-12-16 · ext2 路由证明基线（46e9207）
 
