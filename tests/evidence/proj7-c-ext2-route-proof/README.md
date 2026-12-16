@@ -77,3 +77,25 @@ python3 tests/evidence/proj7-c-ext2-route-proof/run_exit_baseline.py /tmp/c-ext2
 探针与判定器（`tests/backend_route`、`tests/service/check_*_route.py`、
 `tests/exec_route`）的兼容改造放在本分支后续提交；旧的 `check_ext2_read_route.py`
 当前要求恰好两条事件且 `op==2`，新版需要改成按 PID、设备、目标块和 EOF 判定。
+
+## 4. 旧路径探针（测试构建）
+
+`tests/backend_route/trace.c` 与 `tests/exec_route/trace.c` 增加链接包装
+`__wrap_ext2_file_read_block`，每次内核成功映射输出：
+
+```text
+route map <caller_pid> <inum> <offset> <block>
+```
+
+`route.mk` / `exec.mk` 链接时加 `--wrap=ext2_file_read_block`。现有判定器
+按 `route fs`/`route blk` 前缀解析，不受该行影响。
+
+旧版（`HEAD` = `fe061bd` 树）实测 `probe-old-riscv/`：
+
+```text
+route map 9 15 0 164
+```
+
+应用 9、inode 15、偏移 0、块 164，与旧 `route fs ... 2 164 ...` 一致；
+`check_ext2_read_route.py` 仍通过。新版 v1 要求迁移范围（偏移 < 274432）
+内该前缀 0 次，越界片仍出现作为正对照。

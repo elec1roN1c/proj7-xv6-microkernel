@@ -5,6 +5,9 @@
 #include "kernel/spinlock.h"
 #include "kernel/proc.h"
 #include "kernel/defs.h"
+#include "kernel/sleeplock.h"
+#include "kernel/fs.h"
+#include "kernel/file.h"
 #include "kernel/ipc.h"
 #include "kernel/svc.h"
 
@@ -44,5 +47,19 @@ __wrap_kipc_guarded(int pid, struct ipc_msg *m, void *buf, int n, int dir, int *
     int ok = rc == 0 && m->sender == pid && m->op == op && m->args[0] == 0;
     printf("route blk %d %d %d %lu %lu %d\n", p->pid, pid, op, dev, block, ok);
   }
+  return rc;
+}
+
+// Test-only: record every kernel-side ext2 mapping used to build a read
+// request.  New v1 logical reads (offset < 274432) must not hit this;
+// the old path and the retained range must.
+int __real_ext2_file_read_block(struct inode *ip, uint off, uint *block);
+
+int
+__wrap_ext2_file_read_block(struct inode *ip, uint off, uint *block)
+{
+  int rc = __real_ext2_file_read_block(ip, off, block);
+  if(rc == 0)
+    printf("route map %d %u %u %u\n", myproc()->pid, ip->inum, off, *block);
   return rc;
 }

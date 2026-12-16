@@ -5,6 +5,9 @@
 #include "kernel/spinlock.h"
 #include "kernel/proc.h"
 #include "kernel/defs.h"
+#include "kernel/sleeplock.h"
+#include "kernel/fs.h"
+#include "kernel/file.h"
 #include "kernel/ipc.h"
 #include "kernel/svc.h"
 
@@ -64,5 +67,16 @@ __wrap_kipc_guarded(int pid, struct ipc_msg *m, void *buf, int n, int dir, int *
   int rc = __real_kipc_guarded(pid, m, buf, n, dir, closed);
   if(watch && rc == 0 && m->sender == pid && m->op == SVC_BLOCK_READ && m->args[0] == 0)
     printf("elf blk %d %d %lu %lu\n", p->pid, pid, dev, block);
+  return rc;
+}
+
+int __real_ext2_file_read_block(struct inode *ip, uint off, uint *block);
+
+int
+__wrap_ext2_file_read_block(struct inode *ip, uint off, uint *block)
+{
+  int rc = __real_ext2_file_read_block(ip, off, block);
+  if(rc == 0)
+    printf("route map %d %u %u %u\n", myproc()->pid, ip->inum, off, *block);
   return rc;
 }
