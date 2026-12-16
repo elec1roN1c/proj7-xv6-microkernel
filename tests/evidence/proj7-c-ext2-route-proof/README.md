@@ -111,3 +111,23 @@ route fs 6 9 2 164 0 8
 
 `check_ext2_read_route.py` 通过（PID 9 -> 6 -> 5、块 164）；接收后退出用例
 `ext2 exit baseline: PASS (loongarch)`。两架构的旧版基线一致。
+
+## 6. 独立复验 B 的 ext2 映射边界测试（预览）
+
+C 在 `origin/b-ext2-user-map`（`9f712b8`）上独立复跑 B 的预览入口，候选
+`38f13ca`，双架构：
+
+```sh
+for a in riscv loongarch; do
+  python3 tests/ext2_user_map/run.py $a 38f13ca /tmp/bmap-$a --preview
+  python3 tests/ext2_user_map/test_trace.py /tmp/bmap-$a
+done
+```
+
+结果：`riscv RUN=0 / TRACE=0`、`loongarch RUN=0 / TRACE=0`，控制台均出现
+`PASS: original trace accepted, missing inode/table and wrong data rejected`。
+串口与 trace 输出归档在 `bmap-verify-*/`；`ext2.img` 为压缩快照，复核前
+`gunzip -k ext2.img.gz` 再运行 `test_trace.py`。
+
+这是 B 的预览（测试发送端 + `--preview`），不是 A 的正式 op 4 发送端；
+端到端 v1 验收仍需 A 的共享头文件与发送端提交。

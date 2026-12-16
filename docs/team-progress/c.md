@@ -18,6 +18,14 @@
   v1 trace 验证五种拒绝：错目标块、漏掉接收记录、旧 PID、迁移范围内核映射命中、
   旧 op 2。仍待真实 op 4 候选上的端到端反例。
 
+## 2026-12-16 · 独立复验 B 的 ext2 映射边界测试
+
+在 `origin/b-ext2-user-map`（`9f712b8`）独立运行 B 的预览入口，候选
+`38f13ca`，RISC-V 与 LoongArch 均 `RUN=0 / TRACE=0`；`test_trace.py` 对
+原始 trace 与“删去 inode/间接表记录、改错目标块”三类反例分别接受/拒绝。
+证据在 `tests/evidence/proj7-c-ext2-route-proof/bmap-verify-*`。这是 B 的
+预览（临时发送端），不是 A 的正式 op 4 发送端。
+
 ## 2026-12-16 · 接口确认（ext2 逻辑读 v1）
 
 - 确认文档提交：`2d5310e`（`docs/proj7-ext2-logical-read.md`）。
