@@ -14,7 +14,7 @@ extern uint64 __real_sys_ipc_data(void);
 extern uint64 __real_sys_ipc_reply(void);
 
 enum { INODE = 1, OFFSET, LENGTH, DEVICE, OPCODE, ERROR_REPLY, SHORT_DATA,
-       EXIT_RECV, BAD_SECOND, EXIT_REPLY };
+       EXIT_RECV, BAD_SECOND, EXIT_REPLY, NO_DATA, BAD_ELF };
 static int trial, fault, replay;
 static struct ipc_msg last;
 
@@ -41,6 +41,12 @@ __wrap_sys_ipc_recv(void)
     replay = 0;
     return rc;
   }
+  // After the ordinary cases, reject the first mounted ELF header only.
+  if(trial == NO_DATA && m.args[1] == 0 && m.args[2] == 64){
+    last = m;
+    fault = ++trial;
+    return rc;
+  }
   // The alias reads use different lengths or offsets.
   if(!((m.args[1] == 0 && m.args[2] == 4) ||
        (m.args[1] == 12288 && m.args[2] == 5)))
@@ -62,6 +68,10 @@ __wrap_sys_ipc_data(void)
   struct proc *p = myproc();
   if(svc_role(p) != SVC_FS || !fault)
     return __real_sys_ipc_data();
+  if(fault == NO_DATA){
+    printf("aread skipped attachment\n");
+    return 0; // The service proceeds to a normal reply without transferring.
+  }
   if(fault == SHORT_DATA)
     p->trapframe->a2--;
   uint64 rc = __real_sys_ipc_data();
@@ -97,6 +107,10 @@ __wrap_sys_ipc_reply(void)
     m.op = IPC_OP_ERROR;
   else if(fault == BAD_SECOND)
     m.args[1]++;
+  else if(fault == BAD_ELF){
+    m.args[3]++;
+    printf("aread invalid ELF device\n");
+  }
   if(copyout(p->pagetable, addr, (char *)&m, sizeof(m)) < 0)
     panic("aread copy");
   return __real_sys_ipc_reply();

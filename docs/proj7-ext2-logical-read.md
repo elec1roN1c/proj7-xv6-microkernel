@@ -1,6 +1,6 @@
 # ext2 用户态逻辑读接口 v1
 
-2026-12-15 · A 已选定五项设计，供 B、C 并行开发。**接口已定，代码尚未接入，双架构验收待做。** 对照版本为 [d3be462](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/d3be462)。[团队排期](team-progress/next.md) · [旧版实测](../tests/evidence/proj7-a-pr22-1215/README.md)
+2026-12-15 · A 已选定五项设计，供 B、C 并行开发。**12 月 16 日更新**　[A 的实现与双端记录](team-progress/a.md)已提交。联调版本包含 B 的接收端，等待 C 修复判定器和三方复核。 对照版本为 [d3be462](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/d3be462)。[团队排期](team-progress/next.md) · [旧版实测](../tests/evidence/proj7-a-pr22-1215/README.md)
 
 **一句话约定**　普通 `read` 和 ELF 装载读取 ext2 普通文件时，前 268 KiB 按片发送 `op=4, args=[inum, offset, len, dev]`。`svcfs` 自行选块。成功回复原样回显操作码和四项参数。C 用同一次测试的磁盘快照独立核对目标块。
 
