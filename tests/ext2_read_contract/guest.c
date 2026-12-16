@@ -19,12 +19,13 @@ check(int ok, int trial)
 int
 main(void)
 {
-  for(int trial = 1; trial <= 10; trial++){
+  for(int trial = 1; trial <= 11; trial++){
     int fd = open("/mnt/aread.bin", O_RDONLY);
     int alias = dup(fd);
     check(fd >= 0 && alias >= 0, trial);
     int old = svc_lookup(SVC_FS);
-    if(trial >= 9){
+    int cross = trial == 9 || trial == 10;
+    if(cross){
       for(int left = 12285; left; ){
         int n = left < sizeof(buf) ? left : sizeof(buf);
         check(read(fd, buf, n) == n, trial);
@@ -32,10 +33,10 @@ main(void)
       }
     }
     memset(buf, '?', 8);
-    int rc = read(fd, buf, trial >= 9 ? 8 : 4);
+    int rc = read(fd, buf, cross ? 8 : 4);
     int now = svc_lookup(SVC_FS);
     check(now > 0 && old > 0 && (now != old) == (trial == 8 || trial == 10), trial);
-    if(trial <= 7){
+    if(trial <= 7 || trial == 11){
       check(rc == -1 && !memcmp(buf, "????????", 8), trial);
       check(read(alias, buf, 8) == 8 && !memcmp(buf, "NEXTDATA", 8), trial);
     } else if(trial == 8){
@@ -48,7 +49,7 @@ main(void)
       check(rc == 8 && !memcmp(buf, "DIRind01", 8), trial);
       check(read(alias, buf, 4) == 4 && !memcmp(buf, "next", 4), trial);
     }
-    if(trial >= 9)
+    if(cross)
       check(read(fd, buf, 1) == 0, trial);
     check(close(alias) == 0 && close(fd) == 0, trial);
     printf("aread case %d rc %d fs %d -> %d OK\n", trial, rc, old, now);
