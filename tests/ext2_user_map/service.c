@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Run the real svcfs dispatch loop against a small, mutable ext2 volume.
+#include <assert.h>
+#include <setjmp.h>
+#define main service_main
+#include "user/svcfs.c"
+#undef main
+
+static uchar disk[64][1024];
+static uint fail_block;
+static int transfers, reads;
+static struct ipc_msg sent, reply;
+static const char *expected;
+static jmp_buf done;
+
+static void
+put32(uchar *p, uint value)
+{
+  for(int i = 0; i < 4; i++)
+    p[i] = value >> (8 * i);
+}
+
+int svc_ready(void) { return 0; }
+int fs_write_request(struct ipc_msg *m) { assert(0); }
+
+int
+fs_read_block(uint b, void *buf, uint dev)
+{
+  assert(dev == 2 && b > 0 && b < 64);
+  reads++;
+  if(b == fail_block)
+    return -1;
+  memmove(buf, disk[b], 1024);
+  return 0;
+}
+
+int
+ipc_recv(struct ipc_msg *m)
+{
+  *m = sent;
+  return 0;
+}
+
+int
+ipc_data(struct ipc_msg *m, void *data, int len)
+{
+  assert(expected && ++transfers == 1 && len == sent.args[2]);
+  assert(memcmp(data, expected, len) == 0);
+  return 0;
+}
+
+int
+ipc_reply(struct ipc_msg *m)
+{
+  reply = *m;
+  longjmp(done, 1);
+}
+
+static void
+check(struct ipc_msg m, const char *want)
+{
+  sent = m;
+  expected = want;
+  transfers = reads = 0;
+  if(setjmp(done) == 0)
+    service_main();
+  assert(reply.op == (want ? sent.op : IPC_OP_ERROR));
+  assert(transfers == !!want);
+  assert(reply.sender == sent.sender && reply.token == sent.token);
+  if(want)
+    assert(memcmp(reply.args, sent.args, sizeof(sent.args)) == 0);
+}
+
+int
+main(void)
+{
+  // Inode 10 is at block 6 + 128. Links remain zero (open after unlink).
+  uchar *sb = disk[1], *di = disk[6] + 128;
+  put32(sb, 16);
+  put32(sb + 4, 64);
+  put32(sb + 20, 1);
+  put32(sb + 32, 64);
+  put32(sb + 40, 16);
+  put32(sb + 56, 0xef53);
+  put32(disk[2] + 8, 5);
+  put32(di, 0x81a4);
+  put32(di + 4, 274433);
+  put32(di + 40 + 11 * 4, 19);
+  put32(di + 40 + 12 * 4, 31);
+  put32(disk[31], 23);
+  put32(disk[31] + 255 * 4, 47);
+  memmove(disk[19] + 1021, "end", 3);
+  memmove(disk[23], "start", 5);
+  disk[47][1023] = 'Z';
+  struct ipc_msg m = {IPC_TOKEN_KERNEL | 1, 37, 4, {10, 12285, 3, 2}};
+  check(m, "end");
+  m.args[1] = 12288;
+  m.args[2] = 5;
+  check(m, "start");
+  for(int i = 0; i < 5; i++){
+    fail_block = (uint[]){1, 2, 6, 31, 23}[i];
+    check(m, 0);
+  }
+  fail_block = 0;
+  put32(disk[31], 64);
+  check(m, 0);
+  put32(disk[31], 0);
+  check(m, "\0\0\0\0\0");
+  m.args[1] = 274431;
+  m.args[2] = 1;
+  check(m, "Z");
+  put32(di + 88, 64);
+  check(m, 0);
+  put32(di + 88, 0);
+  check(m, "\0");
+  m.args[1] = 274432;
+  check(m, 0);
+  m.args[1] = 0;
+  check(m, "\0");
+  put32(di + 40, 23);
+  check(m, "s");
+  put32(di + 40, 64);
+  check(m, 0);
+  put32(di + 40, 23);
+
+  for(int i = 0; i < 4; i++){
+    struct ipc_msg wide = m;
+    wide.args[i] += 1UL << 32;
+    check(wide, 0);
+  }
+  struct ipc_msg invalid = m;
+  invalid.token = 1;
+  check(invalid, 0);
+  assert(!reads);
+  m.args[2] = 0;
+  check(m, 0);
+  m.args[2] = 2;
+  m.args[1] = 1023;
+  check(m, 0);
+  m.args[1] = 0;
+  put32(di + 4, 1);
+  check(m, 0);
+  put32(di + 4, 2);
+  put32(di, 0x41ed);
+  check(m, 0);
+  put32(di, 0x81a4);
+  put32(disk[2] + 8, 63);
+  check(m, 0);
+  put32(disk[2] + 8, 5);
+  put32(sb + 88, 256);
+  memmove(disk[7] + 256, di, 128);
+  check(m, "st");
+  put32(sb + 56, 0);
+  check(m, 0);
+  m = (struct ipc_msg){IPC_TOKEN_KERNEL | 2, 37, 2, {23, 1, 3, 0}};
+  check(m, "tar");
+  printf("svcfs: PASS (logical reads, holes, errors, mapped compatibility)\n");
+  return 0;
+}
