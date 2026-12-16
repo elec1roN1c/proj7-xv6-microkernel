@@ -27,3 +27,72 @@ for arch in riscv loongarch; do
   (cd "$out/$arch" && sha256sum -c ext2.sha256)
 done
 ```
+
+## 与 C 的草稿联调
+
+[双端串口、停机分区和诊断差异](integration.tar.gz) · [原始 #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/4258d63d033037945f24d8837f6dc84f6ebf2ef4)
+
+**原版 #25 尚未通过。** `orig-*` 保留原测试直接运行的输出。两端均先通过普通冷读，随后在覆写阶段把合法的写映射行算进三行收据，报 `ext2 overwrite lacks matched token, receipt and target write`。`exec_route` 在 `/mnt/go` 已输出 COLD 时误拒绝 op 4。再用原版 `check_create_exits` 单独回放诊断运行中实际取得的换代串口，两端均误拒绝新服务的读请求，见 `exit-replay.txt`。原版整套测试在覆写处已停止。
+
+**A 的隔离诊断通过，仍需 C 独立交付。** `diag-*` 使用同一生产提交，基于 #25 仅在测试副本应用 `temporary.patch`。限定本组短文件必须走 v1，保留写映射并按盘面逐项校验，核对首次写入、重开文件和换代后服务，捕获 ELF token，停机取样后再冷启动。两个架构均完整跑通 `--ack --two-writers`。差异仅适用于本次固定夹具，不能代替 #25 的历史模式、负例、范围外检查或独立复核。没有改 C 分支。
+
+| 实测事件 | RISC-V | LoongArch |
+| --- | --- | --- |
+| 普通 ext2 冷读 | inode 15 → 块 164，9 → 6 → 5，8 字节，EOF 无 I/O | 同左 |
+| 创建及首写各两次换代后 | 新服务 14，inode 15，首写集合含块 164 | 同左 |
+| `/mnt/go` 冷装载 | 7 片，2993 字节，块 164、168–170 | 9 片，5212 字节，块 164、168–172 |
+| 同一程序段读取换代 | 14 → 16，重放去重后 7 片，0 次冷块完成 | 14 → 16，去重后 9 片，0 次冷块完成 |
+
+各行来自不同启动或夹具，PID、inode 和块号仅描述本次记录。ELF 换代为热读，不能据此宣称发生了设备访问。这里的块号是卷内编号。重放见 `exec/kernel-exec.log`。
+
+在含联调提交和 #25 对象的干净联调副本，用开发镜像执行。先将归档解到空目录并设为 `E`（绝对路径）。以下只覆盖临时导出的测试文件。
+
+```sh
+set -eu
+(cd "$E" && sha256sum -c snapshots.sha256)
+work=$(mktemp -d)
+git clone --local . "$work/diag"
+git archive 4258d63 tests/backend_route tests/service tests/exec_route tests/ext2_overwrite | tar -x -C "$work/diag"
+cd "$work/diag"
+git apply "$E/temporary.patch"
+for arch in riscv loongarch; do
+  python3 tests/integration/run.py "$arch" 3a03e5c "$work/$arch" --ack --two-writers
+done
+```
+
+## 生产代码增量与职责
+
+固定 `41290d3` 北航原版、`2d5310e` 上轮主线和 `3a03e5c` 联调代码。`git diff --numstat 41290d3 3a03e5c -- src` 按文件归类，包含注释、空行与移植。总数不等于原创量，也不能据此推断个人贡献。
+
+| 相对北航的范围 | 文件 | 增加 | 删除 |
+| --- | ---: | ---: | ---: |
+| `src/kernel`，含两架构和服务镜像入口 | 43 | 3445 | 97 |
+| `src/user` 五个服务映像的 C 源和 `service.ld` | 6 | 920 | 0 |
+| `printf.c`、`user.h`、`usys.pl` | 3 | 102 | 24 |
+| 内核、服务及用户接口小计 | 52 | 4467 | 121 |
+| `src/Makefile`、`mkfs/mkfat32.c` | 2 | 71 | 7 |
+| `src/user` 其余演示与测试程序 | 9 | 1429 | 0 |
+| `src` 全部 | 63 | 5967 | 128 |
+
+仅看 `git diff --numstat 2d5310e 3a03e5c -- src`，A 的 `svc.h` +1、`file.c` +8/−4，B 的 `svcfs.c` +72/−3，合计 +81/−7。A 的 `tests/ext2_read_contract` 另有 5 个文件共 287 行（`0260a02`），不计入上表。没有改写通用 IPC、块缓存或恢复协议。
+
+### 本轮调用链
+
+```text
+read → sys_read → fileread ──────────────────┐
+exec → kexec → ELF 头 / 程序头 / loadseg ────┴→ read_service_file
+  → svc_wait_ready → kipc_call_buf → kipc_guarded → call
+  → svcfs 的 ipc_recv → read_ext2_logical → read_data
+  → fs_read_block → sys_fs_read_block → bread
+    ├─ 命中缓存 → 复制到服务
+    └─ 未命中 → hal_disk_rw → block_rpc → transfer → svcblock → 设备完成
+  → ipc_data 暂存 → ipc_reply → call 返回 → 检查 PID、op、四参数 → either_copyout
+
+服务退出 → svc_exit → ipcclose 唤醒等待者，旧实例退出查找
+  → svcsuper 收到 svc_event → svc_restart → 重置映像、新 PID、svc_ready
+  → 原调用在旧 PID 失效时等待就绪，重发未完成片，分配新 token
+```
+
+普通读和 ELF 先进入共享 I/O 门再锁 inode。内核保持身份、长度裁剪、分片和交付，服务按盘面解释直接块和一级间接块，空洞补零。返回错误不走旧路径。只有普通读整体成功且返回正数才推进共享偏移，ELF 读取失败则放弃装载。路径查找、目录、写映射、缓存及从 274432 起的读映射留在内核。图中块服务为本次默认配置。
+
+**来源与复核**　基线提供 VFS、挂载卷和设备等基础实现，现有 IPC、监督、写恢复和缓存沿用上轮主线。A 的五项决策见[接口](../../../docs/proj7-ext2-logical-read.md)，本轮 A 代码、测试、图表与复跑由 Codex 完成，原始指令见 [A 页](../../../docs/team-progress/a.md)。B 的实现和 C 的观察器各自保留原来源记录。历史人工修改比例、A 本人讲解与手动复跑、B 交叉复跑、C 独立判据均待相关人员核实。
