@@ -1,0 +1,141 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/backend-route-wnm8b0q7/src/kernel/kernel-route -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/backend-route-wnm8b0q7/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+route fs 6 1 1 21 0 64
+route blk 6 5 1 1 406 1
+route fs 6 1 1 21 64 56
+route fs 6 1 1 21 120 56
+route fs 6 1 1 21 4096 1024
+route blk 6 5 1 1 410 1
+route fs 6 1 1 21 5120 1024
+route blk 6 5 1 1 411 1
+route fs 6 1 1 21 6144 881
+route blk 6 5 1 1 412 1
+route fs 6 1 1 21 176 56
+route fs 6 1 1 21 8192 16
+route blk 6 5 1 1 414 1
+init: starting sh
+route fs 6 7 1 32 0 64
+route blk 6 5 1 1 797 1
+route fs 6 7 1 32 64 56
+route fs 6 7 1 32 120 56
+route fs 6 7 1 32 4096 1024
+route blk 6 5 1 1 801 1
+route fs 6 7 1 32 5120 1024
+route blk 6 5 1 1 802 1
+route fs 6 7 1 32 6144 1024
+route blk 6 5 1 1 803 1
+route fs 6 7 1 32 7168 1024
+route blk 6 5 1 1 804 1
+route fs 6 7 1 32 8192 1024
+route blk 6 5 1 1 805 1
+route fs 6 7 1 32 9216 281
+route blk 6 5 1 1 806 1
+route fs 6 7 1 32 176 56
+route fs 6 7 1 32 12288 16
+route blk 6 5 1 1 809 1
+route blk 6 5 1 1 810 1
+$ mkdir /rtmnt
+route fs 6 8 1 27 0 64
+route blk 6 5 1 1 601 1
+route fs 6 8 1 27 64 56
+route fs 6 8 1 27 120 56
+route fs 6 8 1 27 4096 1024
+route blk 6 5 1 1 605 1
+route fs 6 8 1 27 5120 1024
+route blk 6 5 1 1 606 1
+route fs 6 8 1 27 6144 737
+route blk 6 5 1 1 607 1
+route fs 6 8 1 27 176 56
+$ mount ext2 /rtmnt
+route fs 6 9 1 28 0 64
+route blk 6 5 1 1 640 1
+route fs 6 9 1 28 64 56
+route fs 6 9 1 28 120 56
+route fs 6 9 1 28 4096 1024
+route blk 6 5 1 1 644 1
+route fs 6 9 1 28 5120 1024
+route blk 6 5 1 1 645 1
+route fs 6 9 1 28 6144 857
+route blk 6 5 1 1 646 1
+route fs 6 9 1 28 176 56
+mount: ext2 on /rtmnt dev 2
+$ vfsroute new /rtmnt/rt.bin 2
+route fs 6 10 1 47 0 64
+route blk 6 5 1 1 1437 1
+route fs 6 10 1 47 64 56
+route fs 6 10 1 47 120 56
+route fs 6 10 1 47 4096 1024
+route blk 6 5 1 1 1441 1
+route fs 6 10 1 47 5120 1024
+route blk 6 5 1 1 1442 1
+route fs 6 10 1 47 6144 1024
+route blk 6 5 1 1 1443 1
+route fs 6 10 1 47 7168 1024
+route blk 6 5 1 1 1444 1
+route fs 6 10 1 47 8192 1024
+route blk 6 5 1 1 1445 1
+route fs 6 10 1 47 9216 817
+route blk 6 5 1 1 1446 1
+route fs 6 10 1 47 176 56
+route actors 10 6 5
+route blk 10 5 1 2 148 1
+route begin create
+route token 9223372036854775927
+route fs 6 10 17927 2 2 14
+route blk 6 5 1 2 19 1
+route blk 6 5 2 2 19 1
+route blk 6 5 2 2 1 1
+route blk 6 5 2 2 2 1
+route blk 6 5 1 2 21 1
+route blk 6 5 2 2 21 1
+route blk 6 5 2 2 148 1
+route end 3
+route inode 2 15
+route begin first-write
+route token 9223372036854775935
+route fs 6 10 17928 2 15 8
+route blk 6 5 1 2 18 1
+route blk 6 5 2 2 18 1
+route blk 6 5 2 2 1 1
+route blk 6 5 2 2 2 1
+route blk 6 5 1 2 164 1
+route blk 6 5 2 2 164 1
+route blk 6 5 2 2 164 1
+route blk 6 5 2 2 21 1
+route end 8
+route begin close-first
+route end 0
+route begin reopen
+route end 3
+route inode 2 15
+route begin read
+route fs 6 10 2 164 0 8
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route begin open-overwrite
+route end 3
+route inode 2 15
+route begin overwrite
+route token 9223372036854775945
+route fs 6 10 17925 164 0 4
+route blk 6 5 2 2 164 1
+route end 4
+route fs 6 10 2 164 4 4
+route begin close-overwrite
+route end 0
+route PASS
+$ 

@@ -1,5 +1,22 @@
 # C · 驱动与验证
 
+## 2026-12-16 · ext2 路由证明基线（46e9207）
+
+在 `c-ext2-route-proof` 分支先记录旧版证据，尚未改生产代码。
+
+**旧版 ext2 冷读**（`tests/backend_route/run.py 46e9207`，RISC-V）：应用 9 →
+文件服务 6 → 块服务 5；`route fs 6 9 2 164 0 8`，即 `op=2`、块 164；块服务
+完成 `dev 2 block 164 ok=1`。内核映射位置在 `file.c:read_service_file()` 的
+ext2 分支，发 IPC 前调用 `ext2_file_read_block`。
+
+**旧版接收后退出**：测试副本让首笔 ext2 读在 `svcfs` 收到后退出，内核重试
+到新代；`cat /mnt/hello.c` 内容完整，`svcfs` 两代就绪。串口与复跑脚本在
+[证据目录](../../tests/evidence/proj7-c-ext2-route-proof/README.md)。
+
+**新旧判据（先写后验）**：旧版迁移范围内 `ext2_file_read_block` 命中且
+`op=2`；新版应为零命中、`op=4 [inum, offset, len, 2]`，越界片（offset ≥
+274432）仍命中旧路径作正对照。A 的共享头文件尚未推送，新版判据待接入。
+
 ## 2026-12-15 · 下一步由 C 本人负责独立验证与驱动演示
 
 **个人待办 · 分支 `c-ext2-route-proof` · A 复核**
