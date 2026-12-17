@@ -36,6 +36,7 @@ def main():
     root_windows(arch, sha, out / "root")
     if args.two_writers:
         run("tests/integration/run_two_writers.py", arch, sha, out / "writers")
+    run("tests/ext2_lookup/run.py", arch, sha, out / "lookup")
     run("tests/ext2_read_contract/run.py", arch, sha, out / "contract")
     run("tests/ext2_user_map/run.py", arch, sha, out / "map")
     run("tests/ext2_user_map/test_trace.py", out / "map")
