@@ -407,7 +407,7 @@ mounted_io(struct ipc_msg *request, uint dev, int writing)
   }
   uint pos;
   int rc = dev == EXT2DEV ? map_ext2(request, &pos) : map_fat32(request, &pos);
-  if(rc < 0)
+  if(rc != 0)
     return -1;
   if(!writing)
     return read_data(request, dev, pos / BSIZE, pos % BSIZE);

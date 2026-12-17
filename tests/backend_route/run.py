@@ -80,8 +80,9 @@ def inspect(raw, backend, dev, boot, traced):
             raise ValueError("first write has no completed target-device write")
         if boot == "cold" and not sum(r[8] for r in rows):
             raise ValueError("cold run has no completed target-device read")
-        if backend == "ext2" and by_phase["reopen"][7] != "6":
-            raise ValueError("missing ext2 directory lookup")
+        lookup = {"ext2": "6", "fat32": "7"}.get(backend)
+        if lookup and by_phase["reopen"][7] != lookup:
+            raise ValueError(f"missing {backend} directory lookup")
         if backend == "xv6" and "READ" not in by_phase["read"][7].split("+"):
             raise ValueError("missing positive FS delivery control")
     return rows
@@ -105,9 +106,9 @@ def check_create_exits(lines, dev, log, disk=None):
     # After the first CREATE exit, open must see a miss. After the last
     # FIRST_WRITE exit it must find the new file via the replacement.
     lookups = {}
-    if dev == 2 and disk is not None:
+    if dev in (2, 3) and disk is not None:
         if len(events) != 19:
-            raise ValueError(f"missing ext2 namespace checks: {log}")
+            raise ValueError(f"missing device {dev} namespace checks: {log}")
         lookups[3] = events.pop(17)
         lookups[0] = events.pop(4)
     if len(events) != 17:
@@ -134,7 +135,8 @@ def check_create_exits(lines, dev, log, disk=None):
         tokens.add(token)
         active.add(new)
         fs = new
-        if i in lookups and lookups[i] != f"route fs {fs} {app} 6 {parent} 1024 2":
+        query = f"6 {parent} 1024 2" if dev == 2 else f"7 {parent} 0 3"
+        if i in lookups and lookups[i] != f"route fs {fs} {app} {query}":
             raise ValueError(f"wrong lookup at replacement {i}: {log}")
     if dev in (2, 3) and disk is not None:
         opcode = 4 if dev == 2 else 5
