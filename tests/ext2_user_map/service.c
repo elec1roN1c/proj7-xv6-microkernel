@@ -26,7 +26,7 @@ int fs_write_request(struct ipc_msg *m) { assert(0); }
 int
 fs_read_block(uint b, void *buf, uint dev)
 {
-  assert(dev == 2 && b > 0 && b < 64);
+  assert(((dev == 2 && b > 0) || dev == 3) && b < 64);
   reads++;
   if(b == fail_block)
     return -1;
@@ -69,6 +69,63 @@ check(struct ipc_msg m, const char *want)
   assert(reply.sender == sent.sender && reply.token == sent.token);
   if(want)
     assert(memcmp(reply.args, sent.args, sizeof(sent.args)) == 0);
+}
+
+static void
+fat32_checks(void)
+{
+  uchar *boot = disk[0];
+  put32(boot + 11, 512);
+  boot[13] = 1;
+  boot[14] = 2;
+  boot[16] = 2;
+  put32(boot + 32, 128);
+  put32(boot + 36, 1);
+  memmove(boot + 82, "FAT32", 5);
+  boot[510] = 0x55;
+  boot[511] = 0xaa;
+  // Sectors 4, 9 and 12 form a non-contiguous three-cluster file.
+  put32(disk[1] + 8, 0xf0000007);
+  put32(disk[1] + 28, 10);
+  memmove(disk[2] + 509, "abc", 3);
+  memmove(disk[4] + 512, "def", 3);
+  memmove(disk[6], "ghi", 3);
+  fail_block = 64;
+  struct ipc_msg m = {IPC_TOKEN_KERNEL | 3, 37, 5, {2, 509, 3, 3}};
+  check(m, "abc");
+  m.args[1] = 512;
+  check(m, "def");
+  m.args[1] = 1024;
+  check(m, "ghi");
+  for(int i = 0; i < 3; i++){
+    fail_block = (uint[]){0, 1, 6}[i];
+    check(m, 0);
+  }
+  fail_block = 64;
+  for(int i = 0; i < 4; i++){
+    struct ipc_msg wide = m;
+    wide.args[i] += 1UL << 32;
+    check(wide, 0);
+  }
+  for(int i = 0; i < 6; i++){
+    put32(disk[1] + 28, (uint[]){0, 2, 7, 126, 0x0ffffff7, 0x0fffffff}[i]);
+    check(m, 0);
+  }
+  put32(disk[1] + 28, 10);
+  m.args[1] = 511;
+  check(m, 0);
+  m.args[1] = 512;
+  boot[13] = 2;
+  memmove(disk[2] + 512, "xyz", 3);
+  check(m, "xyz");
+  boot[13] = 3;
+  check(m, 0);
+  boot[13] = 1;
+  put32(boot + 36, 0xffffffff);
+  check(m, 0);
+  put32(boot + 36, 1);
+  boot[510] = 0;
+  check(m, 0);
 }
 
 int
@@ -180,6 +237,7 @@ main(void)
   check(m, 0);
   m = (struct ipc_msg){IPC_TOKEN_KERNEL | 2, 37, 2, {23, 1, 3, 0}};
   check(m, "tar");
-  printf("svcfs: PASS (logical reads, holes, errors, mapped compatibility)\n");
+  fat32_checks();
+  printf("svcfs: PASS (ext2 double indirection, FAT32 chain, holes, errors, mapped compatibility)\n");
   return 0;
 }
