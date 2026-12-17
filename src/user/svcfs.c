@@ -99,9 +99,8 @@ disk_u32(uint pos)
   return disk_u16(pos) | (disk_u16(pos + 2) << 16);
 }
 
-#ifdef SVC_FS_READ_EXT2_LOGICAL
 static int
-read_ext2_logical(struct ipc_msg *request)
+map_ext2(struct ipc_msg *request, uint *position)
 {
   uint64 inum = request->args[0], offset = request->args[1];
   uint64 len = request->args[2];
@@ -158,14 +157,14 @@ read_ext2_logical(struct ipc_msg *request)
   }
   if(number >= blocks)
     return -1;
-  return read_data(request, EXT2DEV, number, offset % BSIZE);
+  *position = number * BSIZE + offset % BSIZE;
+  return 0;
 }
-#endif
 
 // The caller holds the file lock, clips at EOF and supplies the file's
 // first cluster. Do not retain FAT entries across writes or remounts.
 static int
-read_fat32_logical(struct ipc_msg *request)
+map_fat32(struct ipc_msg *request, uint *position)
 {
   uint64 first = request->args[0], offset = request->args[1], len = request->args[2];
   if(request->args[3] != FAT32DEV || first < 2 ||
@@ -203,8 +202,32 @@ read_fat32_logical(struct ipc_msg *request)
       return -1;
     cluster = next;
   }
-  uint pos = (data + (cluster - 2) * spc) * 512 + offset % (spc * 512);
-  return read_data(request, FAT32DEV, pos / BSIZE, pos % BSIZE);
+  *position = (data + (cluster - 2) * spc) * 512 + offset % (spc * 512);
+  return 0;
+}
+
+static int
+mounted_io(struct ipc_msg *request, uint dev, int writing)
+{
+  if(writing){
+    if(request->args[3])
+      return -1;
+    request->args[3] = dev;
+  }
+  uint pos;
+  int rc = dev == EXT2DEV ? map_ext2(request, &pos) : map_fat32(request, &pos);
+  if(rc < 0)
+    return -1;
+  if(!writing)
+    return read_data(request, dev, pos / BSIZE, pos % BSIZE);
+  if(pos < BSIZE) // Never turn a hole into a metadata write.
+    return -1;
+  request->args[3] = pos;
+  int result = fs_write_request(request);
+  if(result == SVC_RESULT_UNKNOWN)
+    return -1;
+  request->args[3] = (long)result;
+  return 0;
 }
 
 int
@@ -221,13 +244,11 @@ main(void)
     else if(request.op == SVC_FS_READ_INODE){
       if(read_request(&request) < 0)
         request.op = IPC_OP_ERROR;
-#ifdef SVC_FS_READ_EXT2_LOGICAL
-    } else if(request.op == SVC_FS_READ_EXT2_LOGICAL){
-      if(read_ext2_logical(&request) < 0)
+    } else if(request.op == SVC_FS_READ_EXT2_LOGICAL || request.op == SVC_FS_WRITE_EXT2){
+      if(mounted_io(&request, EXT2DEV, request.op == SVC_FS_WRITE_EXT2) < 0)
         request.op = IPC_OP_ERROR;
-#endif
-    } else if(request.op == SVC_FS_READ_FAT32_LOGICAL){
-      if(read_fat32_logical(&request) < 0)
+    } else if(request.op == SVC_FS_READ_FAT32_LOGICAL || request.op == SVC_FS_WRITE_FAT32){
+      if(mounted_io(&request, FAT32DEV, request.op == SVC_FS_WRITE_FAT32) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_READ_EXT2 || request.op == SVC_FS_READ_FAT32){
       uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
@@ -241,8 +262,7 @@ main(void)
         request.op = IPC_OP_ERROR;
       else
         request.args[3] = (long)fs_write_request(&request);
-    } else if(request.op == SVC_FS_WRITE_EXT2 || request.op == SVC_FS_WRITE_FAT32 ||
-              request.op == SVC_FILE_WRITE ||
+    } else if(request.op == SVC_FILE_WRITE ||
               request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
       int result = fs_write_request(&request);
       if(result == SVC_RESULT_UNKNOWN)

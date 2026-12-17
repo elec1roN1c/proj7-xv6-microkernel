@@ -29,8 +29,8 @@ main(int argc, char **argv)
 {
   check(argc == 4, "arguments");
   int mode = atoi(argv[2]);
-  check(mode >= 0 && mode <= 2, "mode");
-  const char *expected[] = {"NEXTDATA", "seedDATA", "seNEXTTA"};
+  check(mode >= 0 && mode <= 4, "mode");
+  const char *expected[] = {"NEXTDATA", "seedDATA", "seNEXTTA", "seedDATA", "seedDATA"};
   if(strcmp(argv[1], "seed") == 0){
     int fd = open(path, O_CREATE | O_WRONLY);
     check(fd >= 0 && write(fd, "seedDATA", 8) == 8 && close(fd) == 0, "seed");
@@ -41,21 +41,21 @@ main(int argc, char **argv)
     check(fstat(fd, &st) == 0 && st.dev == atoi(argv[3]) && st.type == T_FILE && st.size == 8, "stat");
     int alias = dup(fd);
     check(alias >= 0, "dup");
-    char buf[2];
+    char buf[4];
     if(mode)
-      check(read(fd, buf, mode) == mode && memcmp(buf, "se", mode) == 0, "initial offset");
+      check(read(fd, buf, mode) == mode && memcmp(buf, "seed", mode) == 0, "initial offset");
     int old = svc_lookup(SVC_FS);
     printf("ext2overwrite: app %d fs %d blk %d inode %d\n", getpid(), old,
            svc_lookup(SVC_BLOCK), st.ino);
     printf("ext2overwrite: begin %d\n", mode);
     int rc = write(fd, "NEXT", 4);
     printf("ext2overwrite: write %d\n", rc);
-    check(rc == (mode == 1 ? -1 : 4), "write result");
+    check(rc == (mode == 1 || mode >= 3 ? -1 : 4), "write result");
     int off = mode + (rc > 0 ? rc : 0);
     bytes(alias, expected[mode] + off, 8 - off);
     printf("ext2overwrite: alias %s EOF 0\n", expected[mode] + off);
     check(close(alias) == 0 && close(fd) == 0, "close");
-    if(mode)
+    if(mode == 1 || mode == 2)
       check(svc_lookup(SVC_FS) > 0 && svc_lookup(SVC_FS) != old, "replacement");
     fd = open(path, O_RDONLY);
     check(fd >= 0, "reopen");

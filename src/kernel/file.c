@@ -300,6 +300,8 @@ fat32_overwrite(struct file *f, uint64 addr, int n)
     if(fat32_file_read_span(f->ip, f->off, &block, &start, &count) < 0 ||
        !block || !count)
       return done ? done : -1;
+    if(count > 512 - f->off % 512)
+      count = 512 - f->off % 512;
     int rc = fs_mapped_overwrite(f, addr + done, count, block, start);
     if(rc <= 0)
       return done ? done : rc;

@@ -27,7 +27,7 @@ def mounted(guest, backend, dev):
 
 
 def verify_route(lines, mode, dev):
-    app, fs, blk, _ = map(int, next(line for line in lines if line.startswith("ext2overwrite: app "))
+    app, fs, blk, inode = map(int, next(line for line in lines if line.startswith("ext2overwrite: app "))
                           .split()[2::2])
     start = lines.index(f"ext2overwrite: begin {mode}")
     end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("ext2overwrite: write "))
@@ -36,14 +36,20 @@ def verify_route(lines, mode, dev):
     if len(requests) != 1:
         raise ValueError("overwrite did not reach SVC_FS exactly once")
     token, = [int(line.split()[2]) for line in phase if line.startswith("route token ")]
-    op = 0x4605 if dev == 2 else 0x4606
-    start = str(mode) if dev == 2 else f"(?:{mode}|{mode + 512})"
-    match = re.fullmatch(fr"route fs {fs} {app} {op} ([1-9]\d*) {start} 4", requests[0])
-    if not match or token < 1 << 63:
+    op = 0x4609 if dev == 2 else 0x460a
+    if requests[0] != f"route fs {fs} {app} {op} {inode} {mode} 4" or not 1 << 63 <= token < 1 << 64:
         raise ValueError(f"unexpected service request: {requests[0]}")
-    block = match[1]
+    target, = [int(line.split()[2]) for line in phase
+               if line.startswith("ext2overwrite: target ") and line.endswith(f" token {token}")]
+    block, pos = divmod(target, 1024)
+    if not block or pos % (1024 if dev == 2 else 512) != mode:
+        raise ValueError("wrong proposed position")
+    if mode >= 3:
+        changed = target ^ (1 if mode == 3 else 1 << 32)
+        if f"ext2overwrite: changed {changed} token {token}" not in phase:
+            raise ValueError("missing altered address")
     writes = [line for line in phase if re.fullmatch(r"route blk \d+ \d+ 2 .*", line)]
-    expected = [] if mode == 1 else [f"route blk {fs} {blk} 2 {dev} {block} 1"]
+    expected = [] if mode in (1, 3, 4) else [f"route blk {fs} {blk} 2 {dev} {block} 1"]
     if writes != expected:
         raise ValueError(f"unexpected block writes: {writes}")
     cut = {1: "before", 2: "after"}.get(mode)
@@ -101,7 +107,7 @@ def main():
                             f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-overwrite", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         trial(args.arch, src, out, mode=0, observed=False, backend=args.backend)
-        for mode in (0, 1, 2):
+        for mode in (0, 1, 2, 3, 4):
             trial(args.arch, src, out, mode, observed=True, backend=args.backend)
 
 

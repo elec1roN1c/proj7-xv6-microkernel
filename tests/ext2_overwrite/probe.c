@@ -30,6 +30,14 @@ __wrap_sys_fs_write_request(void)
     return __real_sys_fs_write_request();
 
   uint start = msg.op == SVC_FS_WRITE_FAT32 ? msg.args[1] % 512 : msg.args[1];
+  printf("ext2overwrite: target %lu token %lu\n", msg.args[3], msg.token);
+  if(start == 3 || start == 4){
+    // Corrupt only the service's proposed physical byte address.
+    msg.args[3] ^= start == 3 ? 1UL : (1UL << 32);
+    if(copyout(myproc()->pagetable, addr, (char *)&msg, sizeof(msg)) < 0)
+      panic("overwrite test injection");
+    printf("ext2overwrite: changed %lu token %lu\n", msg.args[3], msg.token);
+  }
   if(start == 1){
     printf("ext2overwrite: cut before token %lu\n", msg.token);
     setkilled(myproc());

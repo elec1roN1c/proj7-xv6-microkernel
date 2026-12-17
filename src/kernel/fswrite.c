@@ -66,6 +66,7 @@ struct mutation {
   int op;
   uint arg0;
   uint arg1;
+  uint permitted; // private byte position under the caller's inode lock
   uint count;
   int active;
   int result;
@@ -286,11 +287,18 @@ write_empty_file(struct inode *ip, uint count)
 static int
 accept_mutation(struct ipc_msg *msg)
 {
+  // Check the entire proposed address before consuming the one-shot payload.
+  // Authenticate the original IPC envelope separately from the service output.
+  uint64 target = 0;
+  if(msg->op == SVC_FS_WRITE_EXT2 || msg->op == SVC_FS_WRITE_FAT32){
+    target = msg->args[3];
+    msg->args[3] = 0;
+  }
   acquire(&request_lock);
   if(!current.caller || current.caller != msg->sender || current.op != msg->op ||
      current.active || current.result != SVC_NOT_COMMITTED ||
      current.arg0 != msg->args[0] || current.arg1 != msg->args[1] ||
-     current.count != msg->args[2] ||
+     current.count != msg->args[2] || target != current.permitted ||
      kipc_accept_request(msg, snapshot, current.count) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
@@ -306,8 +314,7 @@ accept_mutation(struct ipc_msg *msg)
   } else if(msg->op == SVC_FS_FIRST_WRITE){
     result = write_empty_file(current.ip, current.count);
   } else {
-    uint off = current.arg0 * BSIZE + current.arg1;
-    result = block_write_bytes(current.ip->dev, off, (uchar *)snapshot, current.count);
+    result = block_write_bytes(current.ip->dev, target, (uchar *)snapshot, current.count);
     if(result != current.count)
       result = SVC_RESULT_UNKNOWN;
   }
@@ -635,13 +642,13 @@ fs_write_request(struct file *file, uint64 addr, int count)
 // Even if the sender is killed, wait for an admitted operation before
 // releasing a parent reference, settling an offset or reusing the slot.
 static int
-dispatch_mutation(struct inode *ip, int op, uint a, uint b, char *data, uint count)
+dispatch_mutation(struct inode *ip, int op, uint a, uint b, char *data, uint count, uint permitted)
 {
   struct proc *p = myproc();
   acquire(&request_lock);
   current = (struct mutation){
     .ip = ip, .caller = p->pid, .op = op, .arg0 = a, .arg1 = b,
-    .count = count, .result = SVC_NOT_COMMITTED,
+    .count = count, .permitted = permitted, .result = SVC_NOT_COMMITTED,
   };
   release(&request_lock);
   while(!killed(p)){
@@ -665,18 +672,18 @@ dispatch_mutation(struct inode *ip, int op, uint a, uint b, char *data, uint cou
 struct inode*
 fs_create_request(struct inode *dp, char *name)
 {
-  if(dispatch_mutation(dp, SVC_FS_CREATE, dp->dev, dp->inum, name, DIRSIZ) < 0)
+  if(dispatch_mutation(dp, SVC_FS_CREATE, dp->dev, dp->inum, name, DIRSIZ, 0) < 0)
     return 0;
   return current.created;
 }
 
 static int
-dispatch_write(struct file *file, uint64 addr, uint count, int op, uint a, uint b)
+dispatch_write(struct file *file, uint64 addr, uint count, int op, uint a, uint b, uint permitted)
 {
   char data[BSIZE];
   if(!count || count > BSIZE || copyin(myproc()->pagetable, data, addr, count) < 0)
     return -1;
-  int result = dispatch_mutation(file->ip, op, a, b, data, count);
+  int result = dispatch_mutation(file->ip, op, a, b, data, count, permitted);
   if(result > 0)
     file->off += result;
   return result;
@@ -685,7 +692,7 @@ dispatch_write(struct file *file, uint64 addr, uint count, int op, uint a, uint 
 int
 fs_first_write(struct file *file, uint64 addr, uint count)
 {
-  return dispatch_write(file, addr, count, SVC_FS_FIRST_WRITE, file->ip->dev, file->ip->inum);
+  return dispatch_write(file, addr, count, SVC_FS_FIRST_WRITE, file->ip->dev, file->ip->inum, 0);
 }
 
 // The caller additionally holds the inode lock to pin this mapping.
@@ -693,5 +700,6 @@ int
 fs_mapped_overwrite(struct file *file, uint64 addr, uint count, uint block, uint start)
 {
   int op = file->ip->dev == EXT2DEV ? SVC_FS_WRITE_EXT2 : SVC_FS_WRITE_FAT32;
-  return dispatch_write(file, addr, count, op, block, start);
+  return dispatch_write(file, addr, count, op, file->ip->inum, file->off,
+                        block * BSIZE + start);
 }
