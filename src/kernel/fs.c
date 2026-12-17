@@ -738,7 +738,7 @@ skipelem(char *path, char *name)
 // path element into name, which must have room for DIRSIZ bytes.
 // Must be called inside a transaction since it calls iput().
 static struct inode*
-namex(char *path, int nameiparent, char *name)
+namex(char *path, int nameiparent, char *name, int readonly)
 {
   struct inode *ip, *next, *root;
 
@@ -758,7 +758,12 @@ namex(char *path, int nameiparent, char *name)
       iunlock(ip);
       return ip;
     }
-    if((next = vfs_lookup(ip, name)) == 0){
+    // Keep dot components in VFS so ".." can cross a mount root.
+    if(readonly && ip->fstype == FS_EXT2 && namecmp(name, ".") && namecmp(name, ".."))
+      next = ext2_lookup_readonly(ip, name);
+    else
+      next = vfs_lookup(ip, name);
+    if(next == 0){
       iunlockput(ip);
       return 0;
     }
@@ -780,11 +785,20 @@ struct inode*
 namei(char *path)
 {
   char name[DIRSIZ];
-  return namex(path, 0, name);
+  return namex(path, 0, name, 0);
+}
+
+// Only sys_open(O_RDONLY) enters with the shared I/O gate held.
+// Service-side create and boot-time lookups must never call back into svcfs.
+struct inode*
+namei_readonly(char *path)
+{
+  char name[DIRSIZ];
+  return namex(path, 0, name, 1);
 }
 
 struct inode*
 nameiparent(char *path, char *name)
 {
-  return namex(path, 1, name);
+  return namex(path, 1, name, 0);
 }

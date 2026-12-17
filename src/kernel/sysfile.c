@@ -359,8 +359,9 @@ sys_open(void)
   // O_TRUNC can remove the selected block between WRITE dispatch and
   // commit. Take the gate before beginning a log operation or locking
   // the inode, so the service can finish its exclusive transaction.
-  if(omode & (O_CREATE | O_TRUNC))
-    root_io_enter(1);
+  int modifying = (omode & (O_CREATE | O_TRUNC)) != 0;
+  if(modifying || omode == O_RDONLY)
+    root_io_enter(modifying);
   begin_op();
 
   if(omode & O_CREATE){
@@ -378,7 +379,8 @@ sys_open(void)
       goto out;
     ilock(ip);
   } else {
-    if((ip = namei(path)) == 0)
+    ip = omode == O_RDONLY ? namei_readonly(path) : namei(path);
+    if(!ip)
       goto out;
     ilock(ip);
     if(ip->type == T_DIR && omode != O_RDONLY){
@@ -417,8 +419,8 @@ sys_open(void)
   iunlock(ip);
 out:
   end_op();
-  if(omode & (O_CREATE | O_TRUNC))
-    root_io_leave(1);
+  if(modifying || omode == O_RDONLY)
+    root_io_leave(modifying);
   return fd;
 }
 

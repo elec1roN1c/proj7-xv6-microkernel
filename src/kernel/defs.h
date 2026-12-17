@@ -118,6 +118,7 @@ void            iunlockput(struct inode*);
 void            iupdate(struct inode*);
 int             namecmp(const char*, const char*);
 struct inode*   namei(char*);
+struct inode*   namei_readonly(char*);
 struct inode*   nameiparent(char*, char*);
 int             readi(struct inode*, int, uint64, uint, uint);
 void            stati(struct inode*, struct stat*);
@@ -143,6 +144,7 @@ void            vfs_stati(struct inode*, struct stat*);
 void            vfs_itrunc(struct inode*);
 
 // ext2.c
+struct inode*   ext2_lookup_readonly(struct inode*, char*);
 int             ext2_first_write(struct inode*, uint, char*, uint);
 struct fs_ops*  ext2_get_fs_ops(void);
 

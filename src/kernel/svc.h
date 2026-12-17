@@ -35,6 +35,9 @@
 #define SVC_FS_READ_EXT2  2 // args: mapped block (0 for a hole), block offset, length
 #define SVC_FS_READ_FAT32 3 // args: mapped block, block offset, length
 #define SVC_FS_READ_EXT2_LOGICAL 4 // args: inode, absolute byte offset, length, EXT2DEV
+// IPC_TO_SERVER: one zero-padded DIRSIZ component. args: parent inode,
+// directory byte size, EXT2DEV, result inode (zero when absent).
+#define SVC_FS_LOOKUP_EXT2 6
 #define SVC_FS_READ_FAT32_LOGICAL 5 // args: first cluster, byte offset, length, FAT32DEV
 
 #endif

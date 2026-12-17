@@ -102,7 +102,7 @@ disk_u32(uint pos)
 // Return the inode's offset in block.data, which the caller must decode
 // before fetching any other block.
 static int
-ext2_inode(uint64 inum, uint *limit, uint *bitmap)
+ext2_inode(uint64 inum, uint mode, uint *limit, uint *bitmap)
 {
   if(!inum)
     return -1;
@@ -131,7 +131,7 @@ ext2_inode(uint64 inum, uint *limit, uint *bitmap)
   if(fs_read_block(pos / BSIZE, block.data, EXT2DEV) < 0)
     return -1;
   uint base = pos % BSIZE;
-  if((disk_u16(base) & 0xf000) != 0x8000)
+  if((disk_u16(base) & 0xf000) != mode)
     return -1;
   return base;
 }
@@ -140,7 +140,7 @@ static uint
 ext2_first_target(uint64 inum)
 {
   uint blocks, bitmap;
-  int base = ext2_inode(inum, &blocks, &bitmap);
+  int base = ext2_inode(inum, 0x8000, &blocks, &bitmap);
   if(base < 0 || disk_u32(base + 4))
     return 0;
   uint existing = disk_u32(base + 40);
@@ -155,31 +155,20 @@ ext2_first_target(uint64 inum)
   return 0;
 }
 
-static int
-map_ext2(struct ipc_msg *request, uint *position)
+static uint
+ext2_slot(uint index)
 {
-  uint64 inum = request->args[0], offset = request->args[1];
-  uint64 len = request->args[2];
-  if(request->args[3] != EXT2DEV || !inum ||
-     offset / BSIZE >= NDIRECT + NINDIRECT + NINDIRECT * NINDIRECT ||
-     !len || len > BSIZE - offset % BSIZE)
-    return -1;
+  if(index < NDIRECT)
+    return index;
+  return index < NDIRECT + NINDIRECT ? NDIRECT : NDIRECT + 1;
+}
 
-  uint blocks, bitmap;
-  int base = ext2_inode(inum, &blocks, &bitmap);
-  if(base < 0)
-    return -1;
-  uint size = disk_u32(base + 4);
-  if(offset >= size || len > size - offset)
-    return -1;
-
-  uint index = offset / BSIZE;
-  uint slot = index;
-  if(index >= NDIRECT){
+static int
+ext2_resolve(uint number, uint index, uint blocks)
+{
+  uint slot = ext2_slot(index);
+  if(slot >= NDIRECT)
     index -= NDIRECT;
-    slot = index < NINDIRECT ? NDIRECT : NDIRECT + 1;
-  }
-  uint number = disk_u32(base + 40 + 4 * slot); // i_block[slot]
   // A missing pointer at any level denotes a sparse range.
   if(slot == NDIRECT + 1 && number){
     index -= NINDIRECT;
@@ -195,7 +184,87 @@ map_ext2(struct ipc_msg *request, uint *position)
   }
   if(number >= blocks)
     return -1;
+  return number;
+}
+
+static int
+map_ext2(struct ipc_msg *request, uint *position)
+{
+  uint64 inum = request->args[0], offset = request->args[1];
+  uint64 len = request->args[2];
+  if(request->args[3] != EXT2DEV || !inum ||
+     offset / BSIZE >= NDIRECT + NINDIRECT + NINDIRECT * NINDIRECT ||
+     !len || len > BSIZE - offset % BSIZE)
+    return -1;
+
+  uint blocks, bitmap;
+  int base = ext2_inode(inum, 0x8000, &blocks, &bitmap);
+  if(base < 0)
+    return -1;
+  uint size = disk_u32(base + 4);
+  if(offset >= size || len > size - offset)
+    return -1;
+
+  uint index = offset / BSIZE;
+  int number = ext2_resolve(disk_u32(base + 40 + 4 * ext2_slot(index)), index, blocks);
+  if(number < 0)
+    return -1;
   *position = number * BSIZE + offset % BSIZE;
+  return 0;
+}
+
+// Resolve one component under the caller's directory lock. An exact
+// short name anywhere in the directory beats the first truncated alias.
+static int
+lookup_ext2(struct ipc_msg *request)
+{
+  char name[DIRSIZ];
+  uint blocks, bitmap, refs[NDIRECT + 2];
+  if(!request->args[0] || request->args[2] != EXT2DEV || request->args[3] ||
+     ipc_data(request, name, DIRSIZ) < 0)
+    return -1;
+  uint len = 0;
+  while(len < DIRSIZ && name[len])
+    len++;
+  if(!len)
+    return -1;
+  int base = ext2_inode(request->args[0], 0x4000, &blocks, &bitmap);
+  if(base < 0)
+    return -1;
+  uint size = disk_u32(base + 4);
+  if(size != request->args[1] || size % BSIZE || size / BSIZE > blocks)
+    return -1;
+  for(uint i = 0; i < NDIRECT + 2; i++)
+    refs[i] = disk_u32(base + 40 + 4 * i);
+
+  uint alias = 0;
+  for(uint i = 0; i < size / BSIZE; i++){
+    int b = ext2_resolve(refs[ext2_slot(i)], i, blocks);
+    if(!b)
+      continue;
+    if(b < 0 || fs_read_block(b, block.data, EXT2DEV) < 0)
+      return -1;
+    for(uint pos = 0; pos < BSIZE; ){
+      if(BSIZE - pos < 8)
+        return -1;
+      uint ino = disk_u32(pos), span = disk_u16(pos + 4), n = block.data[pos + 6];
+      if(span < 8 || span % 4 || span > BSIZE - pos || n > span - 8)
+        return -1;
+      if(ino && (n == len || (len == DIRSIZ && n > len))){
+        uint j = 0;
+        while(j < len && block.data[pos + 8 + j] == (uchar)name[j])
+          j++;
+        if(j == len && n == len){
+          request->args[3] = ino;
+          return 0;
+        }
+        if(j == len && !alias)
+          alias = ino;
+      }
+      pos += span;
+    }
+  }
+  request->args[3] = alias;
   return 0;
 }
 
@@ -281,6 +350,9 @@ main(void)
       request.op = IPC_OP_ERROR;
     else if(request.op == SVC_FS_READ_INODE){
       if(read_request(&request) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_LOOKUP_EXT2){
+      if(lookup_ext2(&request) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_READ_EXT2_LOGICAL || request.op == SVC_FS_WRITE_EXT2){
       if(mounted_io(&request, EXT2DEV, request.op == SVC_FS_WRITE_EXT2) < 0)

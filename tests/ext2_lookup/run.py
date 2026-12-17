@@ -1,0 +1,73 @@
+"""Verify ext2 directory selection with kernel lookups denied in a test image."""
+import argparse
+import io
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from journal.run import Guest
+
+
+def fixture(src):
+    (src / "alias").write_bytes(b"A")
+    (src / "exact").write_bytes(b"E")
+    commands = ["write alias abcdefghijklmn-more", "write alias longalias12345-extra"]
+    # Put the exact 14-byte match after the alias and a directory block boundary.
+    commands += [f"write alias filler-{i}-" + "q" * 180 for i in range(10)]
+    commands += ["write exact abcdefghijklmn", "mkdir sub", "write alias sub/target"]
+    subprocess.run(["debugfs", "-w", "-f", "-", "ext2.img"], check=True, cwd=src,
+                   input="\n".join(commands) + "\n", text=True, stdout=subprocess.DEVNULL)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("arch", choices=["riscv", "loongarch"])
+    parser.add_argument("sha")
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    out = args.out.resolve()
+    out.mkdir(parents=True)
+    sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
+                                   args.sha + "^{commit}"], text=True).strip()
+    (out / "revision.txt").write_text(f"{sha} {args.arch}\n")
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = subprocess.check_output(["git", "archive", sha, "src"])
+        with tarfile.open(fileobj=io.BytesIO(tree)) as t:
+            t.extractall(tmp, filter="data")
+        src = Path(tmp) / "src"
+        shutil.copyfile(HERE / "guest.c", src / "user/lookup.c")
+        make = ["make", "-j4", "-f", "Makefile", "-f", str(HERE / "test.mk"), f"ARCH={args.arch}"]
+        with (out / "build.log").open("wb") as log:
+            subprocess.run([*make, "ext2.img"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+            fixture(src)
+            subprocess.run([*make, "kernel/kernel", "kernel/kernel-lookup", "fs.img"],
+                           cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+        shutil.copyfile(src / "ext2.img", out / "fixture.ext2")
+        for name in ("kernel", "kernel-lookup"):
+            log = out / f"{name}.log"
+            with Guest(args.arch, src / "kernel" / name, src / "fs.img", log, cpus=3) as g:
+                g.wait_for(b"\n$ ")
+                if name == "kernel":
+                    g.shell("mkdir /mnt")
+                if b"mount: ext2 on /mnt dev 2" not in g.shell("mount ext2 /mnt"):
+                    raise ValueError("mount failed")
+                lines = g.shell("lookup" if name == "kernel" else "lookup fault").decode().splitlines()
+                if "lookup PASS" not in lines or any("lookup denied" in l for l in lines):
+                    raise ValueError(f"lookup failed: {log}")
+                if name == "kernel-lookup":
+                    replies = [tuple(map(int, l.split()[2:])) for l in lines if l.startswith("lookup reply ")]
+                    first, retry = replies[:2]
+                    if (len(replies) < 13 or first[1] == retry[1] or first[3:] != retry[3:] or
+                            len({r[2] for r in replies}) != len(replies) or
+                            any(not 1 << 63 <= r[2] < 1 << 64 for r in replies)):
+                        raise ValueError("missing restart or duplicate lookup")
+                print(args.arch, name, "lookup PASS", flush=True)
+
+
+if __name__ == "__main__":
+    main()
