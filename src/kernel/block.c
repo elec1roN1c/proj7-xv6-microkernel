@@ -19,7 +19,9 @@ sys_fs_read_block(void)
   argint(0, &block);
   argaddr(1, &dst);
   argint(2, &dev);
-  if(svc_lookup(SVC_FS) != myproc()->pid || block < 1 ||
+  // Only FAT32 needs its boot record at block zero to locate the FAT.
+  if(svc_lookup(SVC_FS) != myproc()->pid || block < 0 ||
+     (block == 0 && dev != FAT32DEV) ||
      !((dev == ROOTDEV && block < FSSIZE) ||
        (dev == EXT2DEV && block < EXT2SIZE) ||
        (dev == FAT32DEV && block < FAT32_BLOCKS)))

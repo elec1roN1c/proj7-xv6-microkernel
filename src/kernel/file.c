@@ -200,7 +200,8 @@ int
 read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
 {
   char data[BSIZE];
-  if(ip->type != T_FILE || (ip->fstype == FS_EXT2 && ip->dev != EXT2DEV) ||
+  if(ip->type != T_FILE || (ip->fstype == FS_FAT32 && ip->dev != FAT32DEV) ||
+     (ip->fstype == FS_EXT2 && ip->dev != EXT2DEV) ||
      (ip->fstype != FS_XV6 && ip->fstype != FS_EXT2 && ip->fstype != FS_FAT32))
     return -1;
   if(off > ip->size || off + n < off)
@@ -223,11 +224,13 @@ read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
       msg.op = SVC_FS_READ_EXT2_LOGICAL;
       msg.args[3] = ip->dev;
     } else if(ip->fstype == FS_FAT32){
-      uint block, start;
-      chunk = n - done;
-      if(fat32_file_read_span(ip, offset, &block, &start, &chunk) < 0)
-        return -1;
-      msg = (struct ipc_msg){ .op = SVC_FS_READ_FAT32, .args = { block, start, chunk } };
+      // A sector never crosses a cluster or a buffer-cache boundary.
+      uint span = 512 - offset % 512;
+      if(chunk > span)
+        chunk = span;
+      msg.op = SVC_FS_READ_FAT32_LOGICAL;
+      msg.args[2] = chunk;
+      msg.args[3] = ip->dev;
     }
     struct ipc_msg request = msg;
     if(kipc_call_buf(pid, &msg, data, chunk, IPC_FROM_SERVER) < 0){
