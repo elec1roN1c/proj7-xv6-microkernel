@@ -1,0 +1,19 @@
+svcfs: PASS (logical reads, holes, errors, mapped compatibility)
+B dispatch PASS
+test_inconsistent_handoffs (__main__.CreateExitTests.test_inconsistent_handoffs) ... ok
+test_recorded_exits (__main__.CreateExitTests.test_recorded_exits) ... ok
+test_wrong_mapped_read (__main__.CreateExitTests.test_wrong_mapped_read) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.003s
+
+OK
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+ext2 v1 cold read: inode 15 -> EXT2DEV block 164, PID 9 -> 6 -> 5, kernel map hits 0
+good v1 trace: accepted
+wrong target block: rejected (service block completion ['route', 'blk', '6', '5', '1', '2', '164', '1'] not found in [['route', 'blk', '6', '5', '1', '2', '165', '1']])
+missing receive record: rejected (v1 read did not reach the filesystem service)
+old PID: rejected (unexpected v1 request: ['route', 'read', '5', '9', '4', '15', '0', '8', '2', '9223372036854775907'])
+kernel map hit: rejected (kernel mapped ext2 block for migrated read: ['route', 'map', '9', '15', '0', '164'])
+old op 2: rejected (v1 read did not reach the filesystem service)
+check_ext2_read_route v1 negatives: PASS

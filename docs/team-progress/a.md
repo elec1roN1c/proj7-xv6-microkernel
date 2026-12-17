@@ -5,6 +5,8 @@
 - [三方候选](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/a-three-way-1217) `cc35435` 含 A 的 #26、B 的 #23 `9f712b8`、C 的 #25 `5638545` 和对齐主线的 #24 `959c996`。主线仍为 `2d5310e`，候选尚未合入。
 - #24 保留主线的 usertests 构建选项和两边的进度记录，修复原先同步阻塞读测试对已删程序的引用。独立检出 `959c996` 在两端均通过输出中途、已阻塞读者、新输入三项测试。[原始串口](../../tests/evidence/proj7-a-review-1217/console.tar.gz)
 - #23 的宿主分发、双端普通与冷启动、3 类轨迹反例通过，A 的 12 项两端通过。B 本人仍需交叉复验。#25 的默认入口会误收旧版记录，`--old` 也会误收 v1。[复现](../../tests/evidence/proj7-a-review-1217/mode-before.txt)  下一步在集成分支修正并复跑，正式验收以同版本日志为准。
+- [#23 正式复审](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/23#pullrequestreview-6383483977)已要求 B 交叉复跑并补边界证据。[#25 要求修改](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25#pullrequestreview-6383489892)已发给 C。#24 已快进到 `959c996`，GitHub 显示无冲突。三项 PR 均未合入主线。
+- 首轮 `cc35435` 完整集成两端通过，但当时 #25 的历史数据仍能误过新判据。集成分支 `338e8fc` 已按显式模式严格分流，校验重开身份、服务收件和目标完成顺序。[8 组模式组合与 8 类反例](../../tests/evidence/proj7-a-review-1217/mode-after.txt)结果符合预期。下一步补 274432 前后取块、热读和空洞证据，再在同一检出复跑。
 - 本轮冲突处理、审查、复跑和记录由 Codex 自动执行，未代替成员本人的贡献核实和独立复跑。
 
 > 可以，开始正式复审 #23 和 #25，同时处理 #24 的合并冲突。把存在的问题反馈给 B、C，然后推进我这边的三方集成和双架构验收，做到关键节点就更新 A 的进度文档并同步到 GitHub。

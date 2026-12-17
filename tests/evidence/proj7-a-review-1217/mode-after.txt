@@ -1,0 +1,20 @@
+riscv baseline [] rejected
+riscv baseline ['--old'] accepted
+riscv v1 [] accepted
+riscv v1 ['--old'] rejected
+loongarch baseline [] rejected
+loongarch baseline ['--old'] accepted
+loongarch v1 [] accepted
+loongarch v1 ['--old'] rejected
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+ext2 v1 cold read: inode 15 -> EXT2DEV block 164, PID 9 -> 6 -> 5, kernel map hits 0
+good v1 trace: accepted
+wrong target block: rejected (missing, early or duplicate target completion: ['route', 'blk', '6', '5', '1', '2', '164', '1'])
+missing receive record: rejected (v1 read did not reach the filesystem service)
+old PID: rejected (unexpected v1 request: ['route', 'read', '5', '9', '4', '15', '0', '8', '2', '9223372036854775907'])
+kernel map hit: rejected (kernel mapped ext2 block for migrated read: ['route', 'map', '9', '15', '0', '164'])
+old op 2: rejected (mismatched FS delivery)
+wrong reopened inode: rejected (wrong reopened inode)
+mismatched delivery: rejected (mismatched FS delivery)
+completion before delivery: rejected (missing, early or duplicate target completion: ['route', 'blk', '6', '5', '1', '2', '164', '1'])
+check_ext2_read_route v1 negatives: PASS
