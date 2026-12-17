@@ -1,5 +1,20 @@
 # B · 文件系统与恢复
 
+## 2026-12-17 · #23 正式发送端交叉复验和 268 KiB 边界
+
+按 [A 的复审意见](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/23#pullrequestreview-6383483977)，从 `a-three-way-1217` 单独检出 [cc35435](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/cc35435)，三核 QEMU 使用正式发送端，全程未启用 `--preview`。B 的测试修订为 `86e114a`，沿用 A 在 `8bb9e61` 增加的探针和链接选项。两次集成提交的 `src` 树相同，均为 `f05811bec3e36414ab877d3b7043b646869ffc62`。
+
+| 架构与原始串口 | A 的回复和换代测试 | B 的普通读、冷读与换代 | 停机后、冷启动前 ext2 分区 SHA-256 |
+| --- | --- | --- | --- |
+| [RISC-V](../../tests/evidence/proj7-b-ext2-review-1217/riscv.txt) | 12/12，PID 6 → 11 → 12 | 通过，PID 6 → 10 | `16128ee906d7851c89c85debf3e1e6bc88a7ffca76ca618625d06b4581c178bc` |
+| [LoongArch](../../tests/evidence/proj7-b-ext2-review-1217/loongarch.txt) | 12/12，PID 6 → 11 → 12 | 通过，PID 6 → 10 | `35bb48db2f98b01c394ee30395759230ec11907a49aa39878a12cf977f53de77` |
+
+A 的前 11 项检查普通读，另 1 项检查 ELF 收到错误设备号后拒绝执行、重试成功。B 的跨块读在第二片换代，别名从 12293 读到 `next`。原检查删掉 274432 的映射仍会通过。现按同轮快照校验操作码 4 的末片、操作码 2 的两次映射、取块和冷读完成。两端均拒绝 B 的 16 个反例，也通过 A 的边界检查并拒绝其 5 个反例。
+
+[复跑命令与判据](../../tests/ext2_user_map/README.md) · [原始输出、分区及校验清单](../../tests/evidence/proj7-b-ext2-review-1217/evidence.tar.gz)
+
+本轮由 Codex Desktop（GPT-6）按“对方又发布了，看一下并完成”和上述复审意见补充断言、执行测试并整理记录。B 本人复核和最终候选的 120 次根盘故障实验待单独记录。
+
 ## 2026-12-16 · ext2 读映射的自动化预验
 
 `b-ext2-user-map` 从 `2d5310e` 起步，按该提交的[接口 v1](../proj7-ext2-logical-read.md)核对。实现与夹具为 `38f13ca`。[复跑入口和跨块实例](../../tests/ext2_user_map/README.md) · [两端原始证据](../../tests/evidence/proj7-b-ext2-user-map/evidence.tar.gz)

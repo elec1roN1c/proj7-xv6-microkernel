@@ -1,10 +1,47 @@
 # ext2 普通文件由 svcfs 选块的验证
 
+## 12 月 17 日正式发送端和旧操作码边界
+
+受测生产提交为 [cc35435](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/cc35435)。[双端结果和分区哈希](../../docs/team-progress/b.md) · [原始串口、停机快照及校验清单](../evidence/proj7-b-ext2-review-1217/evidence.tar.gz)
+
+从 B 的分支运行。A 的 12 项测试取自候选，B 的测试取自 `86e114a`。探针和链接规则复用 A 的 `8bb9e61`。两者都从 `cc35435` 提取 `src`，使用正式发送端。需要 Python 3.12、e2fsprogs、QEMU 和两套交叉工具链。
+
+```sh
+set -eu
+unset CPPFLAGS
+git fetch origin a-three-way-1217
+out=$(mktemp -d)
+echo "$out"
+git worktree add --detach "$out/candidate" cc35435
+for arch in riscv loongarch; do
+  python3 "$out/candidate/tests/ext2_read_contract/run.py" "$arch" cc35435 "$out/contract-$arch"
+  python3 tests/ext2_user_map/run.py "$arch" cc35435 "$out/map-$arch"
+  python3 tests/ext2_user_map/test_trace.py "$out/map-$arch"
+done
+git worktree remove "$out/candidate"
+```
+
+在 `mapread` 的最后一次跨块读中，偏移 274429 的 3 字节来自逻辑块 267，服务接收操作码 4。接下来检查两次内核映射均指向本轮停机快照中逻辑块 268 对应的卷内块。首次从 274432 开始，要求操作码 2、块内偏移 0、长度 5，块服务完成冷读。随后从 274437 读最后 1 字节，块内偏移 5，命中缓存。两片使用不同的内核 token，均由换代后的服务处理。保留路径的块号由 `debugfs bmap` 给出，检查器不固定块号。
+
+重放本轮证据可跳过编译和启动。每端应接受完整记录并拒绝 16 个反例。
+
+```sh
+set -eu
+out=$(mktemp -d)
+tar -xzf tests/evidence/proj7-b-ext2-review-1217/evidence.tar.gz -C "$out"
+(cd "$out" && sha256sum -c manifest.sha256)
+for arch in riscv loongarch; do
+  python3 tests/ext2_user_map/test_trace.py "$out/$arch/map"
+done
+```
+
+## 12 月 16 日临时发送端预验
+
 2026-12-16 · B · [接口 v1](../../docs/proj7-ext2-logical-read.md) 对应主线 `2d5310e`。实现与夹具为 `38f13ca`。本轮由 Codex 生成和运行，个人复核、C 的独立观察和三方联合验收待完成。
 
 [两端快照和记录](../evidence/proj7-b-ext2-user-map/evidence.tar.gz) · [RISC-V 串口](../evidence/proj7-b-ext2-user-map/riscv-cold.txt) · [LoongArch 串口](../evidence/proj7-b-ext2-user-map/loongarch-cold.txt)
 
-## 已验证的范围
+### 预验范围
 
 | 构建 | RISC-V | LoongArch | 验证内容 |
 | --- | --- | --- | --- |
@@ -14,7 +51,7 @@
 
 默认构建沿用 [file.c](../../src/kernel/file.c) 的选路。A 的共享头文件定义 `SVC_FS_READ_EXT2_LOGICAL` 后，[svcfs.c](../../src/user/svcfs.c) 会编译操作码 4 的处理分支。操作码 2 继续供较大偏移使用。`--preview` 只在临时导出中补测试发送端和编译参数，沿用旧内核的重试循环。它未测试 A 的新版回复校验。新旧路径的内核命中、块服务完成和 EOF 零 I/O 由 C 独立观察。
 
-## 从第 12 个直接块读到第一个间接数据块
+### 从第 12 个直接块读到第一个间接数据块
 
 两端的 `/mnt/bmap.bin` 在本轮镜像中都是 inode 15，长度 274438。先停掉第一轮 QEMU，截取同一组合盘内的 ext2 分区。用 `debugfs imap` 查得 inode 在块 21 的偏移 0x300。每片从头读取块 1 的超级块、块 2 的组描述符和 inode 表块，避免写入、重挂载或换代后沿用旧的块号。
 
@@ -25,7 +62,7 @@
 
 `slice` 依次记录文件服务 PID、应用 PID、内核 token、inode、偏移、长度、设备号。`fetch` 记录同一 token 下成功的 `fs_read_block` 调用，含缓存命中。每次都从本轮盘面推导块号。初版只查超级块、组描述符和目标块，删除 inode 或间接表记录仍可通过。现按请求检查完整取块次序与退出位置。
 
-## 复跑和反例
+### 预验复跑和反例
 
 在仓库根目录运行，需要 Python 3.12、e2fsprogs、两套交叉工具链和 QEMU。第一个程序直接运行文件服务的分发循环，用内存盘和宿主端 IPC 替身检查 64 位参数、磁盘范围、128/256 字节 inode、空洞、读取失败、旧操作码和回复字段。
 
@@ -45,17 +82,20 @@ done
 
 RISC-V 负对照使用同一入口，将提交换成 `2d5310e` 并指定新目录。保留 `--preview` 时，旧服务不识别操作码 4，首读报 `mapread FAIL HEAD`。去掉该参数，旧版能读对字节，冷启动时没有触发新请求的退出点，报 `mapread FAIL replacement`。两种情况都必须返回非零。
 
-归档保存了本轮预验的 Git 树号 `77c9006d3096a0105b2578d3b45759f954465648`，可用 `git rev-parse '38f13ca^{tree}'` 核对。只重放现有证据时运行下列命令。
+归档保存了本轮预验的 Git 树号 `77c9006d3096a0105b2578d3b45759f954465648`，可用 `git rev-parse '38f13ca^{tree}'` 核对。12 月 16 日串口缺少边界探针，历史证据需用当日判据回放。
 
 ```sh
 set -eu
 out=$(mktemp -d)
 tar -xzf tests/evidence/proj7-b-ext2-user-map/evidence.tar.gz -C "$out"
+git archive 9f712b8 tests/ext2_user_map tests/journal | tar -x -C "$out"
 for arch in riscv loongarch; do
   (cd "$out/$arch" && sha256sum -c ext2.sha256)
-  python3 tests/ext2_user_map/test_trace.py "$out/$arch"
+  python3 "$out/tests/ext2_user_map/test_trace.py" "$out/$arch"
 done
 ```
+
+## 三方集成复跑
 
 三方集成后用同一候选提交复跑，去掉 `--preview`。在包含 A、B、C 成果的检出中运行下列命令。检查失败时保留本轮完整目录，先区分发送端、服务解析和观测记录。
 
