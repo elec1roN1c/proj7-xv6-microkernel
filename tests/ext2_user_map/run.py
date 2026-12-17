@@ -75,6 +75,8 @@ def layout_from_disk(volume):
 
 
 def check_retry(lines, layout):
+    # Later shell commands can issue their own ext2 reads.
+    lines = lines[:lines.index("mapread PASS")]
     disk_ino, inode_block, indirect, targets = layout
     app, ino, old = map(int, next(l for l in lines if l.startswith("mapread app ")).split()[2::2])
     new = int(next(l for l in lines if l.startswith("mapread DIRind01 ")).split()[-1])
@@ -82,7 +84,7 @@ def check_retry(lines, layout):
     if ino != disk_ino or len(slices) != 4 or old == new:
         raise ValueError("missing or repeated slice, or no service change")
     tokens = [row[2] for row in slices]
-    if len(set(tokens)) != 4 or min(tokens) < 1 << 63:
+    if len(set(tokens)) != 4 or min(tokens) < 1 << 63 or max(tokens) >= 1 << 64:
         raise ValueError("invalid kernel token or duplicate delivery")
     events = []
     for row, (pid, off, size) in zip(slices, [(old, 12285, 3), (old, 12288, 5),
@@ -100,6 +102,42 @@ def check_retry(lines, layout):
             events.append(f"cut {token}")
     if [l for l in lines if l.startswith(("slice ", "fetch ", "cut "))] != events:
         raise ValueError("unexpected metadata, target block or interruption order")
+    check_boundary(lines, app, ino, new, tokens, targets)
+
+
+def check_boundary(lines, app, ino, fs, tokens, targets):
+    # The 8-byte read starts in logical block 267. Its second slice and
+    # the short read at EOF must use the mapped block from the same disk.
+    last = tokens[-1]
+    logical = f"audit recv {fs} {app} {last} 4 {ino} 274429 3 2"
+    end = lines.index(f"fetch {last} 2 {targets[267]}")
+    if lines[:end].count(logical) != 1 or any(l.startswith("audit map ") for l in lines[:end]):
+        raise ValueError("expected a logical read through byte 274431")
+    events = [l.split()[1:] for l in lines[end+1:] if l.startswith("audit ")]
+    seen = set(tokens)
+    tail = targets[268]
+    for off, size in [(274432, 5), (274437, 1)]:
+        if not events or events.pop(0) != f"map {app} {ino} {off} {tail} 0".split():
+            raise ValueError(f"wrong retained mapping at {off}")
+        if not events or events[0][0] != "recv" or len(events[0]) != 9:
+            raise ValueError(f"missing mapped request at {off}")
+        token = int(events[0][3])
+        if token in seen or not 1 << 63 <= token < 1 << 64:
+            raise ValueError(f"invalid mapped token at {off}")
+        seen.add(token)
+        if events.pop(0) != f"recv {fs} {app} {token} 2 {tail} {off % 1024} {size} 0".split():
+            raise ValueError(f"wrong mapped request at {off}")
+        if off == 274432:
+            if not events or events[0][0] != "io":
+                raise ValueError("missing cold completion at 274432")
+            receipt, sender, driver, dev, block = map(int, events.pop(0)[1:])
+            if ((receipt, sender, dev, block) != (token, fs, 2, tail) or
+                    driver <= 0 or driver in (app, fs)):
+                raise ValueError("wrong cold completion at 274432")
+        if not events or events.pop(0) != f"fetch {token} 2 {tail}".split():
+            raise ValueError(f"wrong retained data fetch at {off}")
+    if events:
+        raise ValueError("unexpected activity after the short read")
 
 
 def trial(src, out, arch):
