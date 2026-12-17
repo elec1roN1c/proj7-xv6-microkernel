@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Run the real svcfs dispatch loop against a small, mutable ext2 volume.
+// Run the real svcfs dispatch loop against small, mutable ext2 and FAT32 volumes.
 #include <assert.h>
 #include <setjmp.h>
 #define main service_main
@@ -69,6 +69,30 @@ check(struct ipc_msg m, const char *want)
   assert(reply.sender == sent.sender && reply.token == sent.token);
   if(want)
     assert(memcmp(reply.args, sent.args, sizeof(sent.args)) == 0);
+}
+
+static void
+allocation_checks(uchar *di)
+{
+  // The fixture starts data numbering at 1 and ends at 63. The unused
+  // final bit must not be offered on a full disk.
+  put32(di + 4, 0);
+  put32(di + 40, 0);
+  put32(disk[2], 3);
+  memset(disk[3], 0xff, 8);
+  disk[3][7] = 0x7f;
+  assert(ext2_first_target(10) == 0);
+  disk[3][7] = 0x3f;
+  assert(ext2_first_target(10) == 63);
+  disk[3][2] = 0xfb;
+  assert(ext2_first_target(10) == 19);
+  fail_block = 3;
+  assert(ext2_first_target(10) == 0);
+  fail_block = 0;
+  put32(di + 40, 42);
+  assert(ext2_first_target(10) == 42);
+  put32(di + 4, 1);
+  assert(ext2_first_target(10) == 0);
 }
 
 static void
@@ -233,6 +257,7 @@ main(void)
   put32(sb + 88, 256);
   memmove(disk[7] + 256, di, 128);
   check(m, "st");
+  allocation_checks(disk[7] + 256);
   put32(sb + 56, 0);
   check(m, 0);
   m = (struct ipc_msg){IPC_TOKEN_KERNEL | 2, 37, 2, {23, 1, 3, 0}};

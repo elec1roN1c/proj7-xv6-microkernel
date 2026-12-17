@@ -2,6 +2,7 @@
 import csv
 from pathlib import Path
 import sys
+import struct
 
 from check_ext2_read_route import Ext2Image
 
@@ -67,7 +68,11 @@ for dev, backend in enumerate(("xv6", "ext2", "fat32"), 1):
             volume = Ext2Image((out / "kernel-route-ext2-cold.ext2").read_bytes())
             target = volume.block_of(int(inode), 0)
             claim = f"route claim {fs} {token.split()[2]} {target}"
-            require(target and lines[index+1] == claim and
+            bitmap, = struct.unpack_from("<I", volume.data, 2048)
+            prefix = lines[index+1:lines.index(claim)] if claim in lines else None
+            require(target and lines.count(claim) == 1 and
+                    prefix in ([], [f"route blk {fs} {blk} 1 2 {bitmap} 1"]) and
+                    lines.index(claim) > index and lines.index(claim) < lines.index(writes[0]) and
                     writes.count(f"route blk {fs} {blk} 2 2 {target} 1") == 1,
                     "expected a matching ext2 proposal and a single data-block write")
         print(f"{label} PASS, op {op}, PID {app} -> {fs} -> {blk}, device {dev}, writes {len(writes)}")
