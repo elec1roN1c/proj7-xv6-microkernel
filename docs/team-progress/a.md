@@ -4,8 +4,10 @@
 
 - [三方候选 `8a279d0`](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/8a279d0) 纳入 B 的 `3d5239b` 和 C 的 `ff9ffe7`，#24 仍为 `959c996`。与上午 `c385987` 相比，生产源码树保持 `f05811bec3e36414ab877d3b7043b646869ffc62`。未合入主线。
 - [B 的 #23](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/23) 已按 `cc35435` 正式发送端独立交叉复跑。A 重放 27 项归档校验，双端各接受原记录、拒绝 B 的 16 个反例和 A 的 5 个反例。按同轮快照核对 274432 后两次 op 2 的映射、收件和冷读完成。
-- [C 的 #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25) 已修正旧版与 v1 混收。8 种模式组合、8 类错误记录均符合预期。双端 `v1fix` 原始记录通过读、覆写、创建检查，`--old` 拒绝新版。C 的 `3a03e5c` 与当前候选在控制台程序及其构建上有差异，需在统一提交复测。[复审回放](../../tests/evidence/proj7-a-review-1217/replay-bc.txt)
-- 下一步在 `8a279d0` 复跑双架构 `--ack --two-writers`，核对 ELF 串口、故障换代及磁盘快照，再给出最终复审结论。本轮由 Codex 自动执行，成员本人核实单独记录。
+- [C 的 #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25) 已修正旧版与 v1 混收。8 种模式组合、8 类错误记录均符合预期。双端 `v1fix` 原始记录通过读、覆写、创建检查，`--old` 拒绝新版。C 的 `3a03e5c` 与当前候选在控制台程序及其构建上有差异，已在下述统一提交复测。[复审回放](../../tests/evidence/proj7-a-review-1217/replay-bc.txt)
+- **[双架构集成通过](../../tests/evidence/proj7-a-review-1217/README.md)**。`8a279d0` 正式路径，两端各 12/12、14 个双写场景、7 项 ELF、三后端换代及 ACK 前后恢复通过。从串口各重建 42 行记录，与路由表一致。归档 295 项校验通过。完整 `verify-all` 见上午记录，下午未重跑该命令。
+- [B 技术复审通过](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/23#pullrequestreview-6386669620)，保留草稿，随 #26 一起集成。[C 仍需补证](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25#pullrequestreview-6386681189)。请独立记录 274432 分界、冷读与缓存，附停机分区 SHA-256 和 ELF 原始串口。两条复审意见已发布。
+- **下一步**　收到 C 补件后核对其提交和快照，若涉及判据或源码变化则重跑受影响的测试。统一合入前核对 #23、#24、#25、#26 与受测树，冻结后再做 120 次根盘故障实验。本轮由 Codex 自动执行，成员本人核实单独记录。
 
 > 检查一下 B、C 有没有新的推送，如果有就开始复审。如果还没有，就继续推进我这边不依赖他们的工作，做到关键节点更新 A 的进度文档并同步到 GitHub。
 

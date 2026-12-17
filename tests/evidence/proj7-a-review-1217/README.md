@@ -1,5 +1,33 @@
 # A · 12 月 17 日三方复审与双架构集成
 
+## 下午复验 · 8a279d0
+
+[三方检出](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/8a279d0d058a3c703b0f85dfd7cecb39ca172829) 包含 #23 `3d5239b`、#25 `ff9ffe7`、#24 `959c996` 及 #26 `5e29d51`。与上午相比，B 加强了 `run.py`、`test_trace.py`，探针和链接规则与上午相同。C 的两个判定器文件与上午集成修订相同。`src` 树未变。下午跑的是双端三方集成及专项回放。
+
+- [队员原始记录回放](replay-bc.txt) 先验 B 的 27 项清单，再用 B 和 A 的检查器分别重放快照，C 的默认模式和 `--old` 互斥，双端 `v1fix` 记录通过四项路由检查。
+- [A 复跑证据包](rerun-bc.tar.gz) 解包后运行 `sha256sum -c manifest.sha256`，295 项均通过。`check.txt` 记录分区哈希和路由行数。`map/ext2.img` 在冷启动前写入对应哈希，其他分区的归档哈希在跑完后计算。保留 `exec/kernel-exec.log`、`files` 原始串口、独立分区及路由表，省略整盘运行副本和编译日志。
+- 三核 QEMU，两端各通过 11 个普通读用例和 ELF 失败重试、14 个双写场景、三后端创建换代、ACK 前后恢复。各自从串口重建的 42 行与 `files/routes.csv` 一致。每端 `exec/routes.csv` 7 项。两端各拒绝 B 的 16 个反例和 A 的 5 个反例，部分场景重叠。
+- 两端均在 274429 处 op 4 取块 169，274432 处 op 2 取块 172 并读盘，274437 处 op 2 命中缓存。[B 通过技术复审](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/23#pullrequestreview-6386669620)。[C 的模式问题已修复，独立证据待补](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25#pullrequestreview-6386681189)。C 的 `fixture_sha256` 取自初始整盘，`v1fix-exec-*` 未含原始串口。A 的这次归档与 C 的交付分开记录。
+
+在项目开发容器中检出 `8a279d0`，于仓库根目录运行以下命令。
+
+```sh
+set -eu
+unset CPPFLAGS
+out=$(mktemp -d)
+echo "$out"
+sha=$(git rev-parse HEAD)
+python3 tests/service/test_check_ext2_read_route.py
+python3 tests/backend_route/test_create_exits.py -v
+for arch in riscv loongarch; do
+  python3 tests/integration/run.py "$arch" "$sha" "$out/$arch" --ack --two-writers
+  (cd "$out/$arch/map" && sha256sum -c ext2.sha256)
+  python3 tests/evidence/proj7-a-review-1217/negative.py "$out/$arch/map"
+done
+```
+
+## 上午复验 · 8bb9e61
+
 **集成检出 [8bb9e61](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/8bb9e61489290c6968fa5e618fa6df348cc10e3e)** 使用默认配置和 `proj7-xv6-dev:baseline`。RISC-V、LoongArch 均在三核 QEMU 上跑通 `--ack --two-writers`。主线仍为 `2d5310e`。本轮结果针对集成分支，不能直接当作原始 PR 已全部通过。
 
 ## 完整回归
