@@ -68,6 +68,14 @@ __wrap_sys_fs_write_request(void)
       printf("claim attempt %d %lu %lu %lu\n", ++attempts, msg.token, msg.args[1], original);
       if(attempts == 1)
         barrier(1, 2);
+      else if(attempts == 2){
+        uint64 result = __real_sys_fs_write_request();
+        if(result == 7){
+          printf("claim committed %d %lu\n", myproc()->pid, msg.token);
+          setkilled(myproc());
+        }
+        return result;
+      }
     }
     if(msg.args[2] == 8)
       owned = original;

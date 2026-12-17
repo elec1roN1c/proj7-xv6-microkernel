@@ -39,18 +39,23 @@ main(int argc, char **argv)
     check(pid >= 0, "race fork");
     if(!pid)
       exit(mkdir("/mnt/race") != 0);
+    int old = svc_lookup(SVC_FS);
     int n = write(fd, "race-ok", 7);
     int status;
     check(wait(&status) == pid && status == 0, "race mkdir");
     printf("claim result %d\n", n);
     char byte;
     check(n == 7 && read(alias, &byte, 1) == 0, "race write and offset");
+    check(write(alias, "!", 1) == 1, "race append");
+    int current = svc_lookup(SVC_FS);
+    check(current > 0 && current != old, "race replacement");
+    printf("claim replacement %d %d\n", old, current);
     close(fd);
     close(alias);
   } else if(strcmp(argv[1], "racecold") == 0){
     int fd = open(path, O_RDONLY);
     check(fd >= 0, "race reopen");
-    bytes(fd, "race-ok", 7);
+    bytes(fd, "race-ok!", 8);
     close(fd);
     struct stat st;
     check(stat("/mnt/race", &st) == 0 && st.type == T_DIR, "race directory");

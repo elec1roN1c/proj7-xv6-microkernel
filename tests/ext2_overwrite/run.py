@@ -106,6 +106,16 @@ def allocation_race(arch, src, out):
     first, last = attempts
     a, token, ino, stolen = map(int, first.split()[2:])
     b, retry, same, actual = map(int, last.split()[2:])
+    old, new = map(int, next(l for l in lines if l.startswith("claim replacement ")).split()[2:])
+    committed = f"claim committed {old} {retry}"
+    if (new == old or lines.count(committed) != 1 or
+            not lines.index(last) < lines.index(committed) < lines.index("claim result 7")):
+        raise ValueError("missing post-commit exit on the selected retry")
+    writes = [l for l in lines[:lines.index(committed)]
+              if l.startswith(f"route blk {old} ") and l.split()[4:6] == ["2", "2"]]
+    targets = [int(l.split()[6]) for l in writes]
+    if stolen in targets or targets.count(actual) != 1:
+        raise ValueError("service wrote the stolen block or duplicated the retry")
     pos = disk.inode_table * disk.block_size + (directory - 1) * disk.inode_size
     if ((a, b) != (1, 2) or not lines.index(first) < lines.index(mkdir) < lines.index(last)
             or not mkdir.endswith(" 0") or ino != same or token == retry
@@ -113,7 +123,7 @@ def allocation_race(arch, src, out):
             or struct.unpack_from("<I", part, pos + 40)[0] != stolen):
         raise ValueError("failed to prove allocation collision and fresh retry")
     image.unlink()
-    print(f"{arch} claim race PASS directory={stolen} file={actual} fresh token, cold reboot")
+    print(f"{arch} claim race PASS directory={stolen} file={actual} fresh token, post-commit exit, alias append, cold reboot")
 
 
 def first_allocation(arch, src, out):
