@@ -171,3 +171,12 @@ A 复审发现 `old_mode` 未参与分流：默认会接受旧版记录，`--old
 同时增加：重开 inode 与服务请求 inode 一致、`route fs` 收件与 `route read`
 四参数一致且唯一、目标块完成恰好一次且在请求之后。新增 8 种模式组合与
 3 类反例（错重开 inode、错收件、完成早于交付）单测，双架构证据通过。
+
+修订后在 `3a03e5c` 上以本分支判定器双架构端到端复跑：
+
+| 项目 | RISC-V | LoongArch |
+|---|---|---|
+| `backend_route --create-exits` | PASS（v1 冷读 164、create-exit 首写 164、换代 14） | PASS |
+| `exec_route` | PASS（164/168–170） | PASS（164/168–172） |
+
+输出在 `v1fix-*/`（快照压缩为 `.ext2.gz`）。

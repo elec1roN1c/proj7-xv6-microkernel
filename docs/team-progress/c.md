@@ -13,7 +13,7 @@ A 的复审指出：`check_ext2_read_route.py` 的 `old_mode` 未参与分流，
   （错重开 inode、错收件、完成早于交付），全部通过。
 
 对应 A 集成分支 `338e8fc` 的严格分流；A 对 #24 的 `959c996` 已修正
-`run_waiting.py` 中合并后的探针命令。PR #25 现含本次修订。
+`run_waiting.py` 中合并后的探针命令。PR #25 现含本次修订。修订后在 `3a03e5c` 上双架构端到端复跑：`backend_route --create-exits` 与 `exec_route` 均 PASS（证据 `v1fix-*`）。
 
 ## 2026-12-16 · 按 A 的 #25 反馈修订并在联调候选验证
 
