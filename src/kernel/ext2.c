@@ -61,6 +61,7 @@ struct ext2_group_desc {
   uint bg_inode_table;
   ushort bg_free_blocks_count;
   ushort bg_free_inodes_count;
+  ushort bg_used_dirs_count;
 } __attribute__((packed));
 
 struct ext2_dinode {
@@ -440,7 +441,7 @@ ext2_free_block(struct ext2_fs *fs, uint blockno)
 }
 
 static uint
-ext2_alloc_inode(struct ext2_fs *fs)
+ext2_alloc_inode(struct ext2_fs *fs, short type)
 {
   struct buf *bp;
   uchar *bitmap;
@@ -466,6 +467,8 @@ ext2_alloc_inode(struct ext2_fs *fs)
         fs->sb.s_free_inodes_count--;
       if(fs->gd.bg_free_inodes_count)
         fs->gd.bg_free_inodes_count--;
+      if(type == T_DIR)
+        fs->gd.bg_used_dirs_count++;
       ext2_write_super(fs);
       ext2_write_group(fs);
       releasesleep(&fs->lock);
@@ -479,7 +482,7 @@ ext2_alloc_inode(struct ext2_fs *fs)
 }
 
 static void
-ext2_free_inode(struct ext2_fs *fs, uint inum)
+ext2_free_inode(struct ext2_fs *fs, uint inum, short type)
 {
   struct buf *bp;
   uchar *bitmap;
@@ -497,6 +500,8 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
     bwrite(bp);
     fs->sb.s_free_inodes_count++;
     fs->gd.bg_free_inodes_count++;
+    if(type == T_DIR && fs->gd.bg_used_dirs_count)
+      fs->gd.bg_used_dirs_count--;
     ext2_write_super(fs);
     ext2_write_group(fs);
   }
@@ -852,7 +857,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
   if(type != T_FILE && type != T_DIR)
     return 0;
 
-  inum = ext2_alloc_inode(fs);
+  inum = ext2_alloc_inode(fs, type);
   if(inum == 0)
     return 0;
 
@@ -863,12 +868,12 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
   if(type == T_DIR){
     bno = ext2_alloc_block(fs);
     if(bno == 0){
-      ext2_free_inode(fs, inum);
+      ext2_free_inode(fs, inum, type);
       return 0;
     }
     if(ext2_init_dir(fs, inum, dp->inum, bno) < 0){
       ext2_free_block(fs, bno);
-      ext2_free_inode(fs, inum);
+      ext2_free_inode(fs, inum, type);
       return 0;
     }
     di.i_size = fs->block_size;
@@ -879,7 +884,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
   if(ext2_write_dinode(fs, inum, &di) < 0){
     if(type == T_DIR)
       ext2_free_block(fs, bno);
-    ext2_free_inode(fs, inum);
+    ext2_free_inode(fs, inum, type);
     return 0;
   }
 
@@ -887,7 +892,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
                   type == T_DIR ? EXT2_FT_DIR : EXT2_FT_REG_FILE) < 0){
     if(type == T_DIR)
       ext2_free_block(fs, bno);
-    ext2_free_inode(fs, inum);
+    ext2_free_inode(fs, inum, type);
     return 0;
   }
 
@@ -1192,7 +1197,7 @@ ext2_itrunc(struct inode *ip)
   // iput() after the last close of an unlinked file) also releases
   // the inode itself; O_TRUNC on a linked file keeps it.
   if(ip->nlink == 0)
-    ext2_free_inode(fs, ip->inum);
+    ext2_free_inode(fs, ip->inum, ip->type);
 }
 
 static int

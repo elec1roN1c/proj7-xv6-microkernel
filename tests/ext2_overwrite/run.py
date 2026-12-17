@@ -122,6 +122,22 @@ def allocation_race(arch, src, out):
             or min(token, retry) < 1 << 63 or stolen == actual or disk.block_of(ino, 0) != actual
             or struct.unpack_from("<I", part, pos + 40)[0] != stolen):
         raise ValueError("failed to prove allocation collision and fresh retry")
+    with Guest(arch, src / "kernel/kernel", image, out / "race-remove.log", cpus=3) as g:
+        mounted(g, "ext2", 2)
+        if b"failed" in g.shell("rm /mnt/race"):
+            raise ValueError("directory removal failed")
+    with image.open("rb") as f:
+        f.seek(2000 * 1024)
+        removed = f.read(4096 * 1024)
+    (out / "removed.ext2").write_bytes(removed)
+    kept_dirs, = struct.unpack_from("<H", part, 2048 + 16)
+    removed_dirs, = struct.unpack_from("<H", removed, 2048 + 16)
+    if kept_dirs != removed_dirs + 1:
+        raise ValueError("directory count did not decrease on release")
+    for name in ("race", "removed"):
+        with (out / f"{name}.fsck").open("wb") as log:
+            subprocess.run(["e2fsck", "-fn", out / f"{name}.ext2"], stdout=log,
+                           stderr=subprocess.STDOUT, check=True)
     image.unlink()
     print(f"{arch} claim race PASS directory={stolen} file={actual} fresh token, post-commit exit, alias append, cold reboot")
 
