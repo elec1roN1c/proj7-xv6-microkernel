@@ -1,5 +1,20 @@
 # C · 驱动与验证
 
+## 2026-12-17 · 按 A 复审修正模式分流与顺序校验
+
+A 的复审指出：`check_ext2_read_route.py` 的 `old_mode` 未参与分流，默认入口
+误收旧版、`--old` 误收 v1。已复现并修正：
+
+- 改用 argparse：默认强制 v1（`fs_received == "4"`、必须有 `route read`）；
+  `--old` 只接受历史记录并拒绝 `route read`。
+- 增加校验：重开 inode 与服务请求 inode 一致；`route fs` 收件与 `route read`
+  四参数逐项一致且恰好一条；目标块完成恰好一次且位于请求之后。
+- 单元测试加入 8 种模式组合（双架构 × 基线/v1 × 默认/`--old`）及 3 类新反例
+  （错重开 inode、错收件、完成早于交付），全部通过。
+
+对应 A 集成分支 `338e8fc` 的严格分流；A 对 #24 的 `959c996` 已修正
+`run_waiting.py` 中合并后的探针命令。PR #25 现含本次修订。
+
 ## 2026-12-16 · 按 A 的 #25 反馈修订并在联调候选验证
 
 按 A 在 [PR #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25)

@@ -159,3 +159,15 @@ A 的诊断（`tests/evidence/proj7-a-ext2-logical-1216/integration.tar.gz`）�
 | 历史 `test_create_exits.py` 回放 | 3 tests OK | — |
 
 输出在 `v1-*/`（`*.ext2.gz` 需 `gunzip -k` 后可复跑）。
+
+## 8. 2026-12-17 模式分流修正
+
+A 复审发现 `old_mode` 未参与分流：默认会接受旧版记录，`--old` 也会接受 v1。
+现改为 argparse 显式模式：
+
+- 默认：要求 `fs_received == "4"` 且存在 `route read`，再执行 v1 校验；
+- `--old`：要求 `fs_received == "2"` 且不得出现 `route read`，再执行历史校验。
+
+同时增加：重开 inode 与服务请求 inode 一致、`route fs` 收件与 `route read`
+四参数一致且唯一、目标块完成恰好一次且在请求之后。新增 8 种模式组合与
+3 类反例（错重开 inode、错收件、完成早于交付）单测，双架构证据通过。

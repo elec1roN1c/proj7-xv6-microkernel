@@ -6,11 +6,11 @@ ext2_file_read_block inside the migrated range, and the service-selected
 block must match the ext2 snapshot from the same cold boot.
 """
 
+import argparse
 import csv
 import gzip
 import struct
 from pathlib import Path
-import sys
 
 MIGRATED_LIMIT = 274432  # NDIRECT + NINDIRECT = 268 blocks of 1024 bytes
 
@@ -80,7 +80,6 @@ def v1_checks(out, serial, rows):
     lines = body.splitlines()
     requests = [line.split() for line in lines if line.startswith("route read ")]
     maps = [line.split() for line in lines if line.startswith("route map ")]
-    blks = [line.split() for line in lines if line.startswith("route blk ")]
 
     require(requests, "v1 read did not reach the filesystem service")
     require(len(requests) == 1, f"expected one v1 read request, got {len(requests)}")
@@ -99,8 +98,10 @@ def v1_checks(out, serial, rows):
         require(pid != int(read["app_pid"]) or off_m >= MIGRATED_LIMIT,
                 f"kernel mapped ext2 block for migrated read: {line}")
 
-    require("route fs " + read["fs_pid"] + " " + read["app_pid"] + " 2 " not in body,
-            "v1 trace contains an old op 2 request")
+    head = serial.split("route begin read\n", 1)[0]
+    require(head.splitlines()[-1] == f"route inode 2 {inum}", "wrong reopened inode")
+    receipts = [s.split() for s in lines if s.startswith(("route fs ", "route read "))]
+    require(receipts == [["route", "fs", *req[2:8]], req], "mismatched FS delivery")
 
     image_path = out / "kernel-route-ext2-cold.ext2"
     gz_path = out / "kernel-route-ext2-cold.ext2.gz"
@@ -112,16 +113,20 @@ def v1_checks(out, serial, rows):
     expected = Ext2Image(data).block_of(inum, offset)
     require(expected != 0, "snapshot shows a hole for the read data block")
     completion = ["route", "blk", read["fs_pid"], read["blk_pid"], "1", "2", str(expected), "1"]
-    require(completion in blks,
-            f"service block completion {completion} not found in {blks}")
+    events = [s.split() for s in lines]
+    targets = [i for i, event in enumerate(events) if event == completion]
+    require(len(targets) == 1 and targets[0] > events.index(req),
+            f"missing, early or duplicate target completion: {completion}")
     print(f"ext2 v1 cold read: inode {inum} -> EXT2DEV block {expected}, "
           f"PID {read['app_pid']} -> {read['fs_pid']} -> {read['blk_pid']}, kernel map hits 0")
 
 
 def main():
-    args = sys.argv[1:]
-    old_mode = "--old" in args
-    out = Path([a for a in args if a != "--old"][0])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--old", action="store_true", help="require historical op 2 evidence")
+    args = parser.parse_args()
+    out = args.out
     with (out / "routes.csv").open(newline="") as source:
         rows = {
             row["phase"]: row
@@ -130,7 +135,7 @@ def main():
         }
     read, eof = rows["read"], rows["eof"]
     require(read["app_rc"] == "8" and eof["app_rc"] == "0", "ext2 application read or EOF failed")
-    require(read["fs_received"], "cold ext2 read did not reach SVC_FS")
+    require(read["fs_received"] == ("2" if args.old else "4"), "wrong read mode in routes.csv")
     require(not eof["fs_received"], "EOF sent an unnecessary filesystem service request")
     for field in ("block_reads", "block_writes", "block_from_fs", "other_device_io"):
         require(eof[field] == "0", f"EOF performed unexpected block I/O ({field})")
@@ -138,10 +143,11 @@ def main():
     serial = (out / "kernel-route-ext2-cold.txt").read_text()
     require(serial.count("route begin eof\n") == 1 and "route begin eof\nroute end 0\n" in serial,
             "ext2 serial EOF must contain no requests or block completions")
-    if "route read " in serial.split("route begin read\n", 1)[1].split("route end ", 1)[0]:
-        v1_checks(out, serial, rows)
-    else:
+    if args.old:
+        require("route read " not in serial, "wrong read mode in historical serial")
         old_checks(out, serial, rows)
+    else:
+        v1_checks(out, serial, rows)
 
 
 if __name__ == "__main__":
