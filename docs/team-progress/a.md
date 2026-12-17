@@ -1,5 +1,7 @@
 # A · 内核、IPC 与联调
 
+**12 月 17 日更新**　[三方进度](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/a-three-way-1217/docs/team-progress/a.md) · [双架构集成报告与串口](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/a-three-way-1217/tests/evidence/proj7-a-review-1217)。#24 冲突已解除，`8bb9e61` 两端总集成通过。#23 待 B 独立复跑，#25 待 C 修正新旧判据。此分支只含发送端，仍不可单独合入。
+
 ## 2026-12-16 · [A 的草稿 PR #26](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/26) 已提交，等待交叉复核
 
 - **完整回归通过，三方验收待复核。** `3a03e5c` 的 `make verify-all` 通过 22/22、双端块服务和控制台、每端完整 `usertests` 69/69。[双端日志](../../tests/evidence/proj7-a-ext2-logical-1216/verify.tar.gz)包含相同生产源码的 `33752ba` 干净检出复跑。A 的 12 项对应 `2ef8a49`，较 PR 初稿多了 2 项。
