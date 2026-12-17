@@ -84,3 +84,11 @@ for arch in riscv loongarch; do
   e2fsck -fn "$out/$arch/fixture.ext2"
 done
 ```
+
+## FAT32 只读目录项
+
+`4b8902c` 分项回归与 `5ee5429` 双架构集成的生产树均为 `d412afce66c67092277debff0992aa09645b84fa`。分别解包 [30 项回归](fat-regression.tar.gz) 和 [双架构集成](fatlookup.tar.gz)，执行 `sha256sum -c manifest.sha256` 和 `sha256sum -c fatgate.sha256`。检出 `84f43bb` 后按上节运行独立目录测试，或按[总集成说明](../../integration/README.md)加 `--ack --two-writers`。旧版对照仅将独立测试目标改为 `baee0ac`，两端均出现 lookup denied 2，随后无法打开 /fat/longfilename.txt，串口保存在 oldfat。
+
+测试内核拒绝 ext2 和 FAT32 普通只读分量的旧查询。FAT32 首次回复前停服，替换后用新 token 重试。依次改坏父簇、保留位、设备、结果首簇和目录项对齐，五次打开均应失败。每端根据停机卷及 FAT 链重算 14 个原始结果，逐项检查父簇、目录项偏移及首簇。第 17 个子目录项位于下一簇，删除后先查无此项，再重建并读取 Z，重启后核对原始卷。冷、热重开均须有 op 7，创建与首写被打断后也须由替代进程接收查询。
+
+内核从返回位置复读一项，检查数据区范围、对齐、有效标志和簇号，再引用 inode。目录归属和名字选择仍依赖受信文件服务。长名延用基线 ASCII、14 字节分量规则，创建和删除仍限短名。主机用 `tests/ext2_user_map/service.c` 补测校验和、非法序号、跨不相邻簇的长名、短名优先和读取失败。仅覆盖测试卷与上述情况，未证明任意损坏卷均可恢复。
