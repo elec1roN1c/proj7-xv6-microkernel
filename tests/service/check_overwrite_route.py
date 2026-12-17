@@ -1,7 +1,11 @@
 """Correlate each mounted overwrite with its cold mapping and block reply."""
 import csv
+import gzip
 from pathlib import Path
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_ext2_read_route import Ext2Image
 
 
 def require(ok, reason):
@@ -21,8 +25,24 @@ def check(backend, dev, name, sizes, read_phase):
     cold = (out / f"kernel-route-{backend}-cold.txt").read_text()
     (app, fs, blk), lines, rc = phase(new, name)
     actors, reads, _ = phase(cold, read_phase)
-    maps = [line.split()[5:7] for line in reads
-            if line.startswith(f"route fs {actors[1]} {actors[0]} {dev} ")]
+    v1_lines = [line.split() for line in reads
+                if line.startswith(f"route read {actors[1]} {actors[0]} ")] if backend == "ext2" else []
+    if dev == 2:
+        require(len(v1_lines) == 1, "missing v1 request")
+        snap = out / "kernel-route-ext2-cold.ext2"
+        gz = out / "kernel-route-ext2-cold.ext2.gz"
+        data = snap.read_bytes() if snap.exists() else gzip.decompress(gz.read_bytes())
+        image = Ext2Image(data)
+        maps = []
+        for w in v1_lines:
+            if len(w) >= 10 and w[4] == "4" and w[8] == str(dev):
+                inum, off = int(w[5]), int(w[6])
+                maps.append((str(image.block_of(inum, off)), str(off % 1024)))
+        require(lines[0] == f"route map {app} {inum} {off} {maps[0][0]}", "write mapping mismatch")
+        lines = lines[1:]
+    else:
+        maps = [line.split()[5:7] for line in reads
+                if line.startswith(f"route fs {actors[1]} {actors[0]} {dev} ")]
     require(rc == sum(sizes) and len(lines) == 3 * len(sizes) and len(maps) >= len(sizes),
             f"{backend} {name} lacks matched token, receipt and target write")
     op = 0x4605 if dev == 2 else 0x4606

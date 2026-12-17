@@ -1,10 +1,114 @@
 # C · 驱动与验证
 
+## 2026-12-16 · 按 A 的 #25 反馈修订并在联调候选验证
+
+按 A 在 [PR #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25)
+的反馈修了三处旧字段假设，并显式区分历史与 v1 判据：
+
+- 覆写检查：dev==2 要求 1 条 v1 读，按快照取块，并要求覆写阶段首行为合法
+  `route map` 写映射（核对合法写映射）；覆盖内核加 `--wrap=ext2_file_read_block`。
+- ELF：trace 增加 `elf token`；校验 token 唯一/高位，ext2 要求 op 4、dev=2，
+  并按快照解析块集合与冷启动块完成一致。
+- create-exit：按 A 的判据校验首写块、换代后 `route fs ... 4 inode 0 8` 与
+  `route read` token；历史回放路径保留。`check_ext2_read_route.py` 默认只按 v1，
+  历史证据显式 `--old`。
+
+在 A+B 联调候选 `3a03e5c` 上双架构实跑：`backend_route --create-exits` 与
+`exec_route` 均通过（RISC-V/LoongArch）。证据在
+`tests/evidence/proj7-c-ext2-route-proof/v1-*`。
+
+## 2026-12-16 · LoongArch 基线、v1 判定器与反例单测
+
+- **LoongArch 基线**：与 RISC-V 一致，`route map 9 15 0 164`、
+  `route fs 6 9 2 164 0 8`、`check_ext2_read_route.py` 通过；接收后退出用例
+  `ext2 exit baseline: PASS (loongarch)`。快照 `kernel-route-ext2-cold.ext2.gz`
+  可由独立解析器得到 inode 15 偏移 0 → 块 164。
+- **v1 判定器**：`tests/service/check_ext2_read_route.py` 按旧版/新版自动判：
+  可见 `route read`（op 4，四参数 + token）时要求迁移范围内 `route map` 零命中、
+  服务选块与快照一致、EOF 零请求零 I/O；否则保持旧版两条事件检查。旧版双架构
+  基线仍通过。
+- **判定器兼容**：`check_create_route.py` 接受 ext2 读 `fs_received` 为 4 或 2；
+  `check_overwrite_route.py` 用 ext2 快照解析 v1 读的物理块；`exec_route/trace.c`
+  打印第 4 参数、`run.py` 校验 op 4 的绝对偏移、EXT2DEV 与内核映射零命中。
+  旧版 `exec_route`（RISC-V）回归通过，见 `exec-old-riscv/`。
+- **反例单测**：`tests/service/test_check_ext2_read_route.py` 用基线快照与合成
+  v1 trace 验证五种拒绝：错目标块、漏掉接收记录、旧 PID、迁移范围内核映射命中、
+  旧 op 2。仍待真实 op 4 候选上的端到端反例。
+
+## 2026-12-16 · 独立复验 B 的 ext2 映射边界测试
+
+在 `origin/b-ext2-user-map`（`9f712b8`）独立运行 B 的预览入口，候选
+`38f13ca`，RISC-V 与 LoongArch 均 `RUN=0 / TRACE=0`；`test_trace.py` 对
+原始 trace 与“删去 inode/间接表记录、改错目标块”三类反例分别接受/拒绝。
+证据在 `tests/evidence/proj7-c-ext2-route-proof/bmap-verify-*`。这是 B 的
+预览（临时发送端），不是 A 的正式 op 4 发送端。
+
+## 2026-12-16 · 接口确认（ext2 逻辑读 v1）
+
+- 确认文档提交：`2d5310e`（`docs/proj7-ext2-logical-read.md`）。
+- 测试入口：`tests/backend_route/run.py`（`--arch riscv|loongarch`，
+  `--create-exits`）、`tests/service/check_ext2_read_route.py`、
+  `tests/service/check_create_route.py`、`tests/service/check_overwrite_route.py`、
+  `tests/exec_route/run.py`。
+- 本分支已加：`route map`（旧内核映射探针）、`route read`（op 4 四参数与
+  token）、ext2 冷读分区快照 `<kernel>-ext2-cold.ext2`。
+- 疑问/阻塞：A 的共享头文件 `SVC_FS_READ_EXT2_LOGICAL = 4` 尚未推送，main
+  仍只有 op 2；B 的 `b-ext2-user-map` 用 `--preview` 临时发送端预验。
+  C 的 v1 判据按文档先写，待 A 的提交落地后在同一候选上验证。
+
+## 2026-12-16 · 个人贡献与 AI 使用记录
+
+| 日期、分支与提交 | 本人做了什么，为什么 | 基线与 AI 来源 | 本人运行的命令、架构和原始证据 | 同伴复核与遗留问题 |
+| --- | --- | --- | --- | --- |
+| 2026-12-12–15，`c-console-full`，`cb6d1c7` / `0f2560a` / `2170d14` / `80517e3`，PR #18 | 我负责 C 的控制台服务化：让 `SVC_CONSOLE` 通过 `dev_map` 拥有 UART，输入、行编辑回显和输出都在服务内完成；内核只保留输出环形缓冲、`console_input` 行注入和 panic/早期启动的同步兜底。我按 A 的复审意见补了四个故障点和独立写模式，并发现退出时本地缓冲会丢字节，改为逐字节从环形缓冲取数；随后补了输出在途退出和等待输入换代的验收 | 基于 `b88b9d2`。AI 用于接口对照、测试清单整理和脚本检查；方案取舍、代码审阅、命令执行和结果核对由我负责，关键提示词待补到 AI 说明 | `make verify-all` 全绿（22/22、双架构 block/console 专项、双架构完整 usertests）；`tests/console_svc/run.sh`、`run_inflight.py`、`run_waitread.py` 双架构通过；证据 `tests/evidence/proj7-c-console-full/` | 待 A 联测与独立复跑；我还要能现场讲清环形缓冲丢失唤醒、LoongArch UART 边沿不屏蔽、逐字节排空和 FIFO 限制 |
+| 2026-12-16，`c-ext2-route-proof`，`fe061bd` / `f8092d6` / `ff2ebd2` / `fc52a58` / `76600f1` / `4fd0c41` / `d58ee0a` | 我在 `46e9207` 上先抓旧版 ext2 冷读与“服务接收后退出”的双架构基线，先写新旧判据；加 `ext2_file_read_block` 的旧路径探针，写 v1 判定器（op 4、四参数、迁移范围内核映射零命中、服务选块与独立快照一致）和五类反例单测；更新 `check_create_route.py`、`check_overwrite_route.py`、`exec_route` 以兼容 op 4；并独立复跑 B 的 `b-ext2-user-map` 预览 | 基线 `46e9207`（`2d5310e` 同源码）；接口文档 `2d5310e`。AI 用于整理判据、生成检查脚本与反例草稿；我负责运行、核对和结论 | 双架构 `tests/backend_route/run.py`、`run_exit_baseline.py` 与 `check_ext2_read_route.py`；旧版 `route map 9 15 0 164`、`route fs 6 9 2 164 0 8`；`exec_route` 旧版 RISC-V 通过；B 预览双架构 `RUN=0 / TRACE=0`；证据 `tests/evidence/proj7-c-ext2-route-proof/` | 新版 `op=4` 端到端、真实反例和双架构联合验收仍等 A 的共享头文件；个人复核与现场讲解待补 |
+
+**AI 使用补充**　上述两轮的测试脚本、检查脚本和文档初稿有 AI 辅助整理，具体工具、提示词、采纳与修改范围按团队要求在 `docs/contest/ai_usage.md` 和答辩材料中补全；本页只记录我实际负责的方案、运行和证据。
+
+## 2026-12-16 · 独立复验 B 的 ext2 映射边界测试
+
+在 `origin/b-ext2-user-map`（`9f712b8`）独立运行 B 的预览入口，候选
+`38f13ca`，RISC-V 与 LoongArch 均 `RUN=0 / TRACE=0`；`test_trace.py` 对
+原始 trace 与“删去 inode/间接表记录、改错目标块”三类反例分别接受/拒绝。
+证据在 `tests/evidence/proj7-c-ext2-route-proof/bmap-verify-*`。这是 B 的
+预览（临时发送端），不是 A 的正式 op 4 发送端。
+
+## 2026-12-16 · 接口确认（ext2 逻辑读 v1）
+
+- 确认文档提交：`2d5310e`（`docs/proj7-ext2-logical-read.md`）。
+- 测试入口：`tests/backend_route/run.py`（`--arch riscv|loongarch`，
+  `--create-exits`）、`tests/service/check_ext2_read_route.py`、
+  `tests/service/check_create_route.py`、`tests/service/check_overwrite_route.py`、
+  `tests/exec_route/run.py`。
+- 本分支已加：`route map`（旧内核映射探针）、`route read`（op 4 四参数与
+  token）、ext2 冷读分区快照 `<kernel>-ext2-cold.ext2`。
+- 疑问/阻塞：A 的共享头文件 `SVC_FS_READ_EXT2_LOGICAL = 4` 尚未推送，main
+  仍只有 op 2；B 的 `b-ext2-user-map` 用 `--preview` 临时发送端预验。
+  C 的 v1 判据按文档先写，待 A 的提交落地后在同一候选上验证。
+
+## 2026-12-16 · ext2 路由证明基线（46e9207）
+
+在 `c-ext2-route-proof` 分支先记录旧版证据，尚未改生产代码。
+
+**旧版 ext2 冷读**（`tests/backend_route/run.py 46e9207`，RISC-V）：应用 9 →
+文件服务 6 → 块服务 5；`route fs 6 9 2 164 0 8`，即 `op=2`、块 164；块服务
+完成 `dev 2 block 164 ok=1`。内核映射位置在 `file.c:read_service_file()` 的
+ext2 分支，发 IPC 前调用 `ext2_file_read_block`。
+
+**旧版接收后退出**：测试副本让首笔 ext2 读在 `svcfs` 收到后退出，内核重试
+到新代；`cat /mnt/hello.c` 内容完整，`svcfs` 两代就绪。串口与复跑脚本在
+[证据目录](../../tests/evidence/proj7-c-ext2-route-proof/README.md)。
+
+**新旧判据（先写后验）**：旧版迁移范围内 `ext2_file_read_block` 命中且
+`op=2`；新版应为零命中、`op=4 [inum, offset, len, 2]`，越界片（offset ≥
+274432）仍命中旧路径作正对照。A 的共享头文件尚未推送，新版判据待接入。
+
 ## 2026-12-15 · 下一步由 C 本人负责独立验证与驱动演示
 
 **个人待办 · 分支 `c-ext2-route-proof` · A 复核**
 
-- [ ] 12 月 16 日亲自在 `46e9207` 获取一笔 ext2 冷读和一次接收后退出的串口，标注调用者、文件服务、块服务、映射位置和换代 PID。记录本人贡献及 AI 使用。在看新版输出前先写清新旧版各自应在哪里通过或失败。
+- [x] 12 月 16 日亲自在 `46e9207` 获取一笔 ext2 冷读和一次接收后退出的串口，标注调用者、文件服务、块服务、映射位置和换代 PID。记录本人贡献及 AI 使用。在看新版输出前先写清新旧版各自应在哪里通过或失败。
+  （双架构基线、贡献与 AI 记录、先写判据均已完成，见下方 12-16 记录；本人复核与讲解仍待补。）
 - [ ] 17–19 日亲写只用于测试的旧路径调用探针和反例。负责 `tests/backend_route/`、`tests/service/check_*_route.py` 及 `tests/exec_route/` 中受接口影响的判据。已迁移读路径调用内核旧映射必须报错，旧版命中、新版不命中。两架构核对服务得到的块、冷读完成块和应用数据。故意改错目标块、漏掉接收记录、改用旧 PID，三项均须被拒绝。保留 #22 的创建、首写换代与覆写检查。独立复验 B 的边界测试。
 - [ ] 20–21 日在候选上亲自跑[块服务](../../tests/block_svc/README.md)和[控制台](../../tests/console_svc/README.md)。每端 4 处读故障和 4 处写故障全部通过，错误写入对照按预期失败。阻塞输入换代后读者收到正确字节，输出中断时 `KILLNOW`、`RECOVERED` 各一次，独立任务计数 64，shell 可继续使用。解释哪些保证依赖设备完成语义。
 - [ ] 22–24 日负责同机对照与本队视频。分开记录默认版和实验版，单、双客户端各至少 5 轮，吞吐和延迟分别测，不跨轮比较。视频用真实串口展示新旧 PID、换代前后的独立任务和跨架构结果。把原始记录交 A，链接交 B 验证。

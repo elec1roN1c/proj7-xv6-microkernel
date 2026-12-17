@@ -14,6 +14,16 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
 
+from service.check_ext2_read_route import Ext2Image
+
+
+def snapshot(disk, path):
+    with disk.open("rb") as f:
+        f.seek(2000 * 1024)
+        data = f.read(4096 * 1024)
+    path.write_bytes(data)
+    return Ext2Image(data)
+
 NEW = ["create", "first-write", "close-first", "reopen", "read", "eof",
        "close-read", "open-overwrite", "overwrite", "close-overwrite"]
 COLD = ["reopen", "read", "eof", "close-read"]
@@ -74,7 +84,7 @@ def inspect(raw, backend, dev, boot, traced):
     return rows
 
 
-def check_create_exits(lines, dev, log):
+def check_create_exits(lines, dev, log, disk=None):
     actors, = [line for line in lines if line.startswith("route actors ")]
     app, fs, blk = map(int, actors.split()[2:])
     active = {app, fs, blk}
@@ -113,6 +123,20 @@ def check_create_exits(lines, dev, log):
         tokens.add(token)
         active.add(new)
         fs = new
+    if dev == 2 and disk is not None:
+        snap = snapshot(disk, log.with_suffix(".ext2"))
+        block = snap.block_of(inode, 0)
+        if not block or f"route blk {writer} {blk} 2 2 {block} 1" not in first_write:
+            raise ValueError("wrong first-write block")
+        record, = [s for s in lines if s.startswith("route read ")]
+        token = int(record.split()[-1])
+        if (not 1 << 63 <= token < 1 << 64 or token in tokens or
+                events[-1] != f"route fs {fs} {app} 4 {inode} 0 8" or
+                record != f"route read {fs} {app} 4 {inode} 0 8 2 {token}" or
+                any(s.startswith(f"route map {app} ") for s in lines)):
+            raise ValueError("wrong logical read after replacement")
+        print(f"create-exit inode {inode} first write {block} replacement {fs} token {token}")
+        return
     read = events[-1].split()
     if len(read) != 8 or read[:5] != ["route", "fs", str(fs), str(app), str(dev)] or read[-1] != "8":
         raise ValueError(f"final read did not reach the replacement service: {log}")
@@ -146,8 +170,8 @@ def seed_trial(src, out, backend, dev, work, arch, exits=False):
             raw = guest.shell(f"vfsroute {boot} {path} {dev}")
             if raw.splitlines()[-2:] != [b"route PASS", b"$ "]:
                 raise ValueError(f"seed readback failed: {log}")
-            if boot == "create-exit":
-                check_create_exits(raw.decode().splitlines(), dev, log)
+        if boot == "create-exit":
+            check_create_exits(raw.decode().splitlines(), dev, log, disk)
 
 
 def trial(src, out, kernel, backend, dev, traced, work, arch):
@@ -172,6 +196,8 @@ def trial(src, out, kernel, backend, dev, traced, work, arch):
                 raw = guest.shell(f"vfsroute {mode} {path} {dev}")
                 if raw.splitlines()[-2:] != [b"route PASS", b"$ "]:
                     raise ValueError(f"{mode}: guest did not pass: {log}")
+        if backend == "ext2" and boot == "new":
+            snapshot(disk, out / f"{kernel}-ext2-cold.ext2")
     return rows
 
 

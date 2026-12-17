@@ -1,0 +1,3 @@
+candidate=ff2ebd2bb0d466bee16971f3f19a766b4ba43d38
+arch=loongarch
+fixture_sha256=d33e76eb36aa012dbe63c944716b709ffff37918692f40ca5527751849a14bef
