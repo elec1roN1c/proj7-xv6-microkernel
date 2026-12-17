@@ -1,5 +1,7 @@
 # 服务退出后，应用怎么知道写入是否成功？
 
+> **12 月 17 日候选补充**　[目录、分配冲突与复现](../../tests/evidence/proj7-a-fs-1217/README.md)。演示时先说明下方是历史回放。新候选在两端都能禁用旧 ext2 只读目录查询和挂载盘的旧读映射。现场可展示并发创建目录先占用块 164，文件服务改选 165，提交后退出，替代服务接管，别名追加后重启读回 race-ok!。内核仍负责验证可写范围、提交分配和维护日志。不要将这组结果外推为整套文件系统都已迁出。
+
 **proj7 答辩初稿 · 2026 年 12 月 14 日**　按 5 分钟内部排练设计。恢复回放取自 `6034be8`，PID 和请求号仅对应当次运行。本轮读取对照采用北航 `41290d3`、上版 `c0db93b` 和本版 `2d80a00`。此前 ACK 对照采用北航 `41290d3`、上版 `a15bec4` 和本版 `209eadb`。早期日志合并实验采用北航 `41290d3`、优化前 `be807a4` 和日志合并写 `a866c47`。IPC 端点页比较 `be807a4`、`43846a9` 和 `b5890c7`，本组北航只提供应用与初始盘。用户库实验另用 `a90d30d` 对 `cb571d2`。
 
 [主线双架构图表](performance-main.html) · [读优化与双写者排队](../../tests/evidence/proj7-a-read-gate-1214/README.md) · [ACK 复测与换代证据](../../tests/evidence/proj7-a-ack-1214/README.md) · [IPC 端点复测](../../tests/evidence/proj7-a-ipc-layout-1214/README.md) · [日志合并与原始记录](../../tests/evidence/proj7-a-redo-pair-1214/README.md) · [早期文件对照](../../tests/evidence/proj7-a-main-perf-1214/README.md) · [正式验收](../../tests/evidence/proj7-a-integration-1214/README.md) · [历史恢复回放](replay.html) · [现场复跑](../../tests/integration/README.md) · [评委问答](questions.md)
