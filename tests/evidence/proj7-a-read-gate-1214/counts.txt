@@ -1,0 +1,18 @@
+loongarch64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+previous.log hot 512 1 1173131 0 0
+loongarch a15bec49f8f157fba41b45e22b9a8aaff9649c22 e0e2728120559fb9073691a0629533a9c87c3ade7765b90f825161b3d925e8d2 gate 32 sched 32
+loongarch64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+team.log hot 512 1 751693 0 0
+loongarch c0db93b7cda13c10a2eda6004554d66e94ed9ed2 df7febd995c61183477ca34d95fe97ac6db85296fa2ea69a1637725db735768c gate 32 sched 32
+loongarch64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+candidate.log hot 512 1 564822 0 0
+loongarch 2d80a0029452c201d508e190b7c1b370d12c7f31 a814077560cb83e32d460804b1d89784cf5bcb3da0928b6086c3786d6552530f gate 0 sched 32
+riscv64-unknown-elf-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+previous.log hot 512 1 2072926 0 0
+riscv a15bec49f8f157fba41b45e22b9a8aaff9649c22 f2c5f247eae2aef153ffb99e8a461c06b6e976cfac883d9b7b01f94719bf8292 gate 32 sched 32
+riscv64-unknown-elf-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+team.log hot 512 1 1750027 0 0
+riscv c0db93b7cda13c10a2eda6004554d66e94ed9ed2 d96bd038182b4094948ff4f799ed09ed36ee174b7adb62a996d25542c3e3056e gate 32 sched 32
+riscv64-unknown-elf-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+candidate.log hot 512 1 1380572 0 0
+riscv 2d80a0029452c201d508e190b7c1b370d12c7f31 5a541aa8bc8b7c85f447e5d11ea73d0c4cb1e4667b9b1a5ec3ac8fe7d37e8bf2 gate 0 sched 32

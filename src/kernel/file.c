@@ -27,6 +27,9 @@ static struct {
   // reacquire the single receipt slot ahead of an already queued writer.
   uint64 next_writer;
   uint64 serving;
+#ifdef PROJ7_PAIR_WRITES
+  struct write_offer *next;
+#endif
 } root_io;
 struct {
   struct spinlock lock;
@@ -57,15 +60,56 @@ root_io_enter(int write)
   release(&root_io.lock);
 }
 
+#ifdef PROJ7_PAIR_WRITES
+// Only the immediately following ticket can join. Its owner stays in this
+// frame until the current writer leaves, including during service recovery.
+static __attribute__((noinline)) int
+enter_overwrite(struct file *f, uint64 addr, int n)
+{
+  char bytes[BSIZE];
+  struct write_offer offer = { .file = f, .data = bytes, .count = n };
+  acquire(&root_io.lock);
+  uint64 ticket = root_io.next_writer++;
+  if(ticket != root_io.serving){
+    release(&root_io.lock);
+    int ready = copyin(myproc()->pagetable, bytes, addr, n) == 0;
+    acquire(&root_io.lock);
+    while(ticket != root_io.serving){
+      if(ready && ticket == root_io.serving + 1)
+        root_io.next = &offer;
+      sleep(&root_io, &root_io.lock);
+    }
+  }
+  while(root_io.readers)
+    sleep(&root_io, &root_io.lock);
+  release(&root_io.lock);
+  return offer.joined;
+}
+
+struct write_offer *
+root_next_write(void)
+{
+  acquire(&root_io.lock);
+  struct write_offer *next = root_io.next;
+  release(&root_io.lock);
+  return next;
+}
+#endif
+
 void
 root_io_leave(int write)
 {
   acquire(&root_io.lock);
-  if(write)
+  if(write){
+#ifdef PROJ7_PAIR_WRITES
+    root_io.next = 0;
+#endif
     root_io.serving++;
-  else
+  } else
     root_io.readers--;
-  if(!root_io.readers)
+  // A last reader can only unblock a queued writer. A writer may
+  // also have readers waiting, even after serving its final ticket.
+  if(!root_io.readers && (write || root_io.next_writer != root_io.serving))
     wakeup(&root_io);
   release(&root_io.lock);
 }
@@ -221,7 +265,7 @@ fileread(struct file *f, uint64 addr, int n)
       return -1;
     r = devsw[f->major].read(1, addr, n);
   } else if(f->type == FD_INODE){
-    // A root write in svcfs may wait for log operations that need an
+    // A root write in svcfs may wait for log operations that need a
     // mounted inode. Acquire the shared gate before locking the inode.
     int service_dev = f->ip->dev == ROOTDEV || f->ip->dev == EXT2DEV || f->ip->dev == FAT32DEV;
     if(service_dev)
@@ -243,6 +287,26 @@ fileread(struct file *f, uint64 addr, int n)
   return r;
 }
 
+// The inode is locked and the entire range is within the file. Resolve
+// every FAT span independently, including clusters sharing a cache block.
+// Each completed span advances the shared offset exactly once.
+static int
+fat32_overwrite(struct file *f, uint64 addr, int n)
+{
+  int done = 0;
+  while(done < n){
+    uint block, start, count = n - done;
+    if(fat32_file_read_span(f->ip, f->off, &block, &start, &count) < 0 ||
+       !block || !count)
+      return done ? done : -1;
+    int rc = fs_mapped_overwrite(f, addr + done, count, block, start);
+    if(rc <= 0)
+      return done ? done : rc;
+    done += rc;
+  }
+  return done;
+}
+
 // Write to file f.
 // addr is a user virtual address.
 int
@@ -262,29 +326,56 @@ filewrite(struct file *f, uint64 addr, int n)
       return -1;
     ret = devsw[f->major].write(1, addr, n);
   } else if(f->type == FD_INODE){
+    int i = 0;
     int root = f->ip->dev == ROOTDEV;
     int ext2 = f->ip->dev == EXT2DEV && f->ip->fstype == FS_EXT2;
-    if(root || ext2){
-      root_io_enter(1);
+    int fat32 = f->ip->dev == FAT32DEV && f->ip->fstype == FS_FAT32;
+    if(root || ext2 || fat32){
+#ifdef PROJ7_PAIR_WRITES
+      if(root && n > 0 && n <= BSIZE){
+        if(enter_overwrite(f, addr, n)){
+          ret = fs_finish_pair();
+          root_io_leave(1);
+          return ret;
+        }
+      } else
+#endif
+        root_io_enter(1);
       ilock(f->ip);
+      int first = f->ip->type == T_FILE && n > 0 && !f->off && !f->ip->size;
       uint block = 0;
       int routed = root && n > 0 && fs_write_eligible(f->ip, f->off, n);
-      int overwrite = ext2 && f->ip->type == T_FILE && n > 0 &&
-                      f->off < f->ip->size && n <= f->ip->size - f->off &&
-                      n <= BSIZE - f->off % BSIZE;
+      int existing = f->ip->type == T_FILE && n > 0 &&
+                     f->off < f->ip->size && n <= f->ip->size - f->off;
+      if(fat32 && existing){
+        ret = fat32_overwrite(f, addr, n);
+        iunlock(f->ip);
+        root_io_leave(1);
+        return ret;
+      }
+      int overwrite = ext2 && existing && n <= BSIZE - f->off % BSIZE;
       if(overwrite && ext2_file_read_block(f->ip, f->off, &block) < 0){
         iunlock(f->ip);
         root_io_leave(1);
         return -1;
       }
       if(block){
-        ret = fs_ext2_overwrite(f, addr, n, block);
+        ret = fs_mapped_overwrite(f, addr, n, block, f->off % BSIZE);
         iunlock(f->ip);
         root_io_leave(1);
         return ret;
       }
       iunlock(f->ip);
-      if(routed){
+      if(first){
+        // The service owns allocation of the first IPC-sized chunk.
+        // Larger writes continue under the same gate using the VFS loop.
+        int chunk = n > BSIZE ? BSIZE : n;
+        i = fs_first_write(f, addr, chunk);
+        if(i != chunk || i == n){
+          root_io_leave(1);
+          return i;
+        }
+      } else if(routed){
         ret = fs_write_request(f, addr, n);
         root_io_leave(1);
         return ret;
@@ -295,7 +386,6 @@ filewrite(struct file *f, uint64 addr, int n)
     // i-node, indirect block, allocation blocks,
     // and 2 blocks of slop for non-aligned writes.
     int max = ((MAXOPBLOCKS-1-1-2) / 2) * BSIZE;
-    int i = 0;
     while(i < n){
       int n1 = n - i;
       if(n1 > max)
@@ -315,7 +405,7 @@ filewrite(struct file *f, uint64 addr, int n)
       i += r;
     }
     ret = (i == n ? n : -1);
-    if(root || ext2)
+    if(root || ext2 || fat32)
       root_io_leave(1);
   } else {
     panic("filewrite");

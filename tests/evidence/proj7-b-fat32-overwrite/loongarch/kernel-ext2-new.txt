@@ -1,0 +1,42 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/backend-route-d_i72dho/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/backend-route-d_i72dho/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mkdir /rtmnt
+$ mount ext2 /rtmnt
+mount: ext2 on /rtmnt dev 2
+$ vfsroute new /rtmnt/rt.bin 2
+route actors 10 6 5
+route begin create
+route end 3
+route inode 2 15
+route begin first-write
+route end 8
+route begin close-first
+route end 0
+route begin reopen
+route end 3
+route inode 2 15
+route begin read
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route begin open-overwrite
+route end 3
+route inode 2 15
+route begin overwrite
+route end 4
+route begin close-overwrite
+route end 0
+route PASS
+$

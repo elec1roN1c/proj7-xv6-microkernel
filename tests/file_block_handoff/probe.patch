@@ -2,10 +2,17 @@ diff --git a/src/kernel/dev.c b/src/kernel/dev.c
 index b66f302..b21b582 100644
 --- a/src/kernel/dev.c
 +++ b/src/kernel/dev.c
-@@ -181,0 +182 @@ dev_release(struct proc *p)
-+    printf("joint reset %d status %d\n", p->pid, resetstatus(s));
-@@ -308,0 +310 @@ fill:
-+  printf("joint map %d\n", p->pid);
+@@ -181,2 +181,4 @@ dev_release(struct proc *p)
+     resetdevice(s);
++    if(s->dev == DEV_BLOCK)
++      printf("joint reset %d status %d\n", p->pid, resetstatus(s));
+     for(int j = 0; j < s->dma_pages; j++)
+@@ -307,3 +309,5 @@ fill:
+   if(copyout(p->pagetable, addr, (char*)&info, sizeof(info)) < 0)
+     return -1;
++  if(s->dev == DEV_BLOCK)
++    printf("joint map %d\n", p->pid);
+   return 0;
 diff --git a/src/kernel/ipc.c b/src/kernel/ipc.c
 index 19af084..f74b184 100644
 --- a/src/kernel/ipc.c
@@ -13,40 +20,66 @@ index 19af084..f74b184 100644
 @@ -7,0 +8,2 @@
 +#include "svc.h"
 +#include "svcproxy.h"
-@@ -280,0 +283 @@ sys_ipc_recv(void)
+@@ -280,4 +282,17 @@ sys_ipc_recv(void)
+         first->state = DELIVERED;
+       }
 +      msg = first->msg;
-@@ -281,0 +285,8 @@ sys_ipc_recv(void)
+       release(&ipclock);
 +      if(result == 0 && svc_role(p) == SVC_FS &&
 +         (msg.op == SVC_FILE_WRITE || msg.op == SVC_FILE_ACK || msg.op == SVC_FILE_STATUS))
 +        printf("joint file %d %d %d %lu %lu %lu\n",
 +               p->pid, msg.sender, msg.op, msg.args[0], msg.args[1], msg.args[2]);
-+      if(result == 0 && svc_role(p) == SVC_BLOCK && msg.op == SVC_BLOCK_WRITE &&
++      int block_write = msg.op == SVC_BLOCK_WRITE;
++#ifdef PROJ7_SECTOR_ACK
++      block_write |= msg.op == SVC_BLOCK_ACK;
++#endif
++      if(result == 0 && svc_role(p) == SVC_BLOCK && block_write &&
 +         msg.sender == svc_lookup(SVC_FS))
-+        printf("joint block %d %d %lu %lu %lu\n",
-+               p->pid, msg.sender, msg.token, msg.args[0], msg.args[1]);
++        printf("joint block %d %d %lu %lu %lu %lu\n",
++               p->pid, msg.sender, msg.token, msg.args[0], msg.args[1], msg.args[2]);
+       return result;
 diff --git a/src/kernel/service.c b/src/kernel/service.c
 index f0cd445..1b1dac5 100644
 --- a/src/kernel/service.c
 +++ b/src/kernel/service.c
-@@ -253,0 +254,2 @@ sys_svc_ready(void)
+@@ -253,2 +253,4 @@ sys_svc_ready(void)
+     s->state = READY;
 +    if(s->role == SVC_BLOCK)
 +      printf("joint ready %d\n", myproc()->pid);
+     wakeup(services);
 diff --git a/src/user/svcblock.c b/src/user/svcblock.c
 index 692fcbd..dce2a02 100644
 --- a/src/user/svcblock.c
 +++ b/src/user/svcblock.c
-@@ -21,0 +22 @@ static uint16 used_seen;
+@@ -21,0 +22,2 @@ static uint16 used_seen;
 +static uint64 cut_block;
-@@ -339,0 +341,6 @@ blockio(int write, uint64 block)
-+  if(write && cut_block && block == cut_block){
++static int ack_cut, receipt_writes;
+@@ -331,0 +334,7 @@ blockio(int write, uint64 block)
++  int ack = write && ack_cut && block == cut_block && ++receipt_writes == 2;
++  if(ack && ack_cut == 1){
++    logmsg("joint parked before ACK submit\n");
++    for(;;)
++      asm volatile("" ::: "memory");
++  }
++
+@@ -339,0 +349,6 @@ blockio(int write, uint64 block)
++  if(write && !ack_cut && cut_block && block == cut_block){
 +    logmsg("joint parked post-kick before completion\n");
 +    for(;;)
 +      asm volatile("" ::: "memory");
 +  }
 +
-@@ -365,0 +373,5 @@ handle(struct ipc_msg *m)
+@@ -359,0 +375,6 @@ blockio(int write, uint64 block)
++  if(ack && ack_cut == 2 && status == 0){
++    logmsg("joint parked after ACK completion\n");
++    for(;;)
++      asm volatile("" ::: "memory");
++  }
++
+@@ -365,0 +387,6 @@ handle(struct ipc_msg *m)
 +  if(m->op == SVC_BLOCK_ARM){
 +    cut_block = m->args[0];
++    ack_cut = m->args[1];
 +    m->args[0] = 0;
 +    return 0;
 +  }

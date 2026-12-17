@@ -17,9 +17,10 @@ journal_test_cut(char point)
     return;
 
   printf("journal-test: %s header\n", point == 'a' ? "after" : "before");
-  // The host stops QEMU after reading the marker. Leave the log on disk.
+  // Keep the transaction parked, but let svcconsole drain the marker
+  // even on a single CPU. The host stops QEMU after receiving it.
   for (;;)
-    {}
+    yield();
 }
 
 static void

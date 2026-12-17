@@ -33,6 +33,15 @@ bash tests/console_svc/run.sh loongarch
 
 原始日志在 `logs/<架构>.log`。
 
+## 已阻塞的输入等待者（issue #11）
+
+```sh
+python3 tests/console_svc/run_waiting.py riscv /tmp/waiting-rv
+python3 tests/console_svc/run_waiting.py loongarch /tmp/waiting-la
+```
+
+在临时构建中，读者持有行缓冲锁、即将睡眠时输出标记。宿主收到标记后用 `@` 触发旧服务退出。新代初始化 UART 后暂停，宿主发出 `OK` 和换行，确认三个字节均在接收队列中才继续。验收要求原读者一次读到这三个字节，服务 PID 改变，独立计数任务完成 64 次，随后 shell 仍可执行命令。只覆盖新代初始化 UART 后已入队的输入，不保证旧服务的半行、硬件 FIFO 尚未接收的字节或超出缓冲容量的输入。
+
 ## 输出在途退出（issue #11）
 
 `run_inflight.py` 在临时副本中注入：服务写出 `KILLNOW` 前两个字节后退出，

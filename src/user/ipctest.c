@@ -86,6 +86,7 @@ route_clients(void)
     check(ipc_recv(msg) >= 0, "receive concurrent call");
     check(msg->op >= 0 && msg->op < CLIENTS && msg->args[0] == (uint64)msg->sender,
           "concurrent request identity");
+    check(i == 0 || pending[i-1].token < msg->token, "out-of-order request");
     check(!(seen & (1U << msg->op)), "duplicate request");
     seen |= 1U << msg->op;
   }

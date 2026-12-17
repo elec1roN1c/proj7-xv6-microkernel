@@ -63,13 +63,14 @@ check_basics(void)
     printf("consoletest: kill failed\n");
     exit(1);
   }
-  printf("consoletest: killed pid=%d\n", old);
-
   int now = findconsole(old);
   if(now < 0){
     printf("consoletest: no replacement\n");
     exit(1);
   }
+  // Report both PIDs after takeover, even with buffered printf,
+  // so startup messages don't split the kill diagnostic.
+  printf("consoletest: killed pid=%d\n", old);
   printf("consoletest: console after restart pid=%d\n", now);
 
   if(ok)

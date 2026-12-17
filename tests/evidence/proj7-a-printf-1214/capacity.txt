@@ -1,0 +1,27 @@
+before
+riscv
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 1542 blocks have been allocated
+usertests size 187584 bytes
+loongarch
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 1722 blocks have been allocated
+usertests size 198360 bytes
+unstripped
+riscv
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 1577 blocks have been allocated
+usertests size 188784 bytes
+loongarch
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 1756 blocks have been allocated
+usertests size 199408 bytes
+release
+riscv
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 1436 blocks have been allocated
+usertests size 44248 bytes
+loongarch
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 1612 blocks have been allocated
+usertests size 52152 bytes

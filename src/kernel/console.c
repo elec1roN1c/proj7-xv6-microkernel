@@ -36,7 +36,7 @@
 static struct {
   struct spinlock lock;
   char buf[KLOG_SIZE];
-  uint r, w;
+  uint r, w, drained;
   int lost;
 } klog;
 
@@ -68,24 +68,25 @@ klog_put(int c)
 }
 
 // Called from write(), which may sleep while the ring is full.
-static void
-klog_put_wait(int c)
+static int
+klog_put_wait(int c, uint *end)
 {
   if(klog_direct()){
     uartputc_sync(c);
-    return;
+    return 0;
   }
   acquire(&klog.lock);
   while(klog.w - klog.r == KLOG_SIZE){
-    if(killed(myproc())){
+    if(sleepkillable(&klog, &klog.lock) < 0){
       release(&klog.lock);
-      return;
+      return -1;
     }
-    sleep(&klog, &klog.lock);
   }
   klog.buf[klog.w++ % KLOG_SIZE] = c;
+  *end = klog.w;
   release(&klog.lock);
   dev_klog_post();
+  return 0;
 }
 
 //
@@ -122,6 +123,7 @@ int
 consolewrite(int user_src, uint64 src, int n)
 {
   char buf[32];
+  uint end = 0;
   int i = 0;
 
   while(i < n){
@@ -131,13 +133,22 @@ consolewrite(int user_src, uint64 src, int n)
     if(either_copyin(buf, user_src, src+i, nn) == -1)
       break;
     for(int j = 0; j < nn; j++){
-      if(killed(myproc()))
-        return i ? i : -1;
-      klog_put_wait(buf[j]);
+      if(killed(myproc()) || klog_put_wait(buf[j], &end) < 0)
+        return i + j ? i + j : -1;
     }
     i += nn;
   }
 
+  if(i == 0 || klog_direct())
+    return i;
+  // A writer can kill the console as soon as write returns. Wait until
+  // the service has come back for more, not just fetched the last byte.
+  acquire(&klog.lock);
+  while((int)(end - klog.drained) > 0){
+    if(sleepkillable(&klog, &klog.lock) < 0)
+      break;
+  }
+  release(&klog.lock);
   return i;
 }
 
@@ -272,6 +283,8 @@ sys_console_readlog(void)
     n = sizeof(tmp);
 
   acquire(&klog.lock);
+  // svcconsole writes each byte to the UART before its next readlog.
+  klog.drained = klog.r;
   while(cnt < n && klog.r != klog.w)
     tmp[cnt++] = klog.buf[klog.r++ % KLOG_SIZE];
   wakeup(&klog);

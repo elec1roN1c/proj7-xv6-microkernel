@@ -1,0 +1,8 @@
+path,mode,app,first_fs,last_fs,reads,elf_bytes,block_reads
+/init,BOOT,1,6,6,8,3001,5
+/go,COLD,10,6,6,7,2801,4
+/mnt/go,COLD,11,6,6,7,2801,4
+/fat/go,COLD,12,6,6,10,2801,5
+/go,RETRY,13,6,14,7,2801,1
+/mnt/go,RETRY,15,14,16,7,2801,0
+/fat/go,RETRY,17,16,18,10,2801,0

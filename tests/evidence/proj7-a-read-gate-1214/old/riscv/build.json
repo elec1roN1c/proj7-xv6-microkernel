@@ -1,0 +1,21 @@
+{
+  "base": "41290d31543e3e092c146d0bfd266f3ea16b30ce",
+  "current": "c0db93b7cda13c10a2eda6004554d66e94ed9ed2",
+  "candidate": "c0db93b7cda13c10a2eda6004554d66e94ed9ed2",
+  "arch": "riscv",
+  "cpus": [
+    4,
+    6,
+    8,
+    10,
+    12,
+    14
+  ],
+  "hashes": {
+    "buaa": "bbf9db91326291106c6a2754e562f32e4ca003e8027e62572e84662edd401518",
+    "team": "a1172d80f73d7ac295e08bac123297c5864a25f86ecb167d401d8cc36c16cc79",
+    "candidate": "38483758fb9bd2dbb70cb2099ef57d37c7907a12f66a6379e1c2631fa5ae18f4",
+    "image": "35bb31be6306e495b76cedb27987fb845515bd0f8db5f5d09b32d2b67d3f1e39",
+    "binary": "78cb08b079bd2429ba87e74c6f718a8b395fc6a39ae9f6eca9275fc8b114e90f"
+  }
+}

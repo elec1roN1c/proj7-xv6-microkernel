@@ -22,9 +22,15 @@ void            bunpin(struct buf*);
 // fswrite.c
 void            fs_write_init(void);
 void            fs_write_seed(void);
+#ifdef PROJ7_DUAL_RECEIPTS
+int             fs_recover_receipt(struct file*, uint64, uint, uint, int, int);
+#endif
 int             fs_write_eligible(struct inode*, uint, uint);
 int             fs_write_request(struct file*, uint64, int);
-int             fs_ext2_overwrite(struct file*, uint64, uint, uint);
+struct inode*   fs_create_file(struct inode*, char*);
+struct inode*   fs_create_request(struct inode*, char*);
+int             fs_first_write(struct file*, uint64, uint);
+int             fs_mapped_overwrite(struct file*, uint64, uint, uint, uint);
 int             ext2_file_read_block(struct inode*, uint, uint*);
 
 // block.c
@@ -42,6 +48,8 @@ void            hal_irq_mask(int, int);
 
 // blkproxy.c
 int             block_rpc(struct buf*, int);
+void            block_write_ack(struct buf*);
+void            block_write_redo(uint, uint, uchar*, int);
 
 // dev.c
 void            dev_init(void);

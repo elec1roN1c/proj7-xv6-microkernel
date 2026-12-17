@@ -1,0 +1,19 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/tmpfiwkqv9q/team/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/tmpfiwkqv9q/trial.img,if=none,format=raw,id=x0,cache=directsync -qmp unix:/tmp/tmpfiwkqv9q/qmp,server=on,wait=off
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairbench hot 1024 1
+READY
+
+scan ipc=16 blocks=36 wakes=52
+!
+ verified
+$

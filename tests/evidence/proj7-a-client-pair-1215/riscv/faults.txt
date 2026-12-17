@@ -1,0 +1,105 @@
+riscv e138fac4fd9868523cf1737d9c6575635cd40976
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+riscv ok PASS
+cut.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+final-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+final-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+riscv before PASS
+disk.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+discard-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+discard-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+riscv staged PASS
+replay-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+replay-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+repeat-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+repeat-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+riscv published PASS
+cut.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+reuse.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+reuse.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+blocked-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+blocked-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+riscv reuse-commit PASS
+riscv commit PASS
+cut.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+reused-reboot.img: data=CCCC456789XY receipt=(827479878, 2, 17179869185, 16, 0, 3, 3) log_count=0
+reused-reboot.img: data=DDD3456789XY receipt=(827479878, 2, 17179869185, 16, 0, 3, 3) log_count=0
+riscv reuse-ack PASS
+riscv ack PASS
+cut.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+riscv second PASS
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+riscv shared-0-normal PASS
+1-before.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-settled.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+riscv shared-1-before PASS
+1-commit.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+riscv shared-1-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+riscv shared-1-ack PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-before.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+riscv shared-2-before PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-commit.img: data=AAAABBB789XY receipt=(827479878, 1, 4294967298, 15, 4, 3, 3) log_count=0
+cut-reboot.img: data=AAAABBB789XY receipt=(827479878, 1, 4294967298, 15, 4, 3, 3) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+riscv shared-2-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+cut-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+2-settled.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+riscv shared-2-ack PASS

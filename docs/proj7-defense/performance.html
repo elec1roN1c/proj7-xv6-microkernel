@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>北航原版与服务化版本 · 双架构实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f2;color:#112e37;font:16px/1.45 "Microsoft YaHei",sans-serif}
+main{width:min(1120px,95%);margin:16px auto}header,nav,.result,footer{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+header{padding-bottom:10px;border-bottom:1px solid #97b0ad}strong,h2{color:#126259}h1{margin:14px 0 4px;font-size:clamp(22px,2.5vw,33px)}
+p{margin:6px 0 12px}button{border:1px solid #799497;border-radius:5px;font:inherit;padding:6px 14px;cursor:pointer;background:transparent;color:#143842}
+button[aria-pressed=true]{color:white;background:#125a54}button:hover,button:focus-visible{outline:2px solid #cc721c;outline-offset:1px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;background:white;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{text-align:right;padding:8px 12px;border-bottom:1px solid #cdd9d6}th{font-size:14px;font-weight:normal;background:#e2ebe7}
+th:first-child,td:first-child{text-align:left}td:nth-child(4){font-weight:bold;color:#116555}
+.bar{display:inline-block;width:100%;background:#e1e8e8;text-align:left;vertical-align:middle}i{display:block;background:#167466;height:10px}
+td:nth-child(6),th:nth-child(6){width:22%;min-width:124px}td:nth-child(5){color:#943c14}h2{margin:0;font-size:19px}
+.result{margin:14px 0 6px;align-items:flex-start}.result section{flex:1;min-width:min(300px,100%)}small,footer,summary,header span{font-size:14px;color:#425e65}footer{padding-top:9px;border-top:1px solid #97b0ad}
+summary{cursor:pointer;padding:5px 0 12px}details table{font-size:14px}details th:nth-child(6),details td:nth-child(6){width:auto}
+@media(max-width:750px){main{margin:12px auto}td,th{padding:7px 3px;font-size:13px}#rates :is(td,th):nth-child(n+6){display:none}
+#rates td:nth-child(5){background:linear-gradient(to right,#167466 var(--rate),#e1e8e8 var(--rate)) left bottom/100% 3px no-repeat}nav{gap:5px}.result{gap:3px}}
+</style>
+<main>
+<header><strong>PROJ7　/　普通文件性能</strong><span>北航 41290d3　与　本队 3f6103e</span>
+<nav aria-label="架构"><button data-arch="riscv">RISC-V</button><button data-arch="loongarch">LoongArch</button></nav></header>
+<h1 id="title"></h1>
+<p>每项 6 轮，本队均较慢。表中为吞吐中位数。每行以北航原版为 100%，绿条表示本队保留的吞吐比例。</p>
+<div class="scroll"><table id="rates">
+<thead><tr><th>根盘负载</th><th>单位</th><th>北航原版</th><th>本队</th><th>变化</th><th>相对原版</th><th>本队较慢</th></tr></thead>
+<tbody id="main"></tbody></table></div>
+<div class="result" aria-live="polite">
+<section><h2>缓存命中，设备读取为零</h2><p id="reads"></p></section>
+<section><h2>单端四字节覆写，每笔多 4 次设备写</h2><p id="writes"></p></section>
+</div>
+<details><summary>展开诊断对照、六轮极值与设备写次数</summary>
+<p>诊断版仅在临时导出的本队源码中让普通文件走内核 VFS，保留用户态块服务和写者排队。其写入不含本队的持久收据保证，不能当作正式成绩。</p>
+<div class="scroll"><table><thead><tr><th>负载</th><th>北航速率范围</th><th>本队速率范围</th><th>诊断版中位数</th><th>诊断版速率范围</th></tr></thead><tbody id="extra"></tbody></table></div>
+<p id="ops"></p></details>
+<footer><span>三核 QEMU 8.2.2　·　30 个 1 KiB 缓存块　·　同架构共用初始盘　·　directsync</span><span>双端为合计吞吐，冷读指来宾缓存。</span></footer>
+</main>
+<script>
+const data={
+ "riscv": [
+  {
+   "name": "冷读 1 KiB，单端",
+   "buaa": {
+    "arch": "riscv",
+    "mode": "cold",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "MiB/s",
+    "median_rate": 1.28043765789638,
+    "min_rate": 1.1276288083396468,
+    "max_rate": 1.3938266125857481,
+    "median_ms": 97.6440005,
+    "us_per_call": 762.84375390625,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 129.0
+   },
+   "team": {
+    "arch": "riscv",
+    "mode": "cold",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "team",
+    "unit": "MiB/s",
+    "median_rate": 0.9194164771289589,
+    "min_rate": 0.8255769443755381,
+    "max_rate": 0.9872750201633151,
+    "median_ms": 135.958862,
+    "us_per_call": 1062.178609375,
+    "rate_change_pct": -28.195139258910874,
+    "slower_pairs": 6,
+    "median_device_ops": 129.0
+   },
+   "control": {
+    "arch": "riscv",
+    "mode": "cold",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "control",
+    "unit": "MiB/s",
+    "median_rate": 1.2313685808178172,
+    "min_rate": 1.1357049997359259,
+    "max_rate": 1.3194358109361215,
+    "median_ms": 101.514982,
+    "us_per_call": 793.085796875,
+    "rate_change_pct": -3.8322113361753285,
+    "slower_pairs": 5,
+    "median_device_ops": 129.0
+   },
+   "counts": "129–129"
+  },
+  {
+   "name": "热读 512 B，单端",
+   "buaa": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 512,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "MiB/s",
+    "median_rate": 2.680038208553579,
+    "min_rate": 2.510091005106454,
+    "max_rate": 2.7522440476887713,
+    "median_ms": 746.316057,
+    "us_per_call": 182.20606860351563,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 0.0
+   },
+   "team": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 512,
+    "clients": 1,
+    "variant": "team",
+    "unit": "MiB/s",
+    "median_rate": 1.1094435437585304,
+    "min_rate": 1.0842432877653203,
+    "max_rate": 1.174777883952506,
+    "median_ms": 1802.7118645,
+    "us_per_call": 440.1152012939453,
+    "rate_change_pct": -58.60344303235516,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "control": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 512,
+    "clients": 1,
+    "variant": "control",
+    "unit": "MiB/s",
+    "median_rate": 2.2200624382497276,
+    "min_rate": 2.136388777192549,
+    "max_rate": 2.3302340816140625,
+    "median_ms": 901.6280855,
+    "us_per_call": 220.12404431152345,
+    "rate_change_pct": -17.163030319336425,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "counts": "0–0"
+  },
+  {
+   "name": "热读 1 KiB，单端",
+   "buaa": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "MiB/s",
+    "median_rate": 4.37885510670079,
+    "min_rate": 4.125326307638611,
+    "max_rate": 4.539770566986792,
+    "median_ms": 456.8749155,
+    "us_per_call": 223.08345483398438,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 0.0
+   },
+   "team": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "team",
+    "unit": "MiB/s",
+    "median_rate": 2.049127281887165,
+    "min_rate": 1.9820109239840202,
+    "max_rate": 2.1879717728667596,
+    "median_ms": 976.3706965,
+    "us_per_call": 476.7435041503906,
+    "rate_change_pct": -53.2040400525821,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "control": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "control",
+    "unit": "MiB/s",
+    "median_rate": 3.9854161302837854,
+    "min_rate": 3.812276098591514,
+    "max_rate": 4.102904513187374,
+    "median_ms": 501.9034755,
+    "us_per_call": 245.07005639648438,
+    "rate_change_pct": -8.984973625067894,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "counts": "0–0"
+  },
+  {
+   "name": "热读 1 KiB，双端",
+   "buaa": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 2,
+    "variant": "buaa",
+    "unit": "MiB/s",
+    "median_rate": 4.428079989000098,
+    "min_rate": 4.100789819090499,
+    "max_rate": 4.602069581985091,
+    "median_ms": 451.677882,
+    "us_per_call": 220.5458408203125,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 0.0
+   },
+   "team": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 2,
+    "variant": "team",
+    "unit": "MiB/s",
+    "median_rate": 2.1989590993707226,
+    "min_rate": 2.0008688292682577,
+    "max_rate": 2.359875428878156,
+    "median_ms": 909.529586,
+    "us_per_call": 444.1062431640625,
+    "rate_change_pct": -50.34057413521864,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "control": {
+    "arch": "riscv",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 2,
+    "variant": "control",
+    "unit": "MiB/s",
+    "median_rate": 4.0800344679163665,
+    "min_rate": 3.870034654109209,
+    "max_rate": 4.3573479341671835,
+    "median_ms": 490.66004,
+    "us_per_call": 239.58009765625,
+    "rate_change_pct": -7.859964633618189,
+    "slower_pairs": 5,
+    "median_device_ops": 0.0
+   },
+   "counts": "0–0"
+  },
+  {
+   "name": "覆写 4 B，单端",
+   "buaa": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "writes/s",
+    "median_rate": 242.80484050958586,
+    "min_rate": 227.67341611297434,
+    "max_rate": 264.18843249028845,
+    "median_ms": 1054.6155675,
+    "us_per_call": 4119.592060546875,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 1536.0
+   },
+   "team": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 1,
+    "variant": "team",
+    "unit": "writes/s",
+    "median_rate": 136.2839291877582,
+    "min_rate": 125.95254874502628,
+    "max_rate": 155.00170037168044,
+    "median_ms": 1878.4769325,
+    "us_per_call": 7337.800517578125,
+    "rate_change_pct": -43.87099989368715,
+    "slower_pairs": 6,
+    "median_device_ops": 2560.0
+   },
+   "control": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 1,
+    "variant": "control",
+    "unit": "writes/s",
+    "median_rate": 359.4714922615476,
+    "min_rate": 328.29490970778784,
+    "max_rate": 397.35450990733233,
+    "median_ms": 712.271576,
+    "us_per_call": 2782.31084375,
+    "rate_change_pct": 48.049557622948534,
+    "slower_pairs": 0,
+    "median_device_ops": 1024.0
+   },
+   "counts": "1536–1536"
+  },
+  {
+   "name": "覆写 4 B，双端",
+   "buaa": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 2,
+    "variant": "buaa",
+    "unit": "writes/s",
+    "median_rate": 254.22959222501407,
+    "min_rate": 206.319347725702,
+    "max_rate": 451.50076411301484,
+    "median_ms": 1008.4912735,
+    "us_per_call": 3939.419037109375,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 1530.0
+   },
+   "team": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 2,
+    "variant": "team",
+    "unit": "writes/s",
+    "median_rate": 140.12628289609637,
+    "min_rate": 126.68118934213003,
+    "max_rate": 155.80668490553515,
+    "median_ms": 1827.4042285,
+    "us_per_call": 7138.297767578125,
+    "rate_change_pct": -44.88199360675799,
+    "slower_pairs": 6,
+    "median_device_ops": 2560.0
+   },
+   "control": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 2,
+    "variant": "control",
+    "unit": "writes/s",
+    "median_rate": 355.87603490593307,
+    "min_rate": 342.9098577466183,
+    "max_rate": 393.80576028053935,
+    "median_ms": 719.460202,
+    "us_per_call": 2810.3914140625,
+    "rate_change_pct": 39.98214440392665,
+    "slower_pairs": 2,
+    "median_device_ops": 1024.0
+   },
+   "counts": "772–1532"
+  },
+  {
+   "name": "覆写 1 KiB，单端",
+   "buaa": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "writes/s",
+    "median_rate": 213.0203763137282,
+    "min_rate": 178.1945818344779,
+    "max_rate": 232.83510247325705,
+    "median_ms": 300.6333305,
+    "us_per_call": 4697.3957890625,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 384.0
+   },
+   "team": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "team",
+    "unit": "writes/s",
+    "median_rate": 131.21436919755587,
+    "min_rate": 105.73485499535202,
+    "max_rate": 141.2799823799138,
+    "median_ms": 487.850222,
+    "us_per_call": 7622.65971875,
+    "rate_change_pct": -38.402902356951806,
+    "slower_pairs": 6,
+    "median_device_ops": 640.0
+   },
+   "control": {
+    "arch": "riscv",
+    "mode": "write",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "control",
+    "unit": "writes/s",
+    "median_rate": 285.95334938098455,
+    "min_rate": 273.0307739683126,
+    "max_rate": 321.21515855087375,
+    "median_ms": 223.818032,
+    "us_per_call": 3497.15675,
+    "rate_change_pct": 34.23755714328636,
+    "slower_pairs": 0,
+    "median_device_ops": 256.0
+   },
+   "counts": "384–384"
+  }
+ ],
+ "loongarch": [
+  {
+   "name": "冷读 1 KiB，单端",
+   "buaa": {
+    "arch": "loongarch",
+    "mode": "cold",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "MiB/s",
+    "median_rate": 3.411818419359765,
+    "min_rate": 3.3604956370819563,
+    "max_rate": 3.521160682731084,
+    "median_ms": 36.638341,
+    "us_per_call": 286.2370390625,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 129.0
+   },
+   "team": {
+    "arch": "loongarch",
+    "mode": "cold",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "team",
+    "unit": "MiB/s",
+    "median_rate": 1.784088871599365,
+    "min_rate": 1.7478794132679234,
+    "max_rate": 1.9777445826095053,
+    "median_ms": 70.064306,
+    "us_per_call": 547.377390625,
+    "rate_change_pct": -47.70856322611233,
+    "slower_pairs": 6,
+    "median_device_ops": 129.0
+   },
+   "control": {
+    "arch": "loongarch",
+    "mode": "cold",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "control",
+    "unit": "MiB/s",
+    "median_rate": 2.4545194769153174,
+    "min_rate": 2.235352304130518,
+    "max_rate": 2.6723968556364803,
+    "median_ms": 50.9266265,
+    "us_per_call": 397.86426953125,
+    "rate_change_pct": -28.058320367004963,
+    "slower_pairs": 6,
+    "median_device_ops": 129.0
+   },
+   "counts": "129–129"
+  },
+  {
+   "name": "热读 512 B，单端",
+   "buaa": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 512,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "MiB/s",
+    "median_rate": 7.982871483095245,
+    "min_rate": 7.8162777047181615,
+    "max_rate": 8.219960960281815,
+    "median_ms": 250.536983,
+    "us_per_call": 61.16625561523438,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 0.0
+   },
+   "team": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 512,
+    "clients": 1,
+    "variant": "team",
+    "unit": "MiB/s",
+    "median_rate": 2.724332996963568,
+    "min_rate": 2.6632516642816118,
+    "max_rate": 2.8155979491910963,
+    "median_ms": 734.318845,
+    "us_per_call": 179.27706176757812,
+    "rate_change_pct": -65.87276893117104,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "control": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 512,
+    "clients": 1,
+    "variant": "control",
+    "unit": "MiB/s",
+    "median_rate": 6.236274880160666,
+    "min_rate": 6.112374501567185,
+    "max_rate": 6.340100435306224,
+    "median_ms": 320.704411,
+    "us_per_call": 78.29697534179688,
+    "rate_change_pct": -21.87930253710362,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "counts": "0–0"
+  },
+  {
+   "name": "热读 1 KiB，单端",
+   "buaa": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "MiB/s",
+    "median_rate": 13.607450310683966,
+    "min_rate": 13.283233581119658,
+    "max_rate": 13.830690687127937,
+    "median_ms": 146.979225,
+    "us_per_call": 71.76719970703125,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 0.0
+   },
+   "team": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "team",
+    "unit": "MiB/s",
+    "median_rate": 5.0701203955817595,
+    "min_rate": 4.997383832083526,
+    "max_rate": 5.291425973368655,
+    "median_ms": 394.491199,
+    "us_per_call": 192.62265576171876,
+    "rate_change_pct": -62.74011457090587,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "control": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "control",
+    "unit": "MiB/s",
+    "median_rate": 10.669877908579313,
+    "min_rate": 10.247201753066683,
+    "max_rate": 11.220042451591617,
+    "median_ms": 187.4458285,
+    "us_per_call": 91.52628344726563,
+    "rate_change_pct": -21.5879708177086,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "counts": "0–0"
+  },
+  {
+   "name": "热读 1 KiB，双端",
+   "buaa": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 2,
+    "variant": "buaa",
+    "unit": "MiB/s",
+    "median_rate": 13.256202018876047,
+    "min_rate": 13.148944198622376,
+    "max_rate": 13.690976412302769,
+    "median_ms": 150.8735575,
+    "us_per_call": 73.66872924804687,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 0.0
+   },
+   "team": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 2,
+    "variant": "team",
+    "unit": "MiB/s",
+    "median_rate": 5.106686586072046,
+    "min_rate": 5.001493520987769,
+    "max_rate": 5.424454344441281,
+    "median_ms": 391.663294,
+    "us_per_call": 191.2418427734375,
+    "rate_change_pct": -61.477000887581326,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "control": {
+    "arch": "loongarch",
+    "mode": "hot",
+    "chunk": 1024,
+    "clients": 2,
+    "variant": "control",
+    "unit": "MiB/s",
+    "median_rate": 10.7615402954771,
+    "min_rate": 10.338879414971613,
+    "max_rate": 11.70767511100881,
+    "median_ms": 185.8608265,
+    "us_per_call": 90.75235668945312,
+    "rate_change_pct": -18.818826990164272,
+    "slower_pairs": 6,
+    "median_device_ops": 0.0
+   },
+   "counts": "0–0"
+  },
+  {
+   "name": "覆写 4 B，单端",
+   "buaa": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "writes/s",
+    "median_rate": 252.64056995319328,
+    "min_rate": 227.46847213226704,
+    "max_rate": 271.18985123507827,
+    "median_ms": 1013.893893,
+    "us_per_call": 3960.52301953125,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 1536.0
+   },
+   "team": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 1,
+    "variant": "team",
+    "unit": "writes/s",
+    "median_rate": 129.92005779103243,
+    "min_rate": 114.21623073976497,
+    "max_rate": 133.7644934991308,
+    "median_ms": 1971.235436,
+    "us_per_call": 7700.138421875,
+    "rate_change_pct": -48.57514063750619,
+    "slower_pairs": 6,
+    "median_device_ops": 2560.0
+   },
+   "control": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 1,
+    "variant": "control",
+    "unit": "writes/s",
+    "median_rate": 333.589351951508,
+    "min_rate": 290.1340962506106,
+    "max_rate": 357.5881941274341,
+    "median_ms": 767.412847,
+    "us_per_call": 2997.70643359375,
+    "rate_change_pct": 32.04108588470651,
+    "slower_pairs": 0,
+    "median_device_ops": 1024.0
+   },
+   "counts": "1536–1536"
+  },
+  {
+   "name": "覆写 4 B，双端",
+   "buaa": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 2,
+    "variant": "buaa",
+    "unit": "writes/s",
+    "median_rate": 484.43893873000764,
+    "min_rate": 448.93888227076206,
+    "max_rate": 513.2385678414577,
+    "median_ms": 528.4843365,
+    "us_per_call": 2064.391939453125,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 770.0
+   },
+   "team": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 2,
+    "variant": "team",
+    "unit": "writes/s",
+    "median_rate": 131.09751801159376,
+    "min_rate": 119.29866590310425,
+    "max_rate": 135.06023309968603,
+    "median_ms": 1953.7869355,
+    "us_per_call": 7631.980216796875,
+    "rate_change_pct": -72.93827817489742,
+    "slower_pairs": 6,
+    "median_device_ops": 2560.0
+   },
+   "control": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 4,
+    "clients": 2,
+    "variant": "control",
+    "unit": "writes/s",
+    "median_rate": 345.0617629764532,
+    "min_rate": 299.3553077077067,
+    "max_rate": 366.8368794085992,
+    "median_ms": 741.903149,
+    "us_per_call": 2898.05917578125,
+    "rate_change_pct": -28.77084491162951,
+    "slower_pairs": 6,
+    "median_device_ops": 1024.0
+   },
+   "counts": "770–770"
+  },
+  {
+   "name": "覆写 1 KiB，单端",
+   "buaa": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "buaa",
+    "unit": "writes/s",
+    "median_rate": 230.77503343576456,
+    "min_rate": 216.62747176176285,
+    "max_rate": 252.11998834606868,
+    "median_ms": 277.370743,
+    "us_per_call": 4333.917859375,
+    "rate_change_pct": 0.0,
+    "slower_pairs": 0,
+    "median_device_ops": 384.0
+   },
+   "team": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "team",
+    "unit": "writes/s",
+    "median_rate": 125.37715103773593,
+    "min_rate": 112.31662060965694,
+    "max_rate": 135.32491575706825,
+    "median_ms": 510.4853935,
+    "us_per_call": 7976.3342734375,
+    "rate_change_pct": -45.67126730689686,
+    "slower_pairs": 6,
+    "median_device_ops": 640.0
+   },
+   "control": {
+    "arch": "loongarch",
+    "mode": "write",
+    "chunk": 1024,
+    "clients": 1,
+    "variant": "control",
+    "unit": "writes/s",
+    "median_rate": 292.10348021368816,
+    "min_rate": 262.3372967689358,
+    "max_rate": 304.03472897498665,
+    "median_ms": 219.1266145,
+    "us_per_call": 3423.8533515625,
+    "rate_change_pct": 26.574992045226665,
+    "slower_pairs": 0,
+    "median_device_ops": 256.0
+   },
+   "counts": "384–384"
+  }
+ ]
+};
+const el=id=>document.getElementById(id);
+const fmt=n=>n.toFixed(n<20?3:1);
+const range=r=>fmt(r.min_rate)+' – '+fmt(r.max_rate);
+function show(arch){
+ const group=data[arch];
+ document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.arch===arch));
+ el('title').textContent=(arch==='riscv'?'RISC-V':'LoongArch')+' 上，服务化后各项吞吐下降了多少？';
+ el('main').replaceChildren();el('extra').replaceChildren();
+ for(const {name,buaa:b,team:t,control:c} of group){
+   const tr=el('main').insertRow();
+   const unit=b.mode==='write'?'笔/秒':'MiB/s';
+   for(const value of [name,unit,fmt(b.median_rate),fmt(t.median_rate),t.rate_change_pct.toFixed(1)+'%'])tr.insertCell().textContent=value;
+   tr.style.setProperty('--rate',(100+t.rate_change_pct)+'%');
+   const bar=document.createElement('span');bar.className='bar';bar.append(document.createElement('i'));
+   bar.firstChild.style.width=(100+t.rate_change_pct)+'%';tr.insertCell().append(bar);
+   tr.insertCell().textContent=t.slower_pairs+'/6';
+   const row=el('extra').insertRow();
+   for(const value of [name,range(b),range(t),fmt(c.median_rate),range(c)])row.insertCell().textContent=value;
+ }
+ const hot=group[2], write=group[4];
+ el('reads').textContent='单端热读从 512 B 增大到 1 KiB，本队吞吐提升 '+((hot.team.median_rate/group[1].team.median_rate-1)*100).toFixed(1)+'%。同样读取 2 MiB，数据请求从 4,096 次降到 2,048 次。';
+ el('writes').textContent='北航原版每笔 6 次，本队 10 次。写入和收据同事务提交，随后单独确认。256 笔耗时中位数从 '+(write.buaa.median_ms/1000).toFixed(2)+' 秒增至 '+(write.team.median_ms/1000).toFixed(2)+' 秒。';
+ el('ops').textContent='双端各 128 笔四字节覆写，北航原版每批设备写 '+group[5].counts.replace(/^(\d+)–\1$/,'$1')+' 次，本队每批 2,560 次。原版允许重叠事务合并提交。';
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.arch));
+show('riscv');
+</script>
+</html>

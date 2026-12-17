@@ -6,6 +6,7 @@
 #include "sleeplock.h"
 #include "fs.h"
 #include "buf.h"
+#include "ipc.h"
 
 // Simple logging that allows concurrent FS system calls.
 //
@@ -210,15 +211,35 @@ static void
 write_log(void)
 {
   int tail;
+#ifdef USER_BLOCK
+  // One committer owns this scratch space. Only coalesce adjacent redo
+  // blocks, never the commit header or the subsequent home writes.
+  static uchar redo[IPC_KERNEL_MAX];
+  int batch = log.exclusive && log.lh.n == 2;
+#ifdef PROJ7_PAIR_WRITES
+  // Two data blocks with the shared superblock receipt between them.
+  if(log.exclusive && log.lh.n == 3 && log.lh.block[1] == 1)
+    batch = 1;
+#endif
+#endif
 
   for (tail = 0; tail < log.lh.n; tail++) {
     struct buf *to = bread(log.dev, log.start+tail+1); // log block
     struct buf *from = bread(log.dev, log.lh.block[tail]); // cache block
     memmove(to->data, from->data, BSIZE);
-    bwrite(to);  // write the log
+#ifdef USER_BLOCK
+    if(batch)
+      memmove(redo + tail * BSIZE, to->data, BSIZE);
+    else
+#endif
+      bwrite(to);
     brelse(from);
     brelse(to);
   }
+#ifdef USER_BLOCK
+  if(batch)
+    block_write_redo(log.dev, log.start + 1, redo, log.lh.n);
+#endif
 }
 
 static void

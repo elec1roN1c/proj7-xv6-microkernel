@@ -173,14 +173,13 @@ main(void)
   init_uart();
   logmsg("svcconsole: mapped\n");
 
-  // Flush whatever the kernel buffered while the previous generation
-  // was down, then accept input that arrived during the gap.
-  drain_output();
-  service_input();
-
+  // console_readlog and console_input only accept the READY generation.
+  // Draining RX earlier would echo a line that the kernel then rejects.
   if(svc_ready() < 0)
     fail("svcconsole: ready\n");
   logmsg("svcconsole: ready\n");
+  drain_output();
+  service_input();
 
   for(;;){
     uint64 ev = dev_wait(DEV_CONSOLE);

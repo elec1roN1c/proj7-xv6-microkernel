@@ -1,5 +1,36 @@
 # B · 文件系统与恢复
 
+## 2026-12-15 · #22 已合入，下一步由 B 本人负责 ext2 读映射
+
+**个人待办 · 分支 `b-ext2-user-map` · C 复核**
+
+- [ ] 12 月 16 日亲自对照 `src/kernel/ext2.c`、`src/user/svcfs.c`，用实际文件说明第 12 个直接块和第一个间接块如何定位，核对 A 的读请求约定。记录本人贡献和 AI 使用，独立回放 [#22 的失败案例](../../tests/evidence/proj7-a-pr22-1215/README.md)。
+- [ ] 17–19 日亲自实现 `src/user/svcfs.c` 的 ext2 普通文件块定位，亲写跨块夹具和预期字节对照。先覆盖直接块和一级间接块。两端核对非对齐跨界数据、空洞读零、EOF 和换代后共享偏移。给出服务读取元数据并确定目标块的证据。保留原有写入、较大文件和 ELF 行为，说明未迁移范围。与 C 使用不同测试文件，公共观察器由 C 维护。
+- [ ] 20–21 日亲自复跑 A 的异常回复测试，在同一候选上复测根盘三窗口。每端每窗口 20 次，共 120 次有效命中。提交前退出预期 `-1 / 偏移 4 / head!`，提交后未回复、ACK 后未回复均为 `4 / 偏移 8 / headtail!`。按请求号核对目标写有效提交分别 0、1、1 次，保留切断快照、重启内容和失败分类。每轮用独立目录，避免复用旧证据。
+- [ ] 22–24 日整理恢复保证和边界，录制根盘故障演示，核验 C 的视频链接。
+
+[共同验收条件、排期与记录模板](next.md) · [三窗口运行器](../../tests/integration/run_fs_write.py) · [盘面判定器](../../tests/service/audit_root_write.py)
+
+## 2026-12-14 · #17 已合入，补齐总集成中的文件服务检查
+
+A 已依次合入 [#19](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/19) 和 [#20](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/20)，合并提交分别为 `46357f6`、`f4d3f4d`。[主线验收](../../tests/evidence/proj7-a-integration-1214/README.md) 中两架构的 9 个创建、首写和覆写阶段都收到了文件服务请求。
+
+B 从 `317eafe` 复跑时发现，旧总入口在缺少全部 6 项创建、首写记录时仍会返回成功。现已把三后端检查、创建和首写换代、FAT32 覆写退出纳入总入口。两架构各 42 行文件表与 A 一致，24 次创建及首写换代通过。旧版 `adafbea` 在第一处缺失时退出码为 1。[复跑步骤](../../tests/integration/README.md) · [正反对照和回归结果](../../tests/evidence/proj7-b-merged-fs/README.md)
+
+下一步按[团队计划](../proj7-plan.md)在选定的答辩版本上复测根盘写入恢复。每种架构的三个窗口各需 20 次有效命中，逐轮核对返回值、有效提交次数、共享偏移和重启内容，另列失败、超时、未命中。创建、首写和挂载卷覆写仍依赖本次启动内的完成状态。
+
+## 2026-12-14 · xv6、ext2、FAT32 创建与首写
+
+[任务 #17](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/17) 第二步从 [PR #19](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/19) 的 `adafbea` 继续，生产候选 `a38df7b`。两架构三后端都能从文件服务收到创建和首写请求，目标卷块写成功，覆写前、后分别重启验证 `seedDATA`、`NEXTDATA` 和 EOF。另通过 24 次创建及首写时的服务退出。兼容性 22/22，完整 usertests 各 69/69，根盘恢复、exec、块服务换代和挂载盘覆写复验通过。[设计与证据](../proj7-b-create-first-write.md)
+
+创建保留内核父目录解析，首写首个 1 KiB 通过服务，分配与日志仍在内核。
+
+## 2026-12-13 · FAT32 已有范围覆写
+
+[任务 #17](https://github.com/elec1roN1c/proj7-xv6-microkernel/issues/17) 第一步候选 `062b2fc` 从 `490ce24` 开发，复用写门，未改 IPC、监管和排队规则。两架构通过四字节覆写、非连续簇、别名偏移和两个退出窗口。兼容性 22/22，完整 usertests 各 69/69。[操作范围、复跑命令、退出结果和串口](../proj7-b-fat32-overwrite.md)
+
+上轮 #12、#13 已合入，#10 已关闭。本轮下一项是三后端创建和首写。
+
 ## 2026-12-12 · FAT32 普通文件冷读
 
 `b-fat32-read` 的生产候选 `045b162` 在 RISC-V 和 LoongArch 上均验证冷启动读回 `NEXTDATA`，SVC_FS 收到读请求，SVC_BLOCK 完成设备 3 的对应数据块读取。非对齐跨三个簇、`dup` 共享偏移和 EOF 无 I/O 均通过。FAT32 专项、服务回归及三后端对照均通过。[复跑命令与串口](../proj7-b-fat32-read.md)

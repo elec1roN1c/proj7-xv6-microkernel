@@ -1,0 +1,21 @@
+{
+  "base": "41290d31543e3e092c146d0bfd266f3ea16b30ce",
+  "current": "be807a4305f358f0770ffa05d1bc2d1b7e1d1526",
+  "candidate": "a866c471b66a90b91b682c49b32dbe47a2c1f26f",
+  "arch": "loongarch",
+  "cpus": [
+    4,
+    6,
+    8,
+    10,
+    12,
+    14
+  ],
+  "hashes": {
+    "buaa": "f4f844cf999ecee1d9b65ad67e763b439cc6a03c72691ed0ecb3881a7f23de10",
+    "team": "d79487dff366068adbaa9f2b41ee7b2ef65846ef8b2a66c5d615055cb8c4675d",
+    "candidate": "2f536ae886a2d0a8c335639b147e8315a675cc9c4e1aed1a42215b6f4818c4a0",
+    "image": "b9c7ae1d4e07d8484eea13dad0f6c086263c14cbbe3b00975e7600ee2667b07b",
+    "binary": "42a13df28c3bb98a1c9c6d31d5aa76d2db47c778f9af07b653c9924fdd50fcb7"
+  }
+}

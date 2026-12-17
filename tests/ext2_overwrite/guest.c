@@ -27,7 +27,7 @@ bytes(int fd, const char *expected, int n)
 int
 main(int argc, char **argv)
 {
-  check(argc == 3, "arguments");
+  check(argc == 4, "arguments");
   int mode = atoi(argv[2]);
   check(mode >= 0 && mode <= 2, "mode");
   const char *expected[] = {"NEXTDATA", "seedDATA", "seNEXTTA"};
@@ -38,7 +38,7 @@ main(int argc, char **argv)
     int fd = open(path, O_RDWR);
     check(fd >= 0, "open");
     struct stat st;
-    check(fstat(fd, &st) == 0 && st.dev == 2 && st.type == T_FILE && st.size == 8, "stat");
+    check(fstat(fd, &st) == 0 && st.dev == atoi(argv[3]) && st.type == T_FILE && st.size == 8, "stat");
     int alias = dup(fd);
     check(alias >= 0, "dup");
     char buf[2];

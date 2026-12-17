@@ -260,15 +260,11 @@ bad:
   return -1;
 }
 
+// Consumes the parent reference and returns a locked inode on success.
 static struct inode*
-create(char *path, short type, short major, short minor)
+create_at(struct inode *dp, char *name, short type, short major, short minor)
 {
-  struct inode *ip, *dp;
-  char name[DIRSIZ];
-
-  if((dp = nameiparent(path, name)) == 0)
-    return 0;
-
+  struct inode *ip;
   ilock(dp);
 
   if((ip = vfs_lookup(dp, name)) != 0){
@@ -327,6 +323,27 @@ create(char *path, short type, short major, short minor)
   return 0;
 }
 
+static struct inode*
+create(char *path, short type, short major, short minor)
+{
+  char name[DIRSIZ];
+  struct inode *dp = nameiparent(path, name);
+  return dp ? create_at(dp, name, type, major, minor) : 0;
+}
+
+// Only invoked by an admitted CREATE. Transfer a reference, never a lock,
+// across the service boundary. The caller keeps its own parent reference.
+struct inode*
+fs_create_file(struct inode *dp, char *name)
+{
+  begin_op_exclusive();
+  struct inode *ip = create_at(idup(dp), name, T_FILE, 0, 0);
+  if(ip)
+    iunlock(ip);
+  end_op();
+  return ip;
+}
+
 uint64
 sys_open(void)
 {
@@ -342,14 +359,24 @@ sys_open(void)
   // O_TRUNC can remove the selected block between WRITE dispatch and
   // commit. Take the gate before beginning a log operation or locking
   // the inode, so the service can finish its exclusive transaction.
-  if(omode & O_TRUNC)
+  if(omode & (O_CREATE | O_TRUNC))
     root_io_enter(1);
   begin_op();
 
   if(omode & O_CREATE){
-    ip = create(path, T_FILE, 0, 0);
-    if(ip == 0)
+    // Resolve relative paths in the caller. Pin the mount by retaining
+    // the parent, but drop the log reservation before waiting for svcfs.
+    char name[DIRSIZ] = {0};
+    struct inode *dp = nameiparent(path, name);
+    if(!dp)
       goto out;
+    end_op();
+    ip = fs_create_request(dp, name);
+    begin_op();
+    iput(dp);
+    if(!ip)
+      goto out;
+    ilock(ip);
   } else {
     if((ip = namei(path)) == 0)
       goto out;
@@ -390,7 +417,7 @@ sys_open(void)
   iunlock(ip);
 out:
   end_op();
-  if(omode & O_TRUNC)
+  if(omode & (O_CREATE | O_TRUNC))
     root_io_leave(1);
   return fd;
 }

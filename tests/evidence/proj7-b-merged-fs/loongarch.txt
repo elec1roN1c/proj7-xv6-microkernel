@@ -1,0 +1,57 @@
+loongarch 317eafe9b36889fd4f49fb24c5d67688ef478528
+Production src/: 317eafe9b36889fd4f49fb24c5d67688ef478528
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=49 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 49, 4, 1, 1) log_count=0
+loongarch root before: disk and receipt PASS
+commit: ino=49 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 49, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 49, 8, 1, 1) log_count=0
+loongarch root commit: disk and receipt PASS
+ack: ino=49 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 49, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 49, 8, 1, 1) log_count=0
+loongarch root ack: disk and receipt PASS
+317eafe xv6: ordinary and traced boots verified
+317eafe ext2: ordinary and traced boots verified
+317eafe fat32: ordinary and traced boots verified
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+xv6 create PASS, op 17927, PID 8 -> 6 -> 5, device 1, writes 6
+xv6 first-write PASS, op 17928, PID 8 -> 6 -> 5, device 1, writes 8
+xv6 seedDATA, EOF 0 before and after reboot
+ext2 create PASS, op 17927, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 2, writes 6
+ext2 seedDATA, EOF 0 before and after reboot
+fat32 create PASS, op 17927, PID 10 -> 6 -> 5, device 3, writes 4
+fat32 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 3, writes 2
+fat32 seedDATA, EOF 0 before and after reboot
+xv6 CREATE and FIRST_WRITE exits PASS
+ext2 CREATE and FIRST_WRITE exits PASS
+fat32 CREATE and FIRST_WRITE exits PASS
+317eafe loongarch exec route PASS
+loongarch ordinary-0: PASS, ext2 block -
+loongarch observed-0: PASS, ext2 block 164
+loongarch observed-1: PASS, ext2 block 164
+loongarch observed-2: PASS, ext2 block 164
+loongarch ordinary-0: PASS, fat32 block -
+loongarch observed-0: PASS, fat32 block 1041
+loongarch observed-1: PASS, fat32 block 1041
+loongarch observed-2: PASS, fat32 block 1041
+candidate 317eafe9b36889fd4f49fb24c5d67688ef478528
+loongarch control PASS app=9 fs=6 block=5->5 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 49, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=3 old=5 new=10 IPC=9223372036854775919->9223372036854775920 journal=() home=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0)) replay=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0))
+loongarch log-data PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 49, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=2 old=5 new=10 IPC=9223372036854775921->9223372036854775922 journal=(1741, 1) home=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 49, 0, 4, 4))
+loongarch log-header PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 49, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 old=5 new=10 IPC=9223372036854775923->9223372036854775924 journal=(1741, 1) home=(b'NEXTDATA', (827479878, 1, 4294967297, 49, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 49, 0, 4, 4))
+loongarch home-receipt PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 49, 0, 4, 4)) alias=DATA EOF
+loongarch integration checks PASS. See files/routes.csv for service coverage.

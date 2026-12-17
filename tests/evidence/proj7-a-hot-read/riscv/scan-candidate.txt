@@ -1,0 +1,19 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/tmpsjiaal6m/candidate/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/tmpsjiaal6m/trial.img,if=none,format=raw,id=x0,cache=directsync -qmp unix:/tmp/tmpsjiaal6m/qmp,server=on,wait=off
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ pairbench hot 1024 1
+READY
+
+scan ipc=16 blocks=36 wakes=0
+!
+ verified
+$

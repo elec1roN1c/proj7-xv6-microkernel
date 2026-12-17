@@ -22,6 +22,8 @@ __wrap_sys_ipc_recv(void)
     struct ipc_msg m;
     if(copyin(p->pagetable, (char *)&m, addr, sizeof(m)) < 0)
       panic("route trace copy");
+    if(m.op >= 0x4605)
+      printf("route token %lu\n", m.token);
     printf("route fs %d %d %d %lu %lu %lu\n",
            p->pid, m.sender, m.op, m.args[0], m.args[1], m.args[2]);
   }

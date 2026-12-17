@@ -1,0 +1,196 @@
+== host build/test tools ==
+[OK]      make                         make
+[OK]      host gcc                     gcc
+[OK]      python3                      python3
+[OK]      mkfs.ext2                    mkfs.ext2
+[OK]      debugfs                      debugfs
+== RISC-V toolchain ==
+[OK]      riscv gcc                    riscv64-unknown-elf-gcc
+[OK]      riscv objdump                riscv64-unknown-elf-objdump
+== LoongArch64 toolchain ==
+[OK]      loongarch gcc                loongarch64-linux-gnu-gcc-14
+[OK]      loongarch objdump            loongarch64-linux-gnu-objdump
+== QEMU ==
+[OK]      qemu riscv64                 qemu-system-riscv64
+[OK]      qemu loongarch64             qemu-system-loongarch64
+
+environment OK
+===== test_baseline : 2026-12-14T07:25:39+00:00 =====
+test_baseline            PASS
+===== public_vfs : 2026-12-14T07:26:43+00:00 =====
+public_vfs               PASS
+===== ext2 : 2026-12-14T07:26:59+00:00 =====
+ext2                     PASS
+===== fat32 : 2026-12-14T07:27:27+00:00 =====
+fat32                    PASS
+===== error : 2026-12-14T07:27:57+00:00 =====
+error                    PASS
+===== semantics : 2026-12-14T07:28:24+00:00 =====
+semantics                PASS
+===== persist : 2026-12-14T07:29:09+00:00 =====
+persist                  PASS
+===== smp : 2026-12-14T07:29:44+00:00 =====
+smp                      PASS
+===== mount_lifecycle : 2026-12-14T07:31:02+00:00 =====
+mount_lifecycle          PASS
+===== remount_io : 2026-12-14T07:31:52+00:00 =====
+remount_io               PASS
+===== mount_storm : 2026-12-14T07:32:57+00:00 =====
+mount_storm              PASS
+===== loongarch_baseline : 2026-12-14T07:33:21+00:00 =====
+loongarch_baseline       PASS
+===== loongarch_public_vfs : 2026-12-14T07:35:14+00:00 =====
+loongarch_public_vfs     PASS
+===== loongarch_ext2 : 2026-12-14T07:35:29+00:00 =====
+loongarch_ext2           PASS
+===== loongarch_fat32 : 2026-12-14T07:36:16+00:00 =====
+loongarch_fat32          PASS
+===== loongarch_error : 2026-12-14T07:36:45+00:00 =====
+loongarch_error          PASS
+===== loongarch_semantics : 2026-12-14T07:37:15+00:00 =====
+loongarch_semantics      PASS
+===== loongarch_persist : 2026-12-14T07:37:59+00:00 =====
+loongarch_persist        PASS
+===== loongarch_smp : 2026-12-14T07:38:47+00:00 =====
+loongarch_smp            PASS
+===== loongarch_mount_lifecycle : 2026-12-14T07:40:27+00:00 =====
+loongarch_mount_lifecycle PASS
+===== loongarch_remount_io : 2026-12-14T07:41:17+00:00 =====
+loongarch_remount_io     PASS
+===== loongarch_mount_storm : 2026-12-14T07:42:27+00:00 =====
+loongarch_mount_storm    PASS
+run_all: PASS (22/22)
+[full_usertests] building riscv kernel and fs.img
+[full_usertests] running complete usertests on riscv (CPUS=3, no -q)
+[full_usertests] riscv: PASS
+[full_usertests] log: /repo/tests/test_baseline/logs/usertests-full.log
+[full_usertests] building loongarch kernel and fs.img
+[full_usertests] running complete usertests on loongarch (CPUS=3, no -q)
+[full_usertests] loongarch: PASS
+[full_usertests] log: /repo/tests/test_baseline/logs/usertests-full-loongarch.log
+host test PASS
+console-riscv PASS
+block-riscv PASS
+console waiting reader: PASS (riscv)
+console-loongarch PASS
+block-loongarch PASS
+console waiting reader: PASS (loongarch)
+Logs: /results/inflight
+== xv6 VFS Test Runner: console-inflight-riscv ==
+[case] commands: /tmp/proj7-console-inflight-1ype00ry/commands.txt
+[case] raw log:  /results/inflight/riscv-serial.log
+[case] arch:     riscv
+
+[01/01] coninflight
+
+[expect-count:PASS] svcconsole: inflight exit: 1/1
+[expect-count:PASS] coninflight: old=: 1/1
+[expect-count:PASS] coninflight: counter=64: 1/1
+[expect-count:PASS] coninflight: PASS: 1/1
+[expect-count:PASS] KILLNOW: 1/1
+[expect-count:PASS] RECOVERED: 1/1
+[reject:OK] coninflight: no replacement
+[reject:OK] coninflight: counter failed
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/inflight/riscv-serial.log
+console in-flight: PASS (riscv)
+== xv6 VFS Test Runner: console-inflight-loongarch ==
+[case] commands: /tmp/proj7-console-inflight-1ype00ry/commands.txt
+[case] raw log:  /results/inflight/loongarch-serial.log
+[case] arch:     loongarch
+
+[01/01] coninflight
+
+[expect-count:PASS] svcconsole: inflight exit: 1/1
+[expect-count:PASS] coninflight: old=: 1/1
+[expect-count:PASS] coninflight: counter=64: 1/1
+[expect-count:PASS] coninflight: PASS: 1/1
+[expect-count:PASS] KILLNOW: 1/1
+[expect-count:PASS] RECOVERED: 1/1
+[reject:OK] coninflight: no replacement
+[reject:OK] coninflight: counter failed
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/inflight/loongarch-serial.log
+console in-flight: PASS (loongarch)
+  printf("KILLNOW\n");
+Logs: /results/inflight-fmt
+== xv6 VFS Test Runner: console-inflight-riscv ==
+[case] commands: /tmp/proj7-console-inflight-i7d3frds/commands.txt
+[case] raw log:  /results/inflight-fmt/riscv-serial.log
+[case] arch:     riscv
+
+[01/01] coninflight
+
+[expect-count:PASS] svcconsole: inflight exit: 1/1
+[expect-count:PASS] coninflight: old=: 1/1
+[expect-count:PASS] coninflight: counter=64: 1/1
+[expect-count:PASS] coninflight: PASS: 1/1
+[expect-count:PASS] KILLNOW: 1/1
+[expect-count:PASS] RECOVERED: 1/1
+[reject:OK] coninflight: no replacement
+[reject:OK] coninflight: counter failed
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/inflight-fmt/riscv-serial.log
+console in-flight: PASS (riscv)
+== xv6 VFS Test Runner: console-inflight-loongarch ==
+[case] commands: /tmp/proj7-console-inflight-i7d3frds/commands.txt
+[case] raw log:  /results/inflight-fmt/loongarch-serial.log
+[case] arch:     loongarch
+
+[01/01] coninflight
+
+[expect-count:PASS] svcconsole: inflight exit: 1/1
+[expect-count:PASS] coninflight: old=: 1/1
+[expect-count:PASS] coninflight: counter=64: 1/1
+[expect-count:PASS] coninflight: PASS: 1/1
+[expect-count:PASS] KILLNOW: 1/1
+[expect-count:PASS] RECOVERED: 1/1
+[reject:OK] coninflight: no replacement
+[reject:OK] coninflight: counter failed
+[reject:OK] panic:
+[reject:OK] kerneltrap
+
+Result: PASS
+Log: /results/inflight-fmt/loongarch-serial.log
+console in-flight: PASS (loongarch)
+xv6 create PASS, op 17927, PID 8 -> 6 -> 5, device 1, writes 6
+xv6 first-write PASS, op 17928, PID 8 -> 6 -> 5, device 1, writes 8
+xv6 seedDATA, EOF 0 before and after reboot
+ext2 create PASS, op 17927, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 2, writes 6
+ext2 seedDATA, EOF 0 before and after reboot
+fat32 create PASS, op 17927, PID 10 -> 6 -> 5, device 3, writes 4
+fat32 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 3, writes 2
+fat32 seedDATA, EOF 0 before and after reboot
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+A acceptance: PASS (riscv, 20 proxy rounds)
+Logs: /results/a-riscv/riscv.hTCiz9Cr
+gate riscv PASS
+riscv 10 console replacements PASS
+xv6 create PASS, op 17927, PID 8 -> 6 -> 5, device 1, writes 6
+xv6 first-write PASS, op 17928, PID 8 -> 6 -> 5, device 1, writes 8
+xv6 seedDATA, EOF 0 before and after reboot
+ext2 create PASS, op 17927, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 2, writes 6
+ext2 seedDATA, EOF 0 before and after reboot
+fat32 create PASS, op 17927, PID 10 -> 6 -> 5, device 3, writes 4
+fat32 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 3, writes 2
+fat32 seedDATA, EOF 0 before and after reboot
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+A acceptance: PASS (loongarch, 20 proxy rounds)
+Logs: /results/a-loongarch/loongarch.SQOLO6JX
+gate loongarch PASS
+loongarch 10 console replacements PASS

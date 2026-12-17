@@ -16,12 +16,13 @@
 // reads are idempotent and a retried write carries the same block
 // contents.  The final FS service decides the write-result semantics
 // with its own journal receipt.
-int
-block_rpc(struct buf *b, int write)
+static int
+transfer(uint dev, uint blockno, uchar *data, int count, int op)
 {
   struct proc *p = myproc();
   int restore_killed = 0;
-  int op = write ? SVC_BLOCK_WRITE : SVC_BLOCK_READ;
+  int write = op != SVC_BLOCK_READ;
+  int bytes = op == SVC_BLOCK_ACK ? SVC_ACK_BYTES : count * BSIZE;
   int dir = write ? IPC_TO_SERVER : IPC_FROM_SERVER;
 
   for(int tries = 0; tries < 100000; tries++){
@@ -44,9 +45,9 @@ block_rpc(struct buf *b, int write)
 
     struct ipc_msg msg = {
       .op = op,
-      .args = { b->dev, b->blockno, 1, 0 },
+      .args = { dev, blockno, count, 0 },
     };
-    int rc = kipc_guarded(pid, &msg, b->data, BSIZE, dir, 0);
+    int rc = kipc_guarded(pid, &msg, data, bytes, dir, 0);
     if(rc == IPC_UNDELIVERED)
       continue;
     if(rc == 0 && msg.op == op && msg.args[0] == 0){
@@ -69,4 +70,29 @@ block_rpc(struct buf *b, int write)
   }
   panic("block rpc");
   return -1;
+}
+
+int
+block_rpc(struct buf *b, int write)
+{
+  return transfer(b->dev, b->blockno, b->data, 1, write ? SVC_BLOCK_WRITE : SVC_BLOCK_READ);
+}
+
+#ifdef PROJ7_SECTOR_ACK
+void
+block_write_ack(struct buf *b)
+{
+  if(!holdingsleep(&b->lock) || b->dev != ROOTDEV || b->blockno != 1)
+    panic("bad ACK buffer");
+  transfer(ROOTDEV, 1, b->data, 1, SVC_BLOCK_ACK);
+}
+#endif
+
+void
+block_write_redo(uint dev, uint blockno, uchar *data, int count)
+{
+  if(dev != ROOTDEV || count < 2 || count > IPC_KERNEL_MAX / BSIZE ||
+     blockno > FSSIZE - count)
+    panic("bad redo range");
+  transfer(dev, blockno, data, count, SVC_BLOCK_WRITE);
 }

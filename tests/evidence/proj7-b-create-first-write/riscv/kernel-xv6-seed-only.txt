@@ -1,0 +1,32 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/backend-route-xjq89dhl/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/backend-route-xjq89dhl/seed.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ vfsroute seed-only /rt.bin 1
+route actors 8 6 5
+route begin create
+route end 3
+route inode 1 47
+route begin first-write
+route end 8
+route begin close-first
+route end 0
+route begin reopen
+route end 3
+route inode 1 47
+route begin read
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route PASS
+$

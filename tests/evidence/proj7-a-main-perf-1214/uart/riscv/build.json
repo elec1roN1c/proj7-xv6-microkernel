@@ -1,0 +1,23 @@
+{
+  "arch": "riscv",
+  "versions": {
+    "buaa": "41290d31543e3e092c146d0bfd266f3ea16b30ce",
+    "queued": "664d1c00b7b196e108e1cbc1244c100f76642d00",
+    "main": "317eafe9b36889fd4f49fb24c5d67688ef478528"
+  },
+  "cpus": [
+    4,
+    6,
+    8,
+    10,
+    12,
+    14
+  ],
+  "hashes": {
+    "buaa": "d18ea66d4995419fac5aba809e41b97d6c4f66d0c0aa041ff5e4d80b984944d3",
+    "queued": "d0f1ad449e7910fcc65d16d95bdbac4b852f68bce5407a5fdcefd03c6ea4818b",
+    "main": "36c11b7c56a3675a299a43750d8bb53d523f24c9dfffb7317e2957f767178284",
+    "image": "8ae0d86692f5f208091b6e195662ccac592ef894b4dffcd617f2ad08aedd1c9a",
+    "binary": "41aca143c92b442e8ac0406b68f5e15203928e5ffdb17ae38eada94a3b4c7b8c"
+  }
+}

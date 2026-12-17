@@ -1,0 +1,28 @@
+loongarch64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+loongarch 41290d31543e3e092c146d0bfd266f3ea16b30ce e84bc77680c2d0fce2482e031cb35a23d8652ded119c8ca373564fd7e10d0e82
+1-1.log write 4 1 6218954 4 1536
+loongarch 1-1.log commits 256 blocks 512 ops 1536
+1-2.log write 4 2 2476050 6 770
+loongarch 1-2.log commits 128 blocks 257 ops 770
+2-1.log write 4 1 6278700 4 1536
+loongarch 2-1.log commits 256 blocks 512 ops 1536
+2-2.log write 4 2 3148053 6 770
+loongarch 2-2.log commits 128 blocks 257 ops 770
+3-1.log write 4 1 4942173 4 1536
+loongarch 3-1.log commits 256 blocks 512 ops 1536
+3-2.log write 4 2 1697023 6 770
+loongarch 3-2.log commits 128 blocks 257 ops 770
+riscv64-unknown-elf-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+riscv 41290d31543e3e092c146d0bfd266f3ea16b30ce 6513e88f2fc295295cb7827cfa23ebaa9a66cf393d99dadd47f03a0a6379b924
+1-1.log write 4 1 2257373 4 1536
+riscv 1-1.log commits 256 blocks 512 ops 1536
+1-2.log write 4 2 2258890 6 1510
+riscv 1-2.log commits 251 blocks 504 ops 1510
+2-1.log write 4 1 2238813 4 1536
+riscv 2-1.log commits 256 blocks 512 ops 1536
+2-2.log write 4 2 2115247 6 1508
+riscv 2-2.log commits 250 blocks 504 ops 1508
+3-1.log write 4 1 1263107 4 1536
+riscv 3-1.log commits 256 blocks 512 ops 1536
+3-2.log write 4 2 1049754 6 1532
+riscv 3-2.log commits 255 blocks 511 ops 1532

@@ -1,0 +1,12 @@
+riscv duplicate-write rejected
+riscv missing-ack rejected
+riscv wrong-status-id rejected
+riscv lost-slot rejected
+riscv partial-data rejected
+riscv early-second-ack rejected
+loongarch duplicate-write rejected
+loongarch missing-ack rejected
+loongarch wrong-status-id rejected
+loongarch lost-slot rejected
+loongarch partial-data rejected
+loongarch early-second-ack rejected
