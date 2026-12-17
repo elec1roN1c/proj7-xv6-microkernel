@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
 
 from service.check_ext2_read_route import Ext2Image
-from service.fat_snapshot import snapshot_fat
+from service.fat_snapshot import FatImage, snapshot_fat
 
 
 def snapshot(disk, path):
@@ -124,16 +124,25 @@ def check_create_exits(lines, dev, log, disk=None):
         tokens.add(token)
         active.add(new)
         fs = new
-    if dev == 2 and disk is not None:
-        snap = snapshot(disk, log.with_suffix(".ext2"))
-        block = snap.block_of(inode, 0)
-        if not block or f"route blk {writer} {blk} 2 2 {block} 1" not in first_write:
+    if dev in (2, 3) and disk is not None:
+        opcode = 4 if dev == 2 else 5
+        if dev == 2:
+            snap = snapshot(disk, log.with_suffix(".ext2"))
+            block = snap.block_of(inode, 0)
+        else:
+            path = log.with_suffix(".fat.gz")
+            snapshot_fat(disk, path)
+            fat = FatImage(path)
+            if fat.first(b"RT      BIN") != inode:
+                raise ValueError("wrong FAT32 inode after replacement")
+            block, _, _ = fat.locate(inode, 0)
+        if not block or f"route blk {writer} {blk} 2 {dev} {block} 1" not in first_write:
             raise ValueError("wrong first-write block")
         record, = [s for s in lines if s.startswith("route read ")]
         token = int(record.split()[-1])
         if (not 1 << 63 <= token < 1 << 64 or token in tokens or
-                events[-1] != f"route fs {fs} {app} 4 {inode} 0 8" or
-                record != f"route read {fs} {app} 4 {inode} 0 8 2 {token}" or
+                events[-1] != f"route fs {fs} {app} {opcode} {inode} 0 8" or
+                record != f"route read {fs} {app} {opcode} {inode} 0 8 {dev} {token}" or
                 any(s.startswith(f"route map {app} ") for s in lines)):
             raise ValueError("wrong logical read after replacement")
         print(f"create-exit inode {inode} first write {block} replacement {fs} token {token}")
