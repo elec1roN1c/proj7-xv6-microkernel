@@ -1,5 +1,11 @@
 # A · 内核、IPC 与联调
 
+## 12 月 17 日 · 目录抢占首写块与目录计数
+
+- `76a6505` 首写遇到并发 mkdir 抢占候选块时，两端均返回 -1。`807f15e` 仅在位图锁内证明冲突且无写入时重选一次，双端分项回归 30/30 通过。`e77ba81` 集成进一步在重选提交后终止服务，双端读回 race-ok!，没有重复写入。
+- 只读检查另发现目录数偏少。`2406610` 修正目录创建、回滚和释放计数。双端各通过创建及删除后的磁盘检查、首写与覆写专项。[含失败对照的证据](../../tests/evidence/proj7-a-fs-1217/collision.tar.gz)
+- 下一步验证 ext2 只读打开的目录搜索。创建、卸载与内部查询暂时保留原路径，防止服务回调自身。未合入 main。由 Codex 执行，个人复核另记。
+
 ## 12 月 17 日 · ext2 首写选块通过双端总验收
 
 - A 独立分支 `a-fs-user-routing`。生产提交 `fd465e9` 与联调 `bfde59c` 的 src 树相同。两端通过 `--ack --two-writers`，每端 42 条文件路由和 7 条 ELF 记录，另各拒绝 20 组 ext2 和 11 组 FAT32 错误记录。[复现与边界](../../tests/evidence/proj7-a-fs-1217/README.md) · [348 项集成证据](../../tests/evidence/proj7-a-fs-1217/allocation.tar.gz) · [108 项回归证据](../../tests/evidence/proj7-a-fs-1217/regression.tar.gz)

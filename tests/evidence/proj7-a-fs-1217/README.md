@@ -57,3 +57,9 @@ done
 ## 最终源码回归
 
 [回归包](regression.tar.gz) 中的 version 固定生产提交和源码树。解包后执行 `sha256sum -c manifest.sha256`，查看 summary.txt 与各项串口。按 `tests/run_all.sh` 的 22 个目标在独立导出目录分别执行 `make <目标>` 和 `make run`，另跑两端 `tests/block_svc/run.sh`、`tests/console_svc/run.sh`、`tests/service/run.sh` 和 `tests/full_usertests.sh`，30 个任务全部通过。完整用户测试每端 69 项。第一次在同一容器并发执行完整用户测试，RISC-V 结束时脚本清理了仍在运行的 LoongArch QEMU。该轮不计入，两端均采用独立容器的完整日志。这里逐项验收，没有把并行运行称为单次 make verify-all。
+
+## 并发选块与目录计数
+
+[对照与修正记录](collision.tar.gz) 解包后用 `sha256sum -c racegate.sha256` 验证。prerace 为 `76a6505` 旧版失败对照。测试在服务选块后暂缓其提交，让子进程执行真实 mkdir。两端原版均保护了目录，但写入返回 -1。自 `807f15e` 起，仅在分配锁内确认候选位已被占用、尚未写入任何字节时，允许同一份数据换一个 IPC 请求编号重新选块一次。第二次冲突直接失败，不能按超时或丢回复推断应重写。
+
+racegate 是 `e77ba81` 的双端集成。子进程创建目录占用 164，服务重新选择 165。测试在第二次提交后、回复前终止服务，换代后通过共享描述符追加叹号，重启读回 race-ok!。该阶段的只读磁盘检查暴露了目录计数偏少，保留失败日志。dircount 是 `2406610` 的双端修正专项，分配和释放目录 inode 时同步组描述符计数，包含创建失败回滚。两个架构分别检查创建后及删除后的分区，四次 e2fsck 均通过。
