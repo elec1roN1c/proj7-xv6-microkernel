@@ -45,7 +45,7 @@ python3 tests/console_svc/run_waiting.py loongarch /tmp/waiting-la
 ## 输出在途退出（issue #11）
 
 `run_inflight.py` 在临时副本中注入：服务写出 `KILLNOW` 前两个字节后退出，
-剩余字节留在内核环形缓冲，由新代补写。`coninflight` 同时用管道计数验证
+剩余字节留在内核环形缓冲，由新代补写。`consoletest inflight` 同时用管道计数验证
 独立进程在停机期间继续运行。
 
 ```sh
@@ -55,3 +55,13 @@ python3 tests/console_svc/run_inflight.py /tmp/c-inflight-la --arch loongarch
 
 断言：`svcconsole: inflight exit`、`KILLNOW`、`RECOVERED`、`coninflight: PASS`
 各一次，计数=64。
+
+## 等待输入期间换代
+
+`run_waitread.py` 前台运行 `consoletest waitread`，杀死控制台服务后子进程阻塞在
+`read(0)`；换代就绪后输入一行，要求等待者返回完整 `HELLO_INPUT`。
+
+```sh
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-rv --arch riscv
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-la --arch loongarch
+```

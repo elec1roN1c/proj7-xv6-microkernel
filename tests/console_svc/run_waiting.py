@@ -60,10 +60,10 @@ def main():
     rxr = rxw;""")
         replace_once(svc, "  switch(c){", "  if(c == '@')\n    exit(1);\n  switch(c){")
         replace_once(src / "kernel/console.c", "      sleep(&cons.r, &cons.lock);",
-                     r'''      if(strncmp(myproc()->name, "coninflight", 16) == 0)
+                     r'''      if(strncmp(myproc()->name, "consoletest", 16) == 0)
         printf("reader waiting\n");
       sleep(&cons.r, &cons.lock);''')
-        replace_once(src / "user/coninflight.c", r'  write(1, "KILLNOW\n", 8);',
+        replace_once(src / "user/consoletest.c", r'  write(1, "KILLNOW\n", 8);',
                      r'''  char line[8];
   if(read(0, line, sizeof(line)) != 3 || memcmp(line, "OK\n", 3) != 0)
     exit(1);

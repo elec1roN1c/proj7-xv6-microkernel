@@ -115,11 +115,25 @@ ext2 分支，发 IPC 前调用 `ext2_file_read_block`。
 
 [共同验收条件、排期与记录模板](next.md) · [#22 复审基准](../../tests/evidence/proj7-a-pr22-1215/README.md)
 
+## 2026-12-13 · 等待输入期间控制台换代
+
+补充 A 要求的“等待输入期间退出、等待者返回”：`consoletest waitread` 在前台杀死控制台
+服务，子进程阻塞在 `read(0)`；换代就绪后输入一行，等待者返回完整
+`HELLO_INPUT`。另一子场景由 `consoletest inflight` 覆盖输出在途退出与独立计数。
+
+双架构结果：旧/新 PID 均为 4→10，等待者均返回 `HELLO_INPUT`。串口在
+[证据目录](../../tests/evidence/proj7-c-console-full/README.md)。
+
+```sh
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-rv --arch riscv
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-la --arch loongarch
+```
+
 ## 2026-12-13 · 控制台输出在途退出与字节核对
 
 按 issue #11 追加要求补充在途退出验收：测试构建的 `svcconsole` 写出
 `KILLNOW` 前两个字节后退出，剩余字节留在内核环形缓冲，由新代恰好补写
-一次；`coninflight` 另用管道让独立子进程计数 64 次，验证停机期间其他
+一次；`consoletest inflight` 另用管道让独立子进程计数 64 次，验证停机期间其他
 任务继续运行。
 
 过程中发现并修复一个真实恢复缺陷：服务原先一次从环形缓冲读 64 字节到

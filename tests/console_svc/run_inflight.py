@@ -64,7 +64,7 @@ def main():
         )
 
         commands = snapshot / "commands.txt"
-        commands.write_text("coninflight\n")
+        commands.write_text("consoletest inflight\n")
 
         arches = ("riscv", "loongarch") if args.arch == "both" else (args.arch,)
         for arch in arches:

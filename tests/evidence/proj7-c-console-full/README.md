@@ -61,3 +61,20 @@ bash tests/console_svc/run.sh loongarch
   `printf`；用户 `write()` 在缓冲满时等待。
 - 输入在服务停机期间最多保留 16550 FIFO 的字节数，其余丢失；新代就绪
   后恢复正常。
+
+## 等待输入期间服务退出
+
+`run_waitread.py` 在前台运行 `consoletest waitread`：程序杀死控制台服务，子进程阻塞在
+`read(0)`；服务换代就绪后向串口输入一行，等待者必须返回该行完整字节。
+
+| 架构 | 旧/新 PID | 等待者返回 |
+|---|---|---|
+| RISC-V | 4 → 10 | `HELLO_INPUT` |
+| LoongArch | 4 → 10 | `HELLO_INPUT` |
+
+串口：[RISC-V](riscv-waitread.txt) · [LoongArch](loongarch-waitread.txt)
+
+```sh
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-rv --arch riscv
+python3 tests/console_svc/run_waitread.py /tmp/c-wait-la --arch loongarch
+```
