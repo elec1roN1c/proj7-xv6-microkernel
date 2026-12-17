@@ -4,6 +4,7 @@ import io
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -104,6 +105,17 @@ def first_allocation(arch, src, out):
             plans != [(owner, 8, old, old)] + [(inode, i, new, bad) for i, bad in
                       enumerate((0, 2, old, new | (1 << 32)), 1)] + [(inode, 8, new, new)]):
         raise ValueError("first allocation or injected addresses disagree with the image")
+    bitmap, = struct.unpack_from("<I", part, 2048)
+    for block, data in ((old, b"seedDATA"), (new, b"NEXTDATA")):
+        bit = block - 1
+        if not part[bitmap * 1024 + bit // 8] & (1 << (bit % 8)):
+            raise ValueError("new block is free in the stopped partition")
+        if part[block*1024:(block+1)*1024] != data.ljust(1024, b"\0"):
+            raise ValueError("bad payload or nonzero padding")
+        writes = [l for l in lines if l.startswith("route blk ") and
+                  l.split()[4:] == ["2", "2", str(block), "1"]]
+        if len(writes) != 1:
+            raise ValueError("expected one data-block write per first allocation")
     rejected = lines[lines.index("claim begin"):lines.index("claim rejected")]
     if any(l.startswith("route blk ") and l.split()[4] == "2" for l in rejected):
         raise ValueError("block write during a rejected allocation")

@@ -3,6 +3,8 @@ import csv
 from pathlib import Path
 import sys
 
+from check_ext2_read_route import Ext2Image
+
 out = Path(sys.argv[1])
 with (out / "routes.csv").open() as table:
     rows = list(csv.DictReader(table))
@@ -61,6 +63,13 @@ for dev, backend in enumerate(("xv6", "ext2", "fat32"), 1):
                 all(line.startswith(f"route blk {fs} {blk} 2 {dev} ") and line.endswith(" 1")
                     and lines.index(line) > index for line in writes),
                 f"{label} missing or misattributed writes")
+        if backend == "ext2" and phase == "first-write":
+            volume = Ext2Image((out / "kernel-route-ext2-cold.ext2").read_bytes())
+            target = volume.block_of(int(inode), 0)
+            claim = f"route claim {fs} {token.split()[2]} {target}"
+            require(target and lines[index+1] == claim and
+                    writes.count(f"route blk {fs} {blk} 2 2 {target} 1") == 1,
+                    "expected a matching ext2 proposal and a single data-block write")
         print(f"{label} PASS, op {op}, PID {app} -> {fs} -> {blk}, device {dev}, writes {len(writes)}")
     for boot in ("seed-only", "seed-cold"):
         seed = (out / f"kernel-{backend}-{boot}.txt").read_text()
