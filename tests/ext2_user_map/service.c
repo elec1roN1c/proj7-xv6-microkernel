@@ -44,7 +44,7 @@ ipc_recv(struct ipc_msg *m)
 int
 ipc_data(struct ipc_msg *m, void *data, int len)
 {
-  if(sent.op == SVC_FS_LOOKUP_EXT2){
+  if(sent.op == SVC_FS_LOOKUP_EXT2 || sent.op == SVC_FS_LOOKUP_FAT32){
     assert(++transfers == 1 && len == DIRSIZ);
     memmove(data, expected, DIRSIZ);
     return 0;
@@ -144,6 +144,62 @@ allocation_checks(uchar *di)
 }
 
 static void
+check_fat_lookup(long result)
+{
+  static const char query[DIRSIZ] = "ab";
+  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 8, 37, SVC_FS_LOOKUP_FAT32, {2, 0, 3, 0}};
+  expected = query;
+  transfers = reads = 0;
+  if(setjmp(done) == 0)
+    service_main();
+  assert(transfers == 1 && reply.token == sent.token);
+  assert(reply.op == (result < 0 ? IPC_OP_ERROR : SVC_FS_LOOKUP_FAT32));
+  if(result >= 0)
+    assert(reply.args[3] == result);
+}
+
+static void
+fat_directory_checks(void)
+{
+  // Start an LFN at the end of cluster 2, finish in nonadjacent cluster 7.
+  uchar *lfn = disk[2] + 480, *entry = disk[4] + 512;
+  memset(disk[2], 0, 512);
+  memset(entry, 0, 512);
+  for(int i = 0; i < 480; i += 32)
+    disk[2][i] = 0xe5;
+  lfn[0] = 0x41;
+  lfn[1] = 'A';
+  lfn[3] = 'b';
+  lfn[11] = 0x0f;
+  lfn[13] = 84; // checksum of the padded short name OTHER
+  memmove(entry, "OTHER      ", 11);
+  entry[26] = 9;
+  check_fat_lookup((9L << 32) | 4608);
+  memmove(entry + 32, "AB         ", 11);
+  entry[32 + 26] = 10;
+  check_fat_lookup((10L << 32) | 4640); // exact short name wins
+  entry[32] = 0xe5;
+  check_fat_lookup((9L << 32) | 4608);
+  lfn[13]++;
+  check_fat_lookup(0);
+  lfn[13]--;
+  for(int i = 0; i < 5; i++){
+    lfn[0] = (uchar[]){0x40, 0x55, 0xc1, 0xe5, 1}[i];
+    check_fat_lookup(0);
+  }
+  lfn[0] = 0x41;
+  for(int i = 0; i < 4; i++){
+    fail_block = (uint[]){0, 1, 2, 4}[i];
+    check_fat_lookup(-1);
+  }
+  fail_block = 64;
+  put32(disk[1] + 8, 2);
+  check_fat_lookup(-1);
+  put32(disk[1] + 8, 0x0fffffff);
+  check_fat_lookup(0);
+}
+
+static void
 fat32_checks(void)
 {
   uchar *boot = disk[0];
@@ -198,6 +254,8 @@ fat32_checks(void)
   put32(boot + 36, 1);
   boot[510] = 0;
   check(m, 0);
+  boot[510] = 0x55;
+  fat_directory_checks();
 }
 
 int
@@ -313,6 +371,6 @@ main(void)
   m = (struct ipc_msg){IPC_TOKEN_KERNEL | 2, 37, 2, {23, 1, 3, 0}};
   check(m, "tar");
   fat32_checks();
-  printf("svcfs: PASS (ext2 double indirection, allocation, directory entries, FAT32 chain, holes, errors)\n");
+  printf("svcfs: PASS (ext2 double indirection, allocation, directory entries, FAT32 chain and LFN, holes, errors)\n");
   return 0;
 }
