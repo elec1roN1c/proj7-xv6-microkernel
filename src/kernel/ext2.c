@@ -354,7 +354,7 @@ ext2_clear_bit(uchar *buf, uint bit)
   buf[bit / 8] &= ~(1 << (bit % 8));
 }
 
-static uint
+static int
 ext2_claim_block(struct ext2_fs *fs, uint wanted, char *initial, uint count)
 {
   struct buf *bp, *dbp;
@@ -372,8 +372,14 @@ ext2_claim_block(struct ext2_fs *fs, uint wanted, char *initial, uint count)
   // For service-selected first writes, inspect only the supplied bit.
   // An occupied candidate must not silently turn into another allocation.
   i = wanted ? wanted - start : 0;
-  if(wanted && i < nblocks)
+  if(wanted && i < nblocks){
+    if(ext2_test_bit(bitmap, i)){
+      brelse(bp);
+      releasesleep(&fs->lock);
+      return EXT2_RESELECT;
+    }
     nblocks = i + 1;
+  }
   for(; i < nblocks; i++){
     if(!ext2_test_bit(bitmap, i)){
       ext2_set_bit(bitmap, i);
@@ -1115,7 +1121,10 @@ ext2_first_write(struct inode *ip, uint target, char *bytes, uint count)
       return -1;
     return ext2_writei(ip, 0, (uint64)bytes, 0, count);
   }
-  if(ext2_claim_block(fs, target, bytes, count) != target)
+  int claimed = ext2_claim_block(fs, target, bytes, count);
+  if(claimed == EXT2_RESELECT)
+    return EXT2_RESELECT;
+  if(claimed != target)
     return -1;
   ip->addrs[0] = target;
   ip->size = count;

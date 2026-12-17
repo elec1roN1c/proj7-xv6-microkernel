@@ -285,7 +285,7 @@ write_empty_file(struct inode *ip, uint count, uint target)
   }
   iunlock(ip);
   end_op();
-  return result > 0 ? result : -1;
+  return result > 0 || result == EXT2_RESELECT ? result : -1;
 }
 
 static int
@@ -690,6 +690,13 @@ dispatch_write(struct file *file, uint64 addr, uint count, int op, uint a, uint 
   if(!count || count > BSIZE || copyin(myproc()->pagetable, data, addr, count) < 0)
     return -1;
   int result = dispatch_mutation(file->ip, op, a, b, data, count, permitted);
+  // mkdir can allocate between the service scan and bitmap lock. Only
+  // a proven collision may resubmit the same bytes with a fresh token.
+  if(op == SVC_FS_FIRST_WRITE && a == EXT2DEV && result == EXT2_RESELECT){
+    result = dispatch_mutation(file->ip, op, a, b, data, count, permitted);
+    if(result == EXT2_RESELECT)
+      return -1;
+  }
   if(result > 0)
     file->off += result;
   return result;

@@ -18,6 +18,39 @@
 #endif
 
 extern uint64 __real_sys_fs_write_request(void);
+extern uint64 __real_sys_mkdir(void);
+
+// Test-only rendezvous. Force the real mkdir to consume the selected block
+// between svcfs reading the bitmap and the kernel accepting the first write.
+static int stage;
+
+static void
+barrier(int publish, int wait_for)
+{
+  acquire(&tickslock);
+  if(publish)
+    stage = publish;
+  uint start = ticks;
+  while(stage < wait_for){
+    if(ticks - start > 100)
+      panic("claim rendezvous");
+    sleep(&ticks, &tickslock);
+  }
+  release(&tickslock);
+}
+
+uint64
+__wrap_sys_mkdir(void)
+{
+  char path[MAXPATH];
+  if(argstr(0, path, MAXPATH) < 0 || strncmp(path, "/mnt/race", MAXPATH))
+    return __real_sys_mkdir();
+  barrier(0, 1);
+  uint64 result = __real_sys_mkdir();
+  printf("claim mkdir %d %d\n", myproc()->pid, (int)result);
+  barrier(2, 0);
+  return result;
+}
 
 uint64
 __wrap_sys_fs_write_request(void)
@@ -30,6 +63,12 @@ __wrap_sys_fs_write_request(void)
   if(msg.op == SVC_FS_FIRST_WRITE && msg.args[0] == EXT2DEV){
     static uint64 owned;
     uint64 original = msg.args[3];
+    if(msg.args[2] == 7){
+      static int attempts;
+      printf("claim attempt %d %lu %lu %lu\n", ++attempts, msg.token, msg.args[1], original);
+      if(attempts == 1)
+        barrier(1, 2);
+    }
     if(msg.args[2] == 8)
       owned = original;
     else if(msg.args[2] >= 1 && msg.args[2] <= 4){

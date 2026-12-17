@@ -8,6 +8,10 @@ struct inode;
 struct mount;
 struct stat;
 
+// Internal-only. The requested first block was occupied under the bitmap
+// lock and no state was changed. Never infer this result from a reply.
+#define EXT2_RESELECT (-4)
+
 enum fs_type {
   FS_NONE = 0,
   FS_XV6 = 1,

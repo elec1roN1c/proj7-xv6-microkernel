@@ -84,6 +84,38 @@ def trial(arch, src, out, mode, observed, backend):
     print(f"{arch} {case.name}: PASS, {backend} block {block}", flush=True)
 
 
+def allocation_race(arch, src, out):
+    image = out / "race.img"
+    shutil.copyfile(src / "fs.img", image)
+    with Guest(arch, src / "kernel/kernel-overwrite", image, out / "race.log", cpus=3) as g:
+        g.wait_for(b"\n$ ")
+        g.shell("mkdir /mnt")
+        shell(g, "mount ext2 /mnt", "mount: ext2 on /mnt dev 2")
+        lines = shell(g, "ext2overwrite race 0 2", "ext2overwrite: PASS")
+    with Guest(arch, src / "kernel/kernel", image, out / "race-cold.log", cpus=3) as g:
+        mounted(g, "ext2", 2)
+        cold = shell(g, "ext2overwrite racecold 0 2", "ext2overwrite: PASS")
+    with image.open("rb") as f:
+        f.seek(2000 * 1024)
+        part = f.read(4096 * 1024)
+    (out / "race.ext2").write_bytes(part)
+    disk = Ext2Image(part)
+    attempts = [l for l in lines if l.startswith("claim attempt ")]
+    mkdir, = [l for l in lines if l.startswith("claim mkdir ")]
+    directory, = [int(l.split()[2]) for l in cold if l.startswith("claim directory ")]
+    first, last = attempts
+    a, token, ino, stolen = map(int, first.split()[2:])
+    b, retry, same, actual = map(int, last.split()[2:])
+    pos = disk.inode_table * disk.block_size + (directory - 1) * disk.inode_size
+    if ((a, b) != (1, 2) or not lines.index(first) < lines.index(mkdir) < lines.index(last)
+            or not mkdir.endswith(" 0") or ino != same or token == retry
+            or min(token, retry) < 1 << 63 or stolen == actual or disk.block_of(ino, 0) != actual
+            or struct.unpack_from("<I", part, pos + 40)[0] != stolen):
+        raise ValueError("failed to prove allocation collision and fresh retry")
+    image.unlink()
+    print(f"{arch} claim race PASS directory={stolen} file={actual} fresh token, cold reboot")
+
+
 def first_allocation(arch, src, out):
     image = out / "claim.img"
     shutil.copyfile(src / "fs.img", image)
@@ -102,8 +134,9 @@ def first_allocation(arch, src, out):
     inode, _, new, _ = plans[-1]
     if (old == new or not old or not new or owner == inode or
             disk.block_of(owner, 0) != old or disk.block_of(inode, 0) != new or
-            plans != [(owner, 8, old, old)] + [(inode, i, new, bad) for i, bad in
-                      enumerate((0, 2, old, new | (1 << 32)), 1)] + [(inode, 8, new, new)]):
+            plans != [(owner, 8, old, old), (inode, 1, new, 0), (inode, 2, new, 2),
+                      (inode, 3, new, old), (inode, 3, new, old),  # one bounded retry
+                      (inode, 4, new, new | (1 << 32)), (inode, 8, new, new)]):
         raise ValueError("first allocation or injected addresses disagree with the image")
     bitmap, = struct.unpack_from("<I", part, 2048)
     for block, data in ((old, b"seedDATA"), (new, b"NEXTDATA")):
@@ -151,6 +184,7 @@ def main():
                             f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-overwrite", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         if args.backend == "ext2":
+            allocation_race(args.arch, src, out)
             first_allocation(args.arch, src, out)
         trial(args.arch, src, out, mode=0, observed=False, backend=args.backend)
         for mode in (0, 1, 2, 3, 4):
