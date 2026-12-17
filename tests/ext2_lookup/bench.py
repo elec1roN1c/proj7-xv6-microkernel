@@ -41,11 +41,13 @@ def measure(g, stream, case):
             before["wr_operations"], after["wr_operations"])
 
 
-def build(work, out, arch, label, sha):
+def build(work, out, arch, label, sha, instrument=None):
     tree = subprocess.check_output(["git", "archive", sha, "src"])
     with tarfile.open(fileobj=io.BytesIO(tree)) as t:
         t.extractall(work / label, filter="data")
     src = work / label / "src"
+    if instrument:
+        instrument(src, label)
     make = ["make", "-j4", "-f", "Makefile", "-f", str(HERE / "test.mk"), f"ARCH={arch}"]
     with (out / f"{label}.build").open("wb") as log:
         subprocess.run([*make, "kernel/kernel"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
@@ -55,6 +57,26 @@ def build(work, out, arch, label, sha):
             fixture(src)
             subprocess.run([*make, "fs.img"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
     return src / "kernel/kernel"
+
+
+def trial(work, out, arch, i, label, kernel, image, image_hash, cases):
+    log, disk = out / f"{i}-{label}.log", work / "run.img"
+    sock = work / f"{i}-{label}.sock"
+    shutil.copyfile(image, disk)
+    require(digest(disk) == image_hash, log)
+    with Guest(arch, kernel, disk, log, cpus=1, qmp=sock) as g:
+        g.wait_for(b"\n$ ")
+        for backend, path, dev in (("ext2", "/mnt", 2), ("fat32", "/fat", 3)):
+            g.shell(f"mkdir {path}")
+            response = g.shell(f"mount {backend} {path}")
+            require(f"mount: {backend} on {path} dev {dev}".encode() in response, log)
+        with socket.socket(socket.AF_UNIX) as client:
+            client.connect(str(sock))
+            with client.makefile("rwb", buffering=0) as stream:
+                require("QMP" in json.loads(stream.readline()), log)
+                request(stream, "qmp_capabilities")
+                for case in cases:
+                    yield (i, label, case, COUNT, *measure(g, stream, case))
 
 
 def main():
@@ -82,24 +104,9 @@ def main():
             cases = list(CASES)
             cases = cases[i % 3:] + cases[:i % 3]
             for label in (("after", "before") if i % 2 else ("before", "after")):
-                log, disk = out / f"{i}-{label}.log", work / "run.img"
-                sock = work / f"{i}-{label}.sock"
-                shutil.copyfile(image, disk)
-                require(digest(disk) == hashes["image"], log)
-                with Guest(args.arch, kernels[label], disk, log, cpus=1, qmp=sock) as g:
-                    g.wait_for(b"\n$ ")
-                    for backend, path, dev in (("ext2", "/mnt", 2), ("fat32", "/fat", 3)):
-                        g.shell(f"mkdir {path}")
-                        response = g.shell(f"mount {backend} {path}")
-                        require(f"mount: {backend} on {path} dev {dev}".encode() in response, log)
-                    with socket.socket(socket.AF_UNIX) as client:
-                        client.connect(str(sock))
-                        with client.makefile("rwb", buffering=0) as stream:
-                            require("QMP" in json.loads(stream.readline()), log)
-                            request(stream, "qmp_capabilities")
-                            for case in cases:
-                                rows.append((i, label, case, COUNT, *measure(g, stream, case)))
-                                print(args.arch, *rows[-1], flush=True)
+                for row in trial(work, out, args.arch, i, label, kernels[label], image, hashes["image"], cases):
+                    rows.append(row)
+                    print(args.arch, *row, flush=True)
     with (out / "samples.csv").open("w") as f:
         writer = csv.writer(f)
         writer.writerow(("pair", "version", "backend", "calls", "host_ns", "reads_before", "reads_after",
