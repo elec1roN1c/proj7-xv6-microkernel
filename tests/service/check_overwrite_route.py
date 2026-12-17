@@ -38,7 +38,7 @@ def check(backend, dev, name, sizes, read_phase):
         for w in v1_lines:
             if len(w) >= 10 and w[4] == "4" and w[8] == str(dev):
                 inum, off = int(w[5]), int(w[6])
-                maps.append((str(image.block_of(inum, off)), str(off % 1024)))
+                maps.append((image.block_of(inum, off), off % 1024, inum, off))
         require(lines[0] == f"route map {app} {inum} {off} {maps[0][0]}", "write mapping mismatch")
         lines = lines[1:]
     else:
@@ -48,18 +48,19 @@ def check(backend, dev, name, sizes, read_phase):
         for line in reads:
             if line.startswith(f"route fs {actors[1]} {actors[0]} 5 {first} "):
                 block, start, _ = image.locate(first, int(line.split()[6]))
-                maps.append((str(block), str(start)))
-    require(rc == sum(sizes) and len(lines) == 3 * len(sizes) and len(maps) >= len(sizes),
+                maps.append((block, start, first, int(line.split()[6])))
+    require(rc == sum(sizes) and len(lines) == 4 * len(sizes) and len(maps) >= len(sizes),
             f"{backend} {name} lacks matched token, receipt and target write")
-    op = 0x4605 if dev == 2 else 0x4606
+    op = 0x4609 if dev == 2 else 0x460a
     tokens = set()
     for i, size in enumerate(sizes):
-        token, request, completion = lines[3*i:3*i+3]
-        block, start = maps[i]
+        token, request, proposal, completion = lines[4*i:4*i+4]
+        block, start, inode, off = maps[i]
         require(token.startswith("route token ") and int(token.split()[2]) >= 1 << 63
                 and token not in tokens, f"bad or repeated token {token}")
         tokens.add(token)
-        require(request == f"route fs {fs} {app} {op} {block} {start} {size}" and
+        require(request == f"route fs {fs} {app} {op} {inode} {off} {size}" and
+                proposal == f"route target {fs} {token.split()[2]} {block * 1024 + start}" and
                 completion == f"route blk {fs} {blk} 2 {dev} {block} 1",
                 f"{backend}: wrong write request or completion for {block}+{start}")
     if name == "overwrite":
