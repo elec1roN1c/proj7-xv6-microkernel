@@ -2,6 +2,22 @@
 
 **集成检出 [8bb9e61](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/8bb9e61489290c6968fa5e618fa6df348cc10e3e)** 使用默认配置和 `proj7-xv6-dev:baseline`。RISC-V、LoongArch 均在三核 QEMU 上跑通 `--ack --two-writers`。主线仍为 `2d5310e`。本轮结果针对集成分支，不能直接当作原始 PR 已全部通过。
 
+## 完整回归
+
+[完整回归包](verify.tar.gz) 包含总输出 `verify.txt`、提交及源码树标识 `versions.txt` 和 30 份测试日志。解包后运行 `sha256sum -c verify.sha256`，实测 32 项全部一致。
+
+从 `cc35435` 导出的干净目录运行 `make verify-all`，基础回归合计 22/22，含两端各 1 MiB 持久化读回。两端块服务和控制台全部通过。RISC-V、LoongArch 完整 `usertests` 各 69 个不同用例全部通过，含最后 6 个慢测试。汇总输出以 `verify-all: ALL GREEN` 结束。
+
+在项目开发容器的仓库根目录可复现这一轮。
+
+```sh
+full=$(mktemp -d)
+git archive cc35435 | tar -x -C "$full"
+(cd "$full" && make verify-all)
+```
+
+核对 `cc35435` 到 `8bb9e61` 的差异，生产源码、构建入口和完整回归所用脚本均未变化。`make verify-all` 不覆盖下文的三方集成专项，后者在加强测试的 `8bb9e61` 单独执行。
+
 ## 复审及取舍
 
 - [B 的 #23](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/23#pullrequestreview-6383483977) 固定 `9f712b8`，与 [A 的 #26](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/26) `fed04fb` 一起启用 op 4。正式请求、宿主服务分发和三类反例均通过。原探针只打印 op 4，无法单独证明越过 268 KiB 后的取块。已要求 B 补证据并独立复跑 A 的专项。未开 `--preview`。
