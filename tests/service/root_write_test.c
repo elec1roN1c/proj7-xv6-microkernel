@@ -61,6 +61,13 @@ fs_create_file(struct inode *dp, char *name)
 }
 
 int
+ext2_first_write(struct inode *ip, uint target, char *bytes, uint count)
+{
+  check(0, "unexpected ext2 allocation during root recovery");
+  return -1;
+}
+
+int
 block_write_bytes(uint dev, uint off, uchar *src, uint n)
 {
   check(0, "root writes must never use the mounted volume write path");

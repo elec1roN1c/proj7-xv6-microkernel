@@ -31,7 +31,32 @@ main(int argc, char **argv)
   int mode = atoi(argv[2]);
   check(mode >= 0 && mode <= 4, "mode");
   const char *expected[] = {"NEXTDATA", "seedDATA", "seNEXTTA", "seedDATA", "seedDATA"};
-  if(strcmp(argv[1], "seed") == 0){
+  if(strcmp(argv[1], "claim") == 0){
+    int fd = open(path, O_CREATE | O_RDWR);
+    check(fd >= 0 && write(fd, "seedDATA", 8) == 8 && close(fd) == 0, "owner");
+    fd = open("/mnt/claim.bin", O_CREATE | O_RDWR);
+    int alias = dup(fd);
+    check(fd >= 0 && alias >= 0, "empty file");
+    printf("claim begin\n");
+    for(int i = 1; i <= 4; i++){
+      struct stat st;
+      check(write(alias, "WRONG", i) == -1 && fstat(fd, &st) == 0 && !st.size,
+            "invalid first target");
+    }
+    printf("claim rejected\n");
+    check(write(fd, "NEXTDATA", 8) == 8, "correct first target");
+    char byte;
+    check(read(alias, &byte, 1) == 0 && close(fd) == 0 && close(alias) == 0, "claim alias");
+  } else if(strcmp(argv[1], "check") == 0){
+    int fd = open(path, O_RDONLY);
+    check(fd >= 0, "owner reopen");
+    bytes(fd, "seedDATA", 8);
+    close(fd);
+    fd = open("/mnt/claim.bin", O_RDONLY);
+    check(fd >= 0, "new file reopen");
+    bytes(fd, "NEXTDATA", 8);
+    close(fd);
+  } else if(strcmp(argv[1], "seed") == 0){
     int fd = open(path, O_CREATE | O_WRONLY);
     check(fd >= 0 && write(fd, "seedDATA", 8) == 8 && close(fd) == 0, "seed");
   } else if(strcmp(argv[1], "write") == 0){

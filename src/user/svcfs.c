@@ -99,16 +99,13 @@ disk_u32(uint pos)
   return disk_u16(pos) | (disk_u16(pos + 2) << 16);
 }
 
+// Return the inode's offset in block.data, which the caller must decode
+// before fetching any other block.
 static int
-map_ext2(struct ipc_msg *request, uint *position)
+ext2_inode(uint64 inum, uint *limit, uint *bitmap)
 {
-  uint64 inum = request->args[0], offset = request->args[1];
-  uint64 len = request->args[2];
-  if(request->args[3] != EXT2DEV || !inum ||
-     offset / BSIZE >= NDIRECT + NINDIRECT + NINDIRECT * NINDIRECT ||
-     !len || len > BSIZE - offset % BSIZE)
+  if(!inum)
     return -1;
-
   // The mounted volume uses 1 KiB blocks and one block group.
   if(fs_read_block(1, block.data, EXT2DEV) < 0)
     return -1;
@@ -124,6 +121,8 @@ map_ext2(struct ipc_msg *request, uint *position)
 
   if(fs_read_block(first + 1, block.data, EXT2DEV) < 0)
     return -1;
+  *limit = blocks;
+  *bitmap = disk_u32(0);
   uint table = disk_u32(8); // bg_inode_table
   if(table <= first + 1 || table >= blocks ||
      (uint64)inodes * stride > (uint64)(blocks - table) * BSIZE)
@@ -131,8 +130,47 @@ map_ext2(struct ipc_msg *request, uint *position)
   uint64 pos = (uint64)table * BSIZE + (inum - 1) * stride;
   if(fs_read_block(pos / BSIZE, block.data, EXT2DEV) < 0)
     return -1;
-  uint base = pos % BSIZE, size = disk_u32(base + 4);
-  if((disk_u16(base) & 0xf000) != 0x8000 || offset >= size || len > size - offset)
+  uint base = pos % BSIZE;
+  if((disk_u16(base) & 0xf000) != 0x8000)
+    return -1;
+  return base;
+}
+
+static uint
+ext2_first_target(uint64 inum)
+{
+  uint blocks, bitmap;
+  int base = ext2_inode(inum, &blocks, &bitmap);
+  if(base < 0 || disk_u32(base + 4))
+    return 0;
+  uint existing = disk_u32(base + 40);
+  if(existing)
+    return existing < blocks ? existing : 0;
+  if(bitmap <= 2 || bitmap >= blocks || fs_read_block(bitmap, block.data, EXT2DEV) < 0)
+    return 0;
+  // Bit zero represents s_first_data_block (1 on this volume).
+  for(uint i = 0; i < blocks - 1; i++)
+    if(!(block.data[i / 8] & (1 << (i % 8))))
+      return i + 1;
+  return 0;
+}
+
+static int
+map_ext2(struct ipc_msg *request, uint *position)
+{
+  uint64 inum = request->args[0], offset = request->args[1];
+  uint64 len = request->args[2];
+  if(request->args[3] != EXT2DEV || !inum ||
+     offset / BSIZE >= NDIRECT + NINDIRECT + NINDIRECT * NINDIRECT ||
+     !len || len > BSIZE - offset % BSIZE)
+    return -1;
+
+  uint blocks, bitmap;
+  int base = ext2_inode(inum, &blocks, &bitmap);
+  if(base < 0)
+    return -1;
+  uint size = disk_u32(base + 4);
+  if(offset >= size || len > size - offset)
     return -1;
 
   uint index = offset / BSIZE;
@@ -260,7 +298,15 @@ main(void)
          !request.args[1] || !len || len > BSIZE ||
          (request.op == SVC_FS_CREATE && len != DIRSIZ))
         request.op = IPC_OP_ERROR;
-      else
+      else if(request.op == SVC_FS_FIRST_WRITE && dev == EXT2DEV){
+        uint target = ext2_first_target(request.args[1]);
+        if(!target)
+          request.op = IPC_OP_ERROR;
+        else {
+          request.args[3] = target;
+          request.args[3] = (long)fs_write_request(&request);
+        }
+      } else
         request.args[3] = (long)fs_write_request(&request);
     } else if(request.op == SVC_FILE_WRITE ||
               request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){

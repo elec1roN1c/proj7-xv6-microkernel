@@ -143,6 +143,7 @@ void            vfs_stati(struct inode*, struct stat*);
 void            vfs_itrunc(struct inode*);
 
 // ext2.c
+int             ext2_first_write(struct inode*, uint, char*, uint);
 struct fs_ops*  ext2_get_fs_ops(void);
 
 // fat32.c

@@ -355,7 +355,7 @@ ext2_clear_bit(uchar *buf, uint bit)
 }
 
 static uint
-ext2_alloc_block(struct ext2_fs *fs)
+ext2_claim_block(struct ext2_fs *fs, uint wanted, char *initial, uint count)
 {
   struct buf *bp, *dbp;
   uchar *bitmap;
@@ -369,7 +369,12 @@ ext2_alloc_block(struct ext2_fs *fs)
   start = fs->sb.s_first_data_block;
   nblocks = ext2_min(fs->sb.s_blocks_per_group,
                      fs->sb.s_blocks_count - start);
-  for(i = 0; i < nblocks; i++){
+  // For service-selected first writes, inspect only the supplied bit.
+  // An occupied candidate must not silently turn into another allocation.
+  i = wanted ? wanted - start : 0;
+  if(wanted && i < nblocks)
+    nblocks = i + 1;
+  for(; i < nblocks; i++){
     if(!ext2_test_bit(bitmap, i)){
       ext2_set_bit(bitmap, i);
       blockno = start + i;
@@ -383,6 +388,8 @@ ext2_alloc_block(struct ext2_fs *fs)
       ext2_write_group(fs);
       dbp = bread(fs->dev, blockno);
       memset(dbp->data, 0, BSIZE);
+      if(initial)
+        memmove(dbp->data, initial, count);
       bwrite(dbp);
       brelse(dbp);
       releasesleep(&fs->lock);
@@ -393,6 +400,12 @@ ext2_alloc_block(struct ext2_fs *fs)
   brelse(bp);
   releasesleep(&fs->lock);
   return 0;
+}
+
+static uint
+ext2_alloc_block(struct ext2_fs *fs)
+{
+  return ext2_claim_block(fs, 0, 0, 0);
 }
 
 static void
@@ -1083,6 +1096,35 @@ ext2_stati(struct inode *ip, struct stat *st)
   st->type = ip->type;
   st->nlink = ip->nlink;
   st->size = ip->size;
+}
+
+// Called with the empty file locked. Keep allocation, zero padding and
+// the initial payload in a single data-block write before publishing size.
+int
+ext2_first_write(struct inode *ip, uint target, char *bytes, uint count)
+{
+  struct ext2_fs *fs = ip->mnt->fs_private;
+  uint64 end = fs->gd.bg_inode_table +
+               ((uint64)fs->sb.s_inodes_count * fs->inode_size + BSIZE - 1) / BSIZE;
+  if(!count || count > BSIZE || ip->size || target < end ||
+     target >= fs->sb.s_blocks_count || target >= EXT2SIZE ||
+     target == fs->gd.bg_block_bitmap || target == fs->gd.bg_inode_bitmap)
+    return -1;
+  if(ip->addrs[0]){
+    if(ip->addrs[0] != target)
+      return -1;
+    return ext2_writei(ip, 0, (uint64)bytes, 0, count);
+  }
+  if(ext2_claim_block(fs, target, bytes, count) != target)
+    return -1;
+  ip->addrs[0] = target;
+  ip->size = count;
+  if(ext2_sync_inode(ip) < 0){
+    ip->size = ip->addrs[0] = 0;
+    ext2_free_block(fs, target);
+    return -1;
+  }
+  return count;
 }
 
 static void

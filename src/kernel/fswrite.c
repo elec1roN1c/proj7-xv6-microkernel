@@ -272,13 +272,17 @@ resolve_write(struct root_write *request, int op, long expected)
 }
 
 static int
-write_empty_file(struct inode *ip, uint count)
+write_empty_file(struct inode *ip, uint count, uint target)
 {
   int result = -1;
   begin_op_exclusive();
   ilock(ip);
-  if(ip->type == T_FILE && ip->size == 0)
-    result = vfs_writei(ip, 0, (uint64)snapshot, 0, count);
+  if(ip->type == T_FILE && ip->size == 0){
+    if(ip->fstype == FS_EXT2)
+      result = ext2_first_write(ip, target, snapshot, count);
+    else
+      result = vfs_writei(ip, 0, (uint64)snapshot, 0, count);
+  }
   iunlock(ip);
   end_op();
   return result > 0 ? result : -1;
@@ -290,7 +294,8 @@ accept_mutation(struct ipc_msg *msg)
   // Check the entire proposed address before consuming the one-shot payload.
   // Authenticate the original IPC envelope separately from the service output.
   uint64 target = 0;
-  if(msg->op == SVC_FS_WRITE_EXT2 || msg->op == SVC_FS_WRITE_FAT32){
+  int allocate = msg->op == SVC_FS_FIRST_WRITE && msg->args[0] == EXT2DEV;
+  if(allocate || msg->op == SVC_FS_WRITE_EXT2 || msg->op == SVC_FS_WRITE_FAT32){
     target = msg->args[3];
     msg->args[3] = 0;
   }
@@ -298,7 +303,8 @@ accept_mutation(struct ipc_msg *msg)
   if(!current.caller || current.caller != msg->sender || current.op != msg->op ||
      current.active || current.result != SVC_NOT_COMMITTED ||
      current.arg0 != msg->args[0] || current.arg1 != msg->args[1] ||
-     current.count != msg->args[2] || target != current.permitted ||
+     current.count != msg->args[2] ||
+     (allocate ? (!target || target >= EXT2SIZE) : target != current.permitted) ||
      kipc_accept_request(msg, snapshot, current.count) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
@@ -312,7 +318,7 @@ accept_mutation(struct ipc_msg *msg)
     created = fs_create_file(current.ip, snapshot);
     result = created ? 0 : -1;
   } else if(msg->op == SVC_FS_FIRST_WRITE){
-    result = write_empty_file(current.ip, current.count);
+    result = write_empty_file(current.ip, current.count, target);
   } else {
     result = block_write_bytes(current.ip->dev, target, (uchar *)snapshot, current.count);
     if(result != current.count)

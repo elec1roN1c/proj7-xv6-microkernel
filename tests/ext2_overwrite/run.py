@@ -12,6 +12,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
+from service.check_ext2_read_route import Ext2Image
 
 
 def shell(guest, command, expected):
@@ -82,6 +83,37 @@ def trial(arch, src, out, mode, observed, backend):
     print(f"{arch} {case.name}: PASS, {backend} block {block}", flush=True)
 
 
+def first_allocation(arch, src, out):
+    image = out / "claim.img"
+    shutil.copyfile(src / "fs.img", image)
+    with Guest(arch, src / "kernel/kernel-overwrite", image, out / "claim.log", cpus=3) as g:
+        g.wait_for(b"\n$ ")
+        g.shell("mkdir /mnt")
+        shell(g, "mount ext2 /mnt", "mount: ext2 on /mnt dev 2")
+        lines = shell(g, "ext2overwrite claim 0 2", "ext2overwrite: PASS")
+    with image.open("rb") as f:
+        f.seek(2000 * 1024)
+        part = f.read(4096 * 1024)
+    (out / "claim.ext2").write_bytes(part)
+    disk = Ext2Image(part)
+    plans = [tuple(map(int, l.split()[2:])) for l in lines if l.startswith("claim plan ")]
+    owner, _, old, _ = plans[0]
+    inode, _, new, _ = plans[-1]
+    if (old == new or not old or not new or owner == inode or
+            disk.block_of(owner, 0) != old or disk.block_of(inode, 0) != new or
+            plans != [(owner, 8, old, old)] + [(inode, i, new, bad) for i, bad in
+                      enumerate((0, 2, old, new | (1 << 32)), 1)] + [(inode, 8, new, new)]):
+        raise ValueError("first allocation or injected addresses disagree with the image")
+    rejected = lines[lines.index("claim begin"):lines.index("claim rejected")]
+    if any(l.startswith("route blk ") and l.split()[4] == "2" for l in rejected):
+        raise ValueError("block write during a rejected allocation")
+    with Guest(arch, src / "kernel/kernel", image, out / "claim-cold.log", cpus=3) as g:
+        mounted(g, "ext2", 2)
+        shell(g, "ext2overwrite check 0 2", "ext2overwrite: PASS")
+    image.unlink()
+    print(f"{arch} first allocation PASS: owner {old}, new {new}, four rejections, reboot")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=("riscv", "loongarch"))
@@ -106,6 +138,8 @@ def main():
             subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE / "route.mk"),
                             f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-overwrite", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+        if args.backend == "ext2":
+            first_allocation(args.arch, src, out)
         trial(args.arch, src, out, mode=0, observed=False, backend=args.backend)
         for mode in (0, 1, 2, 3, 4):
             trial(args.arch, src, out, mode, observed=True, backend=args.backend)
