@@ -1,0 +1,8 @@
+0+4 fs=6 op=4 fetch=[1, 2, 21, 164] io=[164]
+4+1017 fs=6 op=4 fetch=[1, 2, 21, 164] io=[]
+2048+1024 fs=6 op=4 fetch=[1, 2, 21] io=[]
+13312+1024 fs=10 op=4 fetch=[1, 2, 21, 167] io=[]
+274429+3 fs=10 op=4 fetch=[1, 2, 21, 167, 169] io=[]
+274432+5 fs=10 op=2 fetch=[172] io=[172]
+274437+1 fs=10 op=2 fetch=[172] io=[]
+PASS inode=15 snapshot=350d26660426da81e30de3f9d9a79527a2a8f44240a816c3e7474c2d69d662d2

@@ -1,5 +1,30 @@
 # C · 驱动与验证
 
+## 2026-12-17 · 在 8a279d0 补齐 A 要求的双架构独立证据
+
+按 A 对 PR #25 的第二轮复核，从 `a-three-way-1217` 的 `8a279d0`（合并我方
+`ff9ffe7`）重新独立跑了两端，不开 `--preview`，未改判定器：
+
+- `tests/ext2_user_map/run.py` + `tests/integration/check_ext2_boundary.py`：
+  RISC-V 与 LoongArch 均 `ordinary PASS`、`cold PASS`、`PASS inode=15`。
+  保留 `cold.txt`、`ext2.img`、`ext2.sha256`、`check-ext2-boundary.txt`
+  （`tests/evidence/proj7-c-ext2-route-proof/a8-map-{riscv,loongarch}/`）。
+  快照 SHA-256：RISC-V `350d2666…62d2`，LoongArch `dfb59b29…745d`。
+- `tests/exec_route/run.py`：两端均 `exec route PASS`；保留 `kernel-exec.log`
+  原始串口、同轮 `elf.ext2` 与 `elf.ext2.sha256`
+  （`a8-exec-{riscv,loongarch}/`）。实际停机分区 `elf.ext2` SHA-256：
+  RISC-V `f3214594…7f22`，LoongArch `042894c4…7a49`。
+
+关键偏移核对（两架构一致）：`274429+3` 为迁移范围内 `op=4` 逻辑读，
+服务经 inode 15/间接块 167 选中物理块 169，因前序 `zeros()` 已把该块读入
+缓存，本片无设备完成（`io=[]`）；`274432+5` 越过 274432 边界，内核仍映射
+`route map 9 15 274432 172 0`，`op=2` 读物理块 172 且发生冷读设备完成
+（`io=[172]`）；`274437+1` 同样 `op=2` 读块 172，为缓存命中（`io=[]`）。
+详细记录与复跑命令见[证据 README](../../tests/evidence/proj7-c-ext2-route-proof/README.md#9-2026-12-17-在-8a279d0-上的独立双架构证据)。
+
+本机 `github.com` git 协议暂不可达，`8a279d0` 提交对象与缺失 blob 按 GitHub
+API 取回后在本地复原并校验 SHA 一致。
+
 ## 2026-12-17 · 按 A 复审修正模式分流与顺序校验
 
 A 的复审指出：`check_ext2_read_route.py` 的 `old_mode` 未参与分流，默认入口

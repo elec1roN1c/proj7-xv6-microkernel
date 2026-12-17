@@ -180,3 +180,97 @@ A 复审发现 `old_mode` 未参与分流：默认会接受旧版记录，`--old
 | `exec_route` | PASS（164/168–170） | PASS（164/168–172） |
 
 输出在 `v1fix-*/`（快照压缩为 `.ext2.gz`）。
+
+## 9. 2026-12-17 在 8a279d0 上的独立双架构证据
+
+按 A 的 #25 第二轮复核，从 `a-three-way-1217` 的联调提交
+`8a279d0d058a3c703b0f85dfd7cecb39ca172829` 重新独立运行两端测试，全部
+不开 `--preview`。本次不修改已通过的判定器。
+
+本机 `github.com` 的 git 协议暂时不可达；用 GitHub API 按该提交 SHA 取回
+提交对象、树和缺失 blob 后在本地复原并校验 SHA 一致（`git cat-file -t` 与
+`git rev-parse 8a279d0` 均为该提交），测试在 detached worktree 中执行。
+
+### 9.1 ext2 映射边界测试（`tests/ext2_user_map` + `check_ext2_boundary.py`）
+
+命令（两架构各一次）：
+
+```sh
+python3 tests/ext2_user_map/run.py riscv 8a279d0 \
+  tests/evidence/proj7-c-ext2-route-proof/a8-map-riscv
+python3 tests/integration/check_ext2_boundary.py \
+  tests/evidence/proj7-c-ext2-route-proof/a8-map-riscv
+
+python3 tests/ext2_user_map/run.py loongarch 8a279d0 \
+  tests/evidence/proj7-c-ext2-route-proof/a8-map-loongarch
+python3 tests/integration/check_ext2_boundary.py \
+  tests/evidence/proj7-c-ext2-route-proof/a8-map-loongarch
+```
+
+结果：RISC-V `ordinary PASS` / `cold PASS` / `PASS inode=15`；LoongArch 同样
+`ordinary PASS` / `cold PASS` / `PASS inode=15`。每轮保留：
+
+- `cold.txt`：完整原始串口（含 `audit` 记录和 QEMU 命令行）；
+- `ext2.img`：停机后从 `fs.img` 偏移 2000 KiB 截取的 4096 KiB 分区快照；
+- `ext2.sha256`：该快照的 SHA-256；
+- `check-ext2-boundary.txt`：本轮 `check_ext2_boundary.py` 的输出；
+- `stat.txt`、`ordinary.txt`、`revision.txt`、`build.log`。
+
+| 架构 | ext2.img SHA-256 |
+|---|---|
+| RISC-V | `350d26660426da81e30de3f9d9a79527a2a8f44240a816c3e7474c2d69d662d2` |
+| LoongArch | `dfb59b2978e1028235615595415be63359b8ad84553a81d995632eeba31c745d` |
+
+检查输出（两架构一致）：
+
+```text
+0+4 fs=6 op=4 fetch=[1, 2, 21, 164] io=[164]
+4+1017 fs=6 op=4 fetch=[1, 2, 21, 164] io=[]
+2048+1024 fs=6 op=4 fetch=[1, 2, 21] io=[]
+13312+1024 fs=10 op=4 fetch=[1, 2, 21, 167] io=[]
+274429+3 fs=10 op=4 fetch=[1, 2, 21, 167, 169] io=[]
+274432+5 fs=10 op=2 fetch=[172] io=[172]
+274437+1 fs=10 op=2 fetch=[172] io=[]
+PASS inode=15 snapshot=...
+```
+
+#### 三个关键偏移的 op、目标块、设备完成与缓存命中
+
+| 读取 | 请求 op | 目标块 | 设备完成（`io`） | 缓存命中 |
+|---|---|---|---|---|
+| `274429+3`（迁移范围内） | `4`（`SVC_FS_READ_EXT2_LOGICAL`） | 服务按 inode 15 的间接表（块 167）定位到物理块 **169** | 本请求内无设备完成（`io=[]`） | 命中：紧随其前的 `zeros()` 已读到逻辑块 267，块 169 已在缓冲区缓存 |
+| `274432+5`（迁移边界外） | `2`（`SVC_FS_READ_EXT2`，内核保留映射） | 内核映射到物理块 **172**（逻辑块 268；`audit map 9 15 274432 172 0`） | 有：`audit io <token> 10 5 2 172`，冷读完成 | 未命中，触发一次块设备读 |
+| `274437+1`（同块尾字节） | `2`（内核保留映射） | 物理块 **172**（`audit map 9 15 274437 172 0`） | 本请求内无设备完成（`io=[]`） | 命中：复用上一请求已装入缓存的块 172 |
+
+结论：偏移 `< 274432`（268 个 1024 字节块）走 op 4 逻辑读，内核 `route map`
+零命中；偏移 `>= 274432` 仍走 op 2 映射读并作为正对照。两架构在块号、op
+切换点和缓存行为上一致。
+
+### 9.2 ELF 冷读与换代（`tests/exec_route`）
+
+命令：
+
+```sh
+python3 tests/exec_route/run.py riscv 8a279d0 \
+  tests/evidence/proj7-c-ext2-route-proof/a8-exec-riscv
+python3 tests/exec_route/run.py loongarch 8a279d0 \
+  tests/evidence/proj7-c-ext2-route-proof/a8-exec-loongarch
+```
+
+结果：RISC-V `8a279d0 riscv exec route PASS`；LoongArch
+`8a279d0 loongarch exec route PASS`。每轮保留 `kernel-exec.log` 原始串口、
+`kernel.log`、`prepare.log`、`elf.ext2`、`routes.csv`、`revision.txt`、
+`build.log`。`elf.ext2` 是写入完成、`prepare` 停机后、跟踪冷启动
+（`kernel-exec`）前从同一 `fs.img` 偏移 2000 KiB 截取的 4096 KiB 分区
+快照；其 SHA-256 为：
+
+| 架构 | elf.ext2 SHA-256（实际停机分区） |
+|---|---|
+| RISC-V | `f3214594a4096e41f8305b5c6fb3ded7ba1198c5759b820304cb1602427f7f22` |
+| LoongArch | `042894c49d88eeabf06afd39e34eec204937a0434153950ddba2cc623d1e7a49` |
+
+`/mnt/go` 冷启动和换代重放读到的数据块集合：RISC-V
+`[164, 168, 169, 170]`，LoongArch `[164, 168, 169, 170, 171, 172]`，
+与同轮 `elf.ext2` 的块布局一致；`routes.csv` 中 `/mnt/go` 的 `COLD`/`RETRY`
+行分别为 7/7 次读（RISC-V）与 9/9 次读（LoongArch），换代阶段服务从
+`fs 6` 依次到 `14`、`16`（两架构一致），均通过。
