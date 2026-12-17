@@ -80,8 +80,8 @@ def inspect(raw, backend, dev, boot, traced):
             raise ValueError("first write has no completed target-device write")
         if boot == "cold" and not sum(r[8] for r in rows):
             raise ValueError("cold run has no completed target-device read")
-        lookup = {"ext2": "6", "fat32": "7"}.get(backend)
-        if lookup and by_phase["reopen"][7] != lookup:
+        lookup = {"xv6": "8", "ext2": "8+6", "fat32": "8+7"}[backend]
+        if by_phase["reopen"][7] != lookup:
             raise ValueError(f"missing {backend} directory lookup")
         if backend == "xv6" and "READ" not in by_phase["read"][7].split("+"):
             raise ValueError("missing positive FS delivery control")
@@ -105,17 +105,14 @@ def check_create_exits(lines, dev, log, disk=None):
               if line.startswith(("route token ", "route fs ", "mutation "))]
     # After the first CREATE exit, open must see a miss. After the last
     # FIRST_WRITE exit it must find the new file via the replacement.
-    lookups = {}
-    if dev in (2, 3) and disk is not None:
-        if len(events) != 19:
-            raise ValueError(f"missing device {dev} namespace checks: {log}")
-        lookups[3] = events.pop(17)
-        lookups[0] = events.pop(4)
-    if len(events) != 17:
-        raise ValueError(f"expected four requests, exits and replacements, then a read: {log}")
+    # Archived v1 traces have no lookup records. New fixtures always pass a disk.
+    count = (1 if dev == 1 else 2) if disk is not None else 0
+    if len(events) != 17 + 2 * count:
+        raise ValueError(f"unexpected mutation or directory request count: {log}")
     tokens = set()
     for i, (op, result) in enumerate(((0x4607, -1), (0x4607, 0), (0x4608, -1), (0x4608, 8))):
-        token_line, request, cut, handoff = events[4*i:4*i+4]
+        token_line, request, cut, handoff = events[:4]
+        del events[:4]
         token = int(token_line.split()[-1])
         new = int(handoff.split()[-1])
         fields = request.split()
@@ -135,9 +132,13 @@ def check_create_exits(lines, dev, log, disk=None):
         tokens.add(token)
         active.add(new)
         fs = new
-        query = f"6 {parent} 1024 2" if dev == 2 else f"7 {parent} 0 3"
-        if i in lookups and lookups[i] != f"route fs {fs} {app} {query}":
-            raise ValueError(f"wrong lookup at replacement {i}: {log}")
+        if count and i in (0, 3):
+            queries = ["8 1 1024 1"]
+            if dev != 1:
+                queries.append(f"6 {parent} 1024 2" if dev == 2 else f"7 {parent} 0 3")
+            if events[:count] != [f"route fs {fs} {app} {q}" for q in queries]:
+                raise ValueError(f"wrong lookup at replacement {i}: {log}")
+            del events[:count]
     if dev in (2, 3) and disk is not None:
         opcode = 4 if dev == 2 else 5
         if dev == 2:

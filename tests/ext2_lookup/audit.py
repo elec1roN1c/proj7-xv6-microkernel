@@ -1,4 +1,4 @@
-"""Replay the test-only pre-injection replies against both exact disk fixtures."""
+"""Replay the test-only pre-injection replies against all three disk fixtures."""
 import os
 from pathlib import Path
 import re
@@ -59,8 +59,49 @@ def audit_fat(out):
     print(f"fat32 root={root} sub={child} recreated={last >> 32}")
 
 
+def audit_root(out):
+    disk = (out / "fixture.xv6").read_bytes()
+    magic, size, blocks, ninodes, _, _, itable, _ = struct.unpack_from("<8I", disk, 1024)
+    if magic != 0x10203040 or size * 1024 != len(disk):
+        raise ValueError("unexpected xv6 geometry")
+
+    def directory(ino):
+        pos = itable * 1024 + ino * 64
+        kind, length, *addrs = struct.unpack_from("<H6xI12I", disk, pos)
+        if kind != 1 or length > 12 * 1024 or length % 16:
+            raise ValueError("unexpected fixture directory")
+        names = {}
+        for off in range(0, length, 16):
+            block = addrs[off // 1024]
+            if not size - blocks <= block < size:
+                raise ValueError("bad directory data block")
+            child, name = struct.unpack_from("<H14s", disk, block * 1024 + off % 1024)
+            if child:
+                name = name.split(b"\0")[0]
+                if child >= ninodes or name in names:
+                    raise ValueError("bad fixture name or inode")
+                names[name] = (child, off)
+        return names
+
+    root = directory(1)
+    readme = root[b"README"][0]
+    child = root[b"lookdir"][0]
+    entries = directory(child)
+    exact, offset = entries[b"abcdefghijklmn"]
+    if offset < 1024 or b"aa" in entries:
+        raise ValueError("missing directory boundary or deleted alias")
+    expected = [(1, readme)] * 6 + [(1, child), (child, exact), (child, entries[b"a"][0]),
+                                   (child, 0), (1, readme)]
+    verify(out, "rootlookup", expected)
+    print(f"xv6 root=1 sub={child} exact={exact} offset={offset}")
+
+
 def verify(out, label, expected):
     serial = (out / "kernel-lookup.log").read_text()
+    # Later mount paths also traverse the xv6 root, after further service restarts.
+    if label == "rootlookup":
+        before, verdict, _ = serial.partition("rootlookup PASS")
+        serial = before + verdict
     replies = [tuple(map(int, line.split()[2:])) for line in serial.splitlines()
                if line.startswith(f"{label} reply ")]
     if "lookup denied" in serial or f"{label} PASS" not in serial.splitlines():
@@ -101,5 +142,6 @@ def verify(out, label, expected):
 
 
 if __name__ == "__main__":
+    audit_root(Path(sys.argv[1]))
     audit(Path(sys.argv[1]))
     audit_fat(Path(sys.argv[1]))
