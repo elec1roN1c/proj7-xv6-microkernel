@@ -7,6 +7,7 @@ set -eu
 bash tests/check_env.sh
 python3 tests/integration/test_fs_write_trace.py
 python3 tests/backend_route/test_create_exits.py
+python3 tests/service/test_check_ext2_read_route.py
 out=$(mktemp -d)
 echo "$out"
 sha=$(git rev-parse HEAD)
@@ -18,6 +19,10 @@ for arch in riscv loongarch; do
   cat "$out/$arch.txt"
 done
 ```
+
+## ext2 逻辑读联合验收
+
+本分支的 `run.py` 要求含 A、B 两端的 v1 候选，自动运行 `contract` 下的 12 项回复与换代测试、`map` 下的跨块与反例验证，以及 `check_ext2_boundary.py`。后者从同轮停机快照独立读取磁盘 inode 和目标块，按 token 检查服务取块和真实块完成。首读冷、同块第二片热，两个空洞只取元数据。274429 起的 3 字节走 op 4，274432 和 274437 起的后两片须先有内核映射，再由 op 2 读取。检查只在 mapread 输出区间内进行。旧版冷读归档单独用 `python3 tests/service/check_ext2_read_route.py <目录> --old` 回放。
 
 ## 双写者与合并提交实验
 

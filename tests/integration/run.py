@@ -36,6 +36,10 @@ def main():
     root_windows(arch, sha, out / "root")
     if args.two_writers:
         run("tests/integration/run_two_writers.py", arch, sha, out / "writers")
+    run("tests/ext2_read_contract/run.py", arch, sha, out / "contract")
+    run("tests/ext2_user_map/run.py", arch, sha, out / "map")
+    run("tests/ext2_user_map/test_trace.py", out / "map")
+    run("tests/integration/check_ext2_boundary.py", out / "map")
     # Run the route oracles and the twelve service exits on the same fixture.
     run("tests/backend_route/run.py", sha, out / "files", "--arch", arch, "--create-exits")
     run("tests/exec_route/run.py", arch, sha, out / "exec")
