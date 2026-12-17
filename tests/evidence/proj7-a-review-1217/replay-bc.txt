@@ -1,0 +1,167 @@
+loongarch/boundary.txt: OK
+loongarch/contract/revision.txt: OK
+loongarch/contract/serial.txt: OK
+loongarch/contract.txt: OK
+loongarch/map/cold.txt: OK
+loongarch/map/ext2.img: OK
+loongarch/map/ext2.sha256: OK
+loongarch/map/ordinary.txt: OK
+loongarch/map/revision.txt: OK
+loongarch/map/stat.txt: OK
+loongarch/map.txt: OK
+loongarch/negative.txt: OK
+loongarch/trace.txt: OK
+riscv/boundary.txt: OK
+riscv/contract/revision.txt: OK
+riscv/contract/serial.txt: OK
+riscv/contract.txt: OK
+riscv/map/cold.txt: OK
+riscv/map/ext2.img: OK
+riscv/map/ext2.sha256: OK
+riscv/map/ordinary.txt: OK
+riscv/map/revision.txt: OK
+riscv/map/stat.txt: OK
+riscv/map.txt: OK
+riscv/negative.txt: OK
+riscv/trace.txt: OK
+versions.txt: OK
+riscv baseline [] rejected
+riscv baseline ['--old'] accepted
+riscv v1 [] accepted
+riscv v1 ['--old'] rejected
+loongarch baseline [] rejected
+loongarch baseline ['--old'] accepted
+loongarch v1 [] accepted
+loongarch v1 ['--old'] rejected
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+ext2 v1 cold read: inode 15 -> EXT2DEV block 164, PID 9 -> 6 -> 5, kernel map hits 0
+good v1 trace: accepted
+wrong target block: rejected (missing, early or duplicate target completion: ['route', 'blk', '6', '5', '1', '2', '164', '1'])
+missing receive record: rejected (v1 read did not reach the filesystem service)
+old PID: rejected (unexpected v1 request: ['route', 'read', '5', '9', '4', '15', '0', '8', '2', '9223372036854775907'])
+kernel map hit: rejected (kernel mapped ext2 block for migrated read: ['route', 'map', '9', '15', '0', '164'])
+old op 2: rejected (mismatched FS delivery)
+wrong reopened inode: rejected (wrong reopened inode)
+mismatched delivery: rejected (mismatched FS delivery)
+completion before delivery: rejected (missing, early or duplicate target completion: ['route', 'blk', '6', '5', '1', '2', '164', '1'])
+check_ext2_read_route v1 negatives: PASS
+test_inconsistent_handoffs (__main__.CreateExitTests.test_inconsistent_handoffs) ... ok
+test_recorded_exits (__main__.CreateExitTests.test_recorded_exits) ... ok
+test_wrong_mapped_read (__main__.CreateExitTests.test_wrong_mapped_read) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.001s
+
+OK
+riscv
+cc3543542dce22ad4fb56f62fd752583bb166448 riscv candidate
+16128ee906d7851c89c85debf3e1e6bc88a7ffca76ca618625d06b4581c178bc  ext2.img
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+rejected: missing inode
+rejected: missing table
+rejected: wrong indirect data
+rejected: missing 274432 mapping
+rejected: early mapping
+rejected: missing op 2
+rejected: wrong server
+rejected: wrong opcode
+rejected: wrong block
+rejected: wrong offset
+rejected: wrong length
+rejected: missing cold completion
+rejected: wrong completed block
+rejected: wrong retained fetch
+rejected: wrong block in final read
+rejected: missing final short read
+PASS: original trace accepted and all mutations rejected
+0+4 fs=6 op=4 fetch=[1, 2, 21, 164] io=[164]
+4+1017 fs=6 op=4 fetch=[1, 2, 21, 164] io=[]
+2048+1024 fs=6 op=4 fetch=[1, 2, 21] io=[]
+13312+1024 fs=10 op=4 fetch=[1, 2, 21, 167] io=[]
+274429+3 fs=10 op=4 fetch=[1, 2, 21, 167, 169] io=[]
+274432+5 fs=10 op=2 fetch=[172] io=[172]
+274437+1 fs=10 op=2 fetch=[172] io=[]
+PASS inode=15 snapshot=16128ee906d7851c89c85debf3e1e6bc88a7ffca76ca618625d06b4581c178bc
+missing cold completion rejected
+early mapping rejected
+missing retained map rejected
+wrong retained length rejected
+missing retained fetch rejected
+ext2 v1 cold read: inode 15 -> EXT2DEV block 164, PID 9 -> 6 -> 5, kernel map hits 0
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+xv6 create PASS, op 17927, PID 8 -> 6 -> 5, device 1, writes 4
+xv6 first-write PASS, op 17928, PID 8 -> 6 -> 5, device 1, writes 8
+xv6 seedDATA, EOF 0 before and after reboot
+ext2 create PASS, op 17927, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 2, writes 6
+ext2 seedDATA, EOF 0 before and after reboot
+fat32 create PASS, op 17927, PID 10 -> 6 -> 5, device 3, writes 4
+fat32 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 3, writes 2
+fat32 seedDATA, EOF 0 before and after reboot
+wrong read mode in routes.csv
+loongarch
+cc3543542dce22ad4fb56f62fd752583bb166448 loongarch candidate
+35bb48db2f98b01c394ee30395759230ec11907a49aa39878a12cf977f53de77  ext2.img
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+rejected: missing inode
+rejected: missing table
+rejected: wrong indirect data
+rejected: missing 274432 mapping
+rejected: early mapping
+rejected: missing op 2
+rejected: wrong server
+rejected: wrong opcode
+rejected: wrong block
+rejected: wrong offset
+rejected: wrong length
+rejected: missing cold completion
+rejected: wrong completed block
+rejected: wrong retained fetch
+rejected: wrong block in final read
+rejected: missing final short read
+PASS: original trace accepted and all mutations rejected
+0+4 fs=6 op=4 fetch=[1, 2, 21, 164] io=[164]
+4+1017 fs=6 op=4 fetch=[1, 2, 21, 164] io=[]
+2048+1024 fs=6 op=4 fetch=[1, 2, 21] io=[]
+13312+1024 fs=10 op=4 fetch=[1, 2, 21, 167] io=[]
+274429+3 fs=10 op=4 fetch=[1, 2, 21, 167, 169] io=[]
+274432+5 fs=10 op=2 fetch=[172] io=[172]
+274437+1 fs=10 op=2 fetch=[172] io=[]
+PASS inode=15 snapshot=35bb48db2f98b01c394ee30395759230ec11907a49aa39878a12cf977f53de77
+missing cold completion rejected
+early mapping rejected
+missing retained map rejected
+wrong retained length rejected
+missing retained fetch rejected
+ext2 v1 cold read: inode 15 -> EXT2DEV block 164, PID 9 -> 6 -> 5, kernel map hits 0
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+xv6 create PASS, op 17927, PID 8 -> 6 -> 5, device 1, writes 4
+xv6 first-write PASS, op 17928, PID 8 -> 6 -> 5, device 1, writes 8
+xv6 seedDATA, EOF 0 before and after reboot
+ext2 create PASS, op 17927, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 2, writes 6
+ext2 seedDATA, EOF 0 before and after reboot
+fat32 create PASS, op 17927, PID 10 -> 6 -> 5, device 3, writes 4
+fat32 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 3, writes 2
+fat32 seedDATA, EOF 0 before and after reboot
+wrong read mode in routes.csv

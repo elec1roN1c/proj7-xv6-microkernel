@@ -1,5 +1,14 @@
 # A · 内核、IPC 与联调
 
+## 2026-12-17 下午 · #23、#25 第二轮复审
+
+- [三方候选 `8a279d0`](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/8a279d0) 纳入 B 的 `3d5239b` 和 C 的 `ff9ffe7`，#24 仍为 `959c996`。与上午 `c385987` 相比，生产源码树保持 `f05811bec3e36414ab877d3b7043b646869ffc62`。未合入主线。
+- [B 的 #23](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/23) 已按 `cc35435` 正式发送端独立交叉复跑。A 重放 27 项归档校验，双端各接受原记录、拒绝 B 的 16 个反例和 A 的 5 个反例。按同轮快照核对 274432 后两次 op 2 的映射、收件和冷读完成。
+- [C 的 #25](https://github.com/elec1roN1c/proj7-xv6-microkernel/pull/25) 已修正旧版与 v1 混收。8 种模式组合、8 类错误记录均符合预期。双端 `v1fix` 原始记录通过读、覆写、创建检查，`--old` 拒绝新版。C 的 `3a03e5c` 与当前候选在控制台程序及其构建上有差异，需在统一提交复测。[复审回放](../../tests/evidence/proj7-a-review-1217/replay-bc.txt)
+- 下一步在 `8a279d0` 复跑双架构 `--ack --two-writers`，核对 ELF 串口、故障换代及磁盘快照，再给出最终复审结论。本轮由 Codex 自动执行，成员本人核实单独记录。
+
+> 检查一下 B、C 有没有新的推送，如果有就开始复审。如果还没有，就继续推进我这边不依赖他们的工作，做到关键节点更新 A 的进度文档并同步到 GitHub。
+
 ## 2026-12-17 · 三方复审与控制台冲突处理
 
 **完整回归通过。** 从 `cc35435` 干净导出运行 `make verify-all`，基础回归共 22/22，两端块服务、控制台均通过，完整 `usertests` 各 69/69。已核对与加强集成版 `8bb9e61` 的生产源码及此命令用到的测试一致。[完整回归日志](../../tests/evidence/proj7-a-review-1217/verify.tar.gz)
