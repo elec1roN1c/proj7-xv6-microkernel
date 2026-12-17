@@ -1,5 +1,7 @@
 # ext2 普通文件由 svcfs 选块的验证
 
+**当前检出**　生产候选已覆盖二级间接块。用 `python3 tests/ext2_user_map/run.py riscv HEAD /tmp/map-rv` 运行，随后执行 `python3 tests/ext2_user_map/test_trace.py /tmp/map-rv` 和 `python3 tests/integration/check_ext2_boundary.py /tmp/map-rv`。冷读和缓存两次都要求 op 4。旧版 op 2 与预验记录使用原提交的脚本重放，禁止用旧记录证明本轮通过。
+
 ## 12 月 17 日正式发送端和旧操作码边界
 
 受测生产提交为 [cc35435](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/cc35435)。[双端结果和分区哈希](../../docs/team-progress/b.md) · [原始串口、停机快照及校验清单](../evidence/proj7-b-ext2-review-1217/evidence.tar.gz)

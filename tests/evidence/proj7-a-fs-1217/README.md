@@ -29,3 +29,31 @@ done
 服务接收 ext2 操作码 17929 或 FAT32 操作码 17930，参数是文件标识、逻辑偏移、长度和零。内核在持有 inode 锁期间独立固定允许写入的范围。服务按文件系统格式提出位置，内核先比较完整 64 位位置，再向 IPC 核对原始消息和一次性数据。原物理位置协议 17925 和 17926 停用。内核仍计算授权映射，不能声称已移除内核写映射。
 
 每端每后端六种场景为普通写、观测写、接收后提交前退出、写后回复前退出、目标低位改变、目标高位改变。后两种在测试镜像中改变提交位置，要求返回失败、无块写、别名偏移保持、重开及冷启动内容未变。该保证限 ext2 已分配单块内覆写和 FAT32 的单次分片，跨片写入仍可能部分完成。
+
+## ext2 首写选块与复验
+
+生产代码 `fd465e9`，完整集成候选 `bfde59c`，两者 `src` 树均为 `c07ae5c41bed4a4d28e53594e47e989a8e6612c8`。[首写验收包](allocation.tar.gz) 解包后执行 `sha256sum -c alloc2.sha256`。包内的 preclaim 是迁移前的失败对照。当时首写没有提议块号，内核仍自行分配，因而未满足新协议。
+
+1. 在当前单块组镜像上，svcfs 读取空文件的磁盘 inode 和块位图，提交候选块号。内核验证原始 IPC、文件身份、文件仍为空、设备边界及保留区。在分配锁内只检查候选位。若已被占用，向调用方返回失败，不在内核改选其他块。
+2. 在分配测试中，先为原文件分配块 164，再对第二个文件的首写依次注入 0、组描述符块 2、已占用块 164 和带高位的 4294967461。两端均拒绝这四次请求，未产生块写，文件仍为空。合法重试分配 165，检查两个 inode、位图、数据和零填充，冷启动再读两个文件。两端各两份停机分区均通过只读 `e2fsck -fn` 检查。
+3. 在 8 字节 seedDATA 用例中，两端的 `files/routes.csv` 均从覆写节点的 2 读 6 写变为 2 读 5 写。新分配块的清零和写入合并为一次块写。块计数只覆盖此次请求的成功完成，不代表吞吐、延迟或掉电原子性。
+
+复验时在开发容器检出 `bfde59c`，使用以下命令。完整回归建议将两个架构分别放到独立容器，避免上游完整用户测试脚本结束一个架构时终止另一个 QEMU。
+
+```sh
+set -eu
+unset CPPFLAGS
+out=$(mktemp -d)
+for a in riscv loongarch; do
+  python3 tests/integration/run.py "$a" bfde59c "$out/$a" --ack --two-writers
+  python3 tests/service/test_fat32_read_route.py "$out/$a/files"
+  e2fsck -fn "$out/$a/ext2/claim.ext2"
+  e2fsck -fn "$out/$a/files/kernel-route-ext2-cold.ext2"
+done
+```
+
+内核仍持有分配锁并更新位图、计数器和 inode。首写只覆盖空文件在偏移零的第一片，最长 1024 字节。后续扩展、目录分配、路径解析、日志、挂载和缓存仍有内核决策。FAT32 在创建时分配首簇，不能套用 ext2 的首写方案。
+
+## 最终源码回归
+
+[回归包](regression.tar.gz) 中的 version 固定生产提交和源码树。解包后执行 `sha256sum -c manifest.sha256`，查看 summary.txt 与各项串口。按 `tests/run_all.sh` 的 22 个目标在独立导出目录分别执行 `make <目标>` 和 `make run`，另跑两端 `tests/block_svc/run.sh`、`tests/console_svc/run.sh`、`tests/service/run.sh` 和 `tests/full_usertests.sh`，30 个任务全部通过。完整用户测试每端 69 项。第一次在同一容器并发执行完整用户测试，RISC-V 结束时脚本清理了仍在运行的 LoongArch QEMU。该轮不计入，两端均采用独立容器的完整日志。这里逐项验收，没有把并行运行称为单次 make verify-all。
