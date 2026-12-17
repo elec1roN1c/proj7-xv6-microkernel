@@ -114,7 +114,33 @@ main(void)
   put32(di + 88, 0);
   check(m, "\0");
   m.args[1] = 274432;
+  check(m, "\0"); // missing outer table
+  put32(di + 92, 64);
   check(m, 0);
+  put32(di + 92, 32);
+  check(m, "\0"); // missing inner table
+  put32(disk[32], 64);
+  check(m, 0);
+  put32(disk[32], 33);
+  check(m, "\0"); // sparse data
+  put32(disk[33], 64);
+  check(m, 0);
+  put32(disk[33], 23);
+  check(m, "s");
+  for(int i = 0; i < 3; i++){
+    fail_block = (uint[]){32, 33, 23}[i];
+    check(m, 0);
+  }
+  fail_block = 0;
+  m.args[1]++;
+  check(m, 0); // EOF
+  put32(di + 4, 0xffffffff);
+  put32(disk[32] + 4, 34);
+  put32(disk[34] + 4 * 17, 23);
+  m.args[1] = (268 + 256 + 17) * 1024;
+  check(m, "s");
+  m.args[1] = (268 + 256 * 256) * 1024;
+  check(m, 0); // triple indirection is outside the supported layout
   m.args[1] = 0;
   check(m, "\0");
   put32(di + 40, 23);

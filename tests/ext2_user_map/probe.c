@@ -17,7 +17,6 @@ extern uint64 __real_sys_ipc_recv(void);
 extern uint64 __real_sys_fs_read_block(void);
 extern uint64 __real_sys_ipc_reply(void);
 
-extern int __real_ext2_file_read_block(struct inode *, uint, uint *);
 extern int __real_kipc_guarded(int, struct ipc_msg *, void *, int, int, int *);
 
 static int cut, watching, audit;
@@ -38,7 +37,8 @@ __wrap_sys_ipc_recv(void)
                                (msg.args[1] == 274429 && msg.args[2] == 3));
     uint64 off = msg.args[1];
     audit = msg.op == SVC_FS_READ_EXT2 || (msg.op == 4 &&
-            (off == 0 || off == 4 || off == 2048 || off == 13312 || off == 274429));
+            (off == 0 || off == 4 || off == 2048 || off == 13312 || off == 274429 ||
+             off == 274432 || off == 274437));
     if(audit)
       printf("audit recv %d %d %lu %d %lu %lu %lu %lu\n", p->pid, msg.sender,
              msg.token, msg.op, msg.args[0], off, msg.args[2], msg.args[3]);
@@ -84,10 +84,8 @@ __wrap_sys_ipc_reply(void)
 int
 __wrap_ext2_file_read_block(struct inode *ip, uint off, uint *block)
 {
-  int rc = __real_ext2_file_read_block(ip, off, block);
-  printf("audit map %d %u %u %u %d\n", myproc()->pid, ip->inum, off,
-         rc == 0 ? *block : 0, rc);
-  return rc;
+  printf("audit map denied %d %u %u\n", myproc()->pid, ip->inum, off);
+  return -1;
 }
 
 int

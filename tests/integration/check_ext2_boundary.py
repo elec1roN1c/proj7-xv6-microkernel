@@ -21,6 +21,7 @@ def check(out):
     ino = int(re.search(r"Inode: (\d+)", stat)[1])
     inode_block = int(re.search(r"located at block (\d+)", disk("imap /bmap.bin"))[1])
     indirect = int(re.search(r"\(IND\):(\d+)", stat)[1])
+    outer, inner = map(int, re.search(r"\(DIND\):(\d+), \(IND\):(\d+)", stat).groups())
     first, hole, gap, last, tail = (int(disk(f"bmap /bmap.bin {i}")) for i in (0, 2, 13, 267, 268))
     if hole or gap or not min(first, last, tail):
         raise ValueError("unexpected fixture layout")
@@ -38,14 +39,9 @@ def check(out):
                                  (old, 2048, 1024, hole), (new, 13312, 1024, gap),
                                  (new, 274429, 3, last), (new, 274432, 5, tail),
                                  (new, 274437, 1, tail)]:
-        if off >= 274432:
-            if not events or events.pop(0) != f"map {app} {ino} {off} {tail} 0".split():
-                raise ValueError(f"missing or incorrect kernel map at {off}")
-            args = [2, tail, off % 1024, size, 0]
-            fetches = [tail]
-        else:
-            args = [4, ino, off, size, 2]
-            fetches = meta + ([indirect] if off >= 12288 else []) + ([block] if block else [])
+        args = [4, ino, off, size, 2]
+        tables = [outer, inner] if off >= 274432 else [indirect] if off >= 12288 else []
+        fetches = meta + tables + ([block] if block else [])
         if not events or events[0][0] != "recv":
             raise ValueError(f"unexpected mapping or missing receipt at {off}")
         server, sender, token, *got = map(int, events.pop(0)[1:])

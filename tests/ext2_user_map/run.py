@@ -26,7 +26,7 @@ def preview_sender(src):
       if(ext2_file_read_block(ip, offset, &block) < 0)"""
     if code.count(old) != 1 or "SVC_FS_READ_EXT2_LOGICAL" in (src / "kernel/svc.h").read_text():
         raise ValueError("preview requires the pre-v1 kernel and header")
-    path.write_text(code.replace(old, """    if(ip->fstype == FS_EXT2 && offset < 274432){
+    path.write_text(code.replace(old, """    if(ip->fstype == FS_EXT2){
       msg.op = SVC_FS_READ_EXT2_LOGICAL;
       msg.args[3] = ip->dev;
     } else """ + old.lstrip()))
@@ -66,7 +66,8 @@ def layout_from_disk(volume):
     ino = int(re.search(r"Inode: (\d+)", stat)[1])
     inode_block = int(re.search(r"located at block (\d+)", imap)[1])
     indirect = int(re.search(r"\(IND\):(\d+)", stat)[1])
-    targets = {}
+    outer, inner = map(int, re.search(r"\(DIND\):(\d+), \(IND\):(\d+)", stat).groups())
+    targets = {"double": [inode_block, outer, inner]}
     for index in (2, 11, 12, 13, 267, 268):
         targets[index] = int(debugfs(f"bmap /bmap.bin {index}"))
         if (targets[index] == 0) != (index in (2, 13)):
@@ -117,25 +118,25 @@ def check_boundary(lines, app, ino, fs, tokens, targets):
     seen = set(tokens)
     tail = targets[268]
     for off, size in [(274432, 5), (274437, 1)]:
-        if not events or events.pop(0) != f"map {app} {ino} {off} {tail} 0".split():
-            raise ValueError(f"wrong retained mapping at {off}")
         if not events or events[0][0] != "recv" or len(events[0]) != 9:
-            raise ValueError(f"missing mapped request at {off}")
+            raise ValueError(f"missing logical request at {off}")
         token = int(events[0][3])
         if token in seen or not 1 << 63 <= token < 1 << 64:
-            raise ValueError(f"invalid mapped token at {off}")
+            raise ValueError(f"invalid logical token at {off}")
         seen.add(token)
-        if events.pop(0) != f"recv {fs} {app} {token} 2 {tail} {off % 1024} {size} 0".split():
-            raise ValueError(f"wrong mapped request at {off}")
-        if off == 274432:
-            if not events or events[0][0] != "io":
-                raise ValueError("missing cold completion at 274432")
-            receipt, sender, driver, dev, block = map(int, events.pop(0)[1:])
-            if ((receipt, sender, dev, block) != (token, fs, 2, tail) or
-                    driver <= 0 or driver in (app, fs)):
-                raise ValueError("wrong cold completion at 274432")
-        if not events or events.pop(0) != f"fetch {token} 2 {tail}".split():
-            raise ValueError(f"wrong retained data fetch at {off}")
+        if events.pop(0) != f"recv {fs} {app} {token} 4 {ino} {off} {size} 2".split():
+            raise ValueError(f"wrong logical request at {off}")
+        for b in [1, 2, *targets["double"], tail]:
+            cold = events and events[0][0] == "io"
+            if b == tail and bool(cold) != (off == 274432):
+                raise ValueError(f"wrong data cache state at {off}")
+            if cold:
+                receipt, sender, driver, dev, block = map(int, events.pop(0)[1:])
+                if ((receipt, sender, dev, block) != (token, fs, 2, b) or
+                        driver <= 0 or driver in (app, fs)):
+                    raise ValueError(f"wrong completion at {off}")
+            if not events or events.pop(0) != f"fetch {token} 2 {b}".split():
+                raise ValueError(f"wrong double-indirect fetch at {off}")
     if events:
         raise ValueError("unexpected activity after the short read")
 

@@ -219,15 +219,9 @@ read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
     if(pid < 0)
       return -1;
     struct ipc_msg msg = { .op = SVC_FS_READ_INODE, .args = { ip->inum, offset, chunk } };
-    // Select per slice: a single read can cross into double indirection.
-    if(ip->fstype == FS_EXT2 && offset / BSIZE < NDIRECT + NINDIRECT){
+    if(ip->fstype == FS_EXT2){
       msg.op = SVC_FS_READ_EXT2_LOGICAL;
       msg.args[3] = ip->dev;
-    } else if(ip->fstype == FS_EXT2){
-      uint block;
-      if(ext2_file_read_block(ip, offset, &block) < 0)
-        return -1;
-      msg = (struct ipc_msg){ .op = SVC_FS_READ_EXT2, .args = { block, offset % BSIZE, chunk } };
     } else if(ip->fstype == FS_FAT32){
       uint block, start;
       chunk = n - done;

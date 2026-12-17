@@ -105,7 +105,8 @@ read_ext2_logical(struct ipc_msg *request)
 {
   uint64 inum = request->args[0], offset = request->args[1];
   uint64 len = request->args[2];
-  if(request->args[3] != EXT2DEV || !inum || offset >= MAXFILE * BSIZE ||
+  if(request->args[3] != EXT2DEV || !inum ||
+     offset / BSIZE >= NDIRECT + NINDIRECT + NINDIRECT * NINDIRECT ||
      !len || len > BSIZE - offset % BSIZE)
     return -1;
 
@@ -136,12 +137,24 @@ read_ext2_logical(struct ipc_msg *request)
     return -1;
 
   uint index = offset / BSIZE;
-  uint slot = index < NDIRECT ? index : NDIRECT;
+  uint slot = index;
+  if(index >= NDIRECT){
+    index -= NDIRECT;
+    slot = index < NINDIRECT ? NDIRECT : NDIRECT + 1;
+  }
   uint number = ext2_u32(base + 40 + 4 * slot); // i_block[slot]
-  if(index >= NDIRECT && number){
+  // A missing pointer at any level denotes a sparse range.
+  if(slot == NDIRECT + 1 && number){
+    index -= NINDIRECT;
     if(number >= blocks || fs_read_block(number, block.data, EXT2DEV) < 0)
       return -1;
-    number = ext2_u32(4 * (index - NDIRECT));
+    number = ext2_u32(4 * (index / NINDIRECT));
+    index %= NINDIRECT;
+  }
+  if(slot >= NDIRECT && number){
+    if(number >= blocks || fs_read_block(number, block.data, EXT2DEV) < 0)
+      return -1;
+    number = ext2_u32(4 * index);
   }
   if(number >= blocks)
     return -1;
