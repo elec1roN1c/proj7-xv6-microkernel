@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
 
 from service.check_ext2_read_route import Ext2Image
+from service.fat_snapshot import snapshot_fat
 
 
 def snapshot(disk, path):
@@ -196,6 +197,8 @@ def trial(src, out, kernel, backend, dev, traced, work, arch):
                 raw = guest.shell(f"vfsroute {mode} {path} {dev}")
                 if raw.splitlines()[-2:] != [b"route PASS", b"$ "]:
                     raise ValueError(f"{mode}: guest did not pass: {log}")
+        if backend == "fat32" and boot == "new" and traced:
+            snapshot_fat(disk, out / "cold.fat.gz")
         if backend == "ext2" and boot == "new":
             snapshot(disk, out / f"{kernel}-ext2-cold.ext2")
     return rows

@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_ext2_read_route import Ext2Image
+from fat_snapshot import FatImage
 
 
 def require(ok, reason):
@@ -41,8 +42,13 @@ def check(backend, dev, name, sizes, read_phase):
         require(lines[0] == f"route map {app} {inum} {off} {maps[0][0]}", "write mapping mismatch")
         lines = lines[1:]
     else:
-        maps = [line.split()[5:7] for line in reads
-                if line.startswith(f"route fs {actors[1]} {actors[0]} {dev} ")]
+        image = FatImage(out / "cold.fat.gz")
+        first = image.first(b"RT      BIN" if name == "overwrite" else b"CROSS   BIN")
+        maps = []
+        for line in reads:
+            if line.startswith(f"route fs {actors[1]} {actors[0]} 5 {first} "):
+                block, start, _ = image.locate(first, int(line.split()[6]))
+                maps.append((str(block), str(start)))
     require(rc == sum(sizes) and len(lines) == 3 * len(sizes) and len(maps) >= len(sizes),
             f"{backend} {name} lacks matched token, receipt and target write")
     op = 0x4605 if dev == 2 else 0x4606

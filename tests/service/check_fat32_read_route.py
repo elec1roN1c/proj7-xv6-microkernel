@@ -4,6 +4,8 @@ import csv
 from pathlib import Path
 import sys
 
+from fat_snapshot import FatImage
+
 
 def require(ok, message):
     if not ok:
@@ -22,40 +24,57 @@ with (out / "routes.csv").open(newline="") as source:
             if (row["backend"], row["boot"]) == ("fat32", "cold")]
 read, = [row for row in rows if row["phase"] == "read"]
 eof, = [row for row in rows if row["phase"] == "eof"]
-require(read["app_rc"] == "8" and read["fs_received"] == "3" and
+require(read["app_rc"] == "8" and read["fs_received"] == "5" and
         [read[k] for k in ("block_reads", "block_writes", "block_from_fs", "other_device_io")]
         == ["1", "0", "1", "0"], "bad FAT32 read row")
 require(eof["app_rc"] == "0" and not eof["fs_received"] and
         all(eof[k] == "0" for k in ("block_reads", "block_writes", "block_from_fs", "other_device_io")),
         "bad FAT32 EOF row")
 serial = (out / "kernel-route-fat32-cold.txt").read_text()
-events, count = phase("read")
+image = FatImage(out / "cold.fat.gz")
 app, fs, blk = (read[key] for key in ("app_pid", "fs_pid", "blk_pid"))
-require(count == 8 and len(events) == 2 and events[0][:5] == ["route", "fs", fs, app, "3"],
-        "cold FAT32 payload read did not reach SVC_FS")
-request, reply = events
-require(request[6] in ("0", "512") and request[7] == "8" and reply == ["route", "blk", fs, blk, "1", "3", request[5], "1"],
-        "cold FAT32 payload block completion did not match the file request")
-events, count = phase("cross")
-requests = [line for line in events if line[:2] == ["route", "fs"]]
+tokens = set()
+
+
+def check_phase(name, sender, first, spans):
+    events, count = phase(name)
+    require(count == sum(size for _, size, _ in spans), f"{name}: wrong result")
+    for offset, size, completions in spans:
+        args = ["5", str(first), str(offset), str(size)]
+        require(len(events) >= 2 and events.pop(0) == ["route", "fs", fs, sender, *args],
+                f"{name}: wrong logical request at {offset}")
+        receipt = events.pop(0)
+        require(receipt[:-1] == ["route", "read", fs, sender, *args, "3"],
+                f"{name}: wrong receipt at {offset}")
+        token = int(receipt[-1])
+        require(1 << 63 <= token < 1 << 64 and token not in tokens, "invalid token")
+        tokens.add(token)
+        for block in completions:
+            require(events and events.pop(0) == ["route", "blk", fs, blk, "1", "3", str(block), "1"],
+                    f"{name}: missing or unrelated block {block}")
+    require(not events, f"{name}: extra activity")
+
+
+first = image.first(b"RT      BIN")
+block, start, _ = image.locate(first, 0)
+pos = block * 1024 + start
+require(image.data[pos:pos+8] == b"NEXTDATA", "wrong cold data")
+check_phase("read", app, first, [(0, 8, [block])])
 actors = [line.split()[2:] for line in serial.splitlines() if line.startswith("route actors ")]
 require(len(actors) == 2 and actors[0] == [app, fs, blk] and actors[1][1:] == [fs, blk],
         "incorrect FAT32 actor identities")
 cross = actors[1][0]
-require(count == 522 and len(requests) == 3 and
-        all(req[2] == fs and req[4] == "3" for req in requests) and
-        all(req[3] == cross for req in requests) and cross != app and
-        [int(req[6]) % 512 for req in requests] == [509, 0, 0] and
-        [req[7] for req in requests] == ["3", "512", "7"] and
-        len({req[5] for req in requests}) == 3,
-        "nonaligned alias read did not follow three separate FAT32 cluster mappings")
-positions = [int(req[5]) * 1024 + int(req[6]) for req in requests]
-require(positions[1] != positions[0] + 3 and positions[2] != positions[1] + 512,
-        "expected interleaved FAT32 clusters")
-require(phase("tail") == ([["route", "fs", fs, cross, "3", requests[2][5],
-                            str(int(requests[2][6]) + 7), "9"]], 9),
-        "shared offset did not advance after the cross-cluster read")
+first = image.first(b"CROSS   BIN")
+spans = [image.locate(first, offset) for offset in (509, 512, 1024)]
+positions = [b * 1024 + start for b, start, _ in spans]
+require(cross != app and positions[1] != positions[0] + 3 and positions[2] != positions[1] + 512,
+        "expected interleaved FAT32 clusters and a new client")
+# Sequential prefix already loaded the first block. One new FAT sector
+# and two new payload blocks must be fetched by svcfs, never the app.
+check_phase("cross", cross, first, [(509, 3, []), (512, 512, [*spans[1][2], spans[1][0]]),
+                                    (1024, 7, [spans[2][0]])])
+check_phase("tail", cross, first, [(1031, 9, [])])
 for name in ("eof", "cross-eof"):
     require(phase(name) == ([], 0), f"{name}: unexpected request or block I/O")
-print(f"FAT32: NEXTDATA, EOF 0, block {request[5]}, PID {app} -> {fs} -> {blk}; "
-      "dup cross-cluster read 522, tail 9, shared EOF 0")
+print(f"FAT32: NEXTDATA, block {block}, PID {app} -> {fs} -> {blk}, "
+      f"dup 522 bytes at {positions}, tail 9, shared EOF 0")

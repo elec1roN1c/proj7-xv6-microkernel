@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
 
 from service.check_ext2_read_route import Ext2Image
+from service.fat_snapshot import FatImage, snapshot_fat
 
 
 def snapshot(disk, path):
@@ -55,16 +56,12 @@ def check(raw, path, mode, dev, binary, volume=None):
     tokens = [int(s.split()[2]) for s in events if s.startswith("elf token ")]
     if len(tokens) != len(fs) or len(tokens) != len(set(tokens)) or any(not 1 << 63 <= t < 1 << 64 for t in tokens):
         raise ValueError("bad ELF tokens")
-    if not fs or any(len(r) != 7 or r[1:3] != (pid, 4 if dev == 2 else dev) or r[0] == pid for r in fs):
-        raise ValueError(f"{path}: missing or wrong FS delivery")
-    v1 = dev == 2 and any(r[2] == 4 for r in fs)
-    if v1:
-        for r in fs:
-            if r[2] == 4 and r[6] != dev:
-                raise ValueError(f"{path}: v1 ELF read missing EXT2DEV")
-        for pid_m, inum_m, off_m, blk_m in maps:
-            if pid_m == pid and off_m < 274432:
-                raise ValueError(f"{path}: kernel mapped ext2 block during v1 ELF read")
+    opcode = {1: 1, 2: 4, 3: 5}[dev]
+    if not fs or any(len(r) != 7 or r[1:3] != (pid, opcode) or r[0] == pid or
+                     r[6] != (dev if dev != 1 else 0) for r in fs):
+        raise ValueError(f"{path}: missing or wrong logical FS delivery")
+    if maps:
+        raise ValueError(f"{path}: kernel mapped an ELF block")
     servers = {r[0] for r in fs}
     if len(servers) != 1 + int(mode == "RETRY"):
         raise ValueError(f"{path}: unexpected service generations")
@@ -82,11 +79,9 @@ def check(raw, path, mode, dev, binary, volume=None):
     for offset, length in elf_reads(binary):
         while length > 0:
             r = fs[i]
-            op, start, n = r[2], r[4], r[5]
-            if op == 4:
-                if not 0 < n <= length or start != offset:
-                    raise ValueError(f"{path}: wrong v1 ELF read at {offset}")
-            elif not 0 < n <= length or (dev == 1 and start != offset):
+            start, n = r[4], r[5]
+            unit = 512 if dev == 3 else 1024
+            if start != offset or n != min(length, unit - offset % unit):
                 raise ValueError(f"{path}: wrong ELF read at {offset}")
             total += n
             offset += n
@@ -103,7 +98,15 @@ def check(raw, path, mode, dev, binary, volume=None):
             raise ValueError("wrong cold ELF blocks")
         print(f"{path} {mode} inode {inode} data {sorted(block_set)}")
     else:
-        block_set = {r[3] for r in fs}
+        first = volume.first(b"GO")
+        if {r[3] for r in fs} != {first}:
+            raise ValueError("wrong FAT32 first cluster")
+        spans = [volume.locate(first, r[4]) for r in fs]
+        payload = {b for b, _, _ in spans}
+        block_set = payload.union(*(tables for _, _, tables in spans))
+        if mode == "COLD" and not payload.issubset({b[3] for b in blocks}):
+            raise ValueError("missing cold FAT32 ELF data")
+
     for sender, server, device, block in blocks:
         if sender not in servers or server in servers | {pid} or device != dev:
             raise ValueError(f"{path}: unrelated block completion")
@@ -135,6 +138,9 @@ def trial(src, out, arch):
     for name in ("kernel", "kernel-exec"):
         traced = name == "kernel-exec"
         volume = snapshot(image, out / "elf.ext2") if traced else None
+        if traced:
+            snapshot_fat(image, out / "elf.fat.gz")
+            fat = FatImage(out / "elf.fat.gz")
         with Guest(arch, kernel.with_name(name), image, out / f"{name}.log", cpus=3) as g:
             g.wait_for(b"\n$ ")
             if traced:
@@ -146,7 +152,7 @@ def trial(src, out, arch):
                     if raw.splitlines()[-2:] != [mode.encode(), b"$ "]:
                         raise ValueError(f"{path}: bad program output")
                     if traced:
-                        rows.append(check(raw, path, mode, dev, src / "user/_echo", volume))
+                        rows.append(check(raw, path, mode, dev, src / "user/_echo", fat if dev == 3 else volume))
             for path in ("/absent", "/bad"):
                 if f"exec {path} failed\n".encode() not in g.shell(path):
                     raise ValueError(f"{path}: expected exec failure")
