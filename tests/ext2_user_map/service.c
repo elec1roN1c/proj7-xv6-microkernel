@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Run the real svcfs dispatch loop against small, mutable ext2 and FAT32 volumes.
+// Run the real svcfs dispatch loop against small, mutable xv6, ext2 and FAT32 volumes.
 #include <assert.h>
 #include <setjmp.h>
 #define main service_main
@@ -26,7 +26,7 @@ int fs_write_request(struct ipc_msg *m) { assert(0); }
 int
 fs_read_block(uint b, void *buf, uint dev)
 {
-  assert(((dev == 2 && b > 0) || dev == 3) && b < 64);
+  assert((((dev == 1 || dev == 2) && b > 0) || dev == 3) && b < 64);
   reads++;
   if(b == fail_block)
     return -1;
@@ -44,7 +44,8 @@ ipc_recv(struct ipc_msg *m)
 int
 ipc_data(struct ipc_msg *m, void *data, int len)
 {
-  if(sent.op == SVC_FS_LOOKUP_EXT2 || sent.op == SVC_FS_LOOKUP_FAT32){
+  if(sent.op == SVC_FS_LOOKUP_EXT2 || sent.op == SVC_FS_LOOKUP_FAT32 ||
+     sent.op == SVC_FS_LOOKUP_XV6){
     assert(++transfers == 1 && len == DIRSIZ);
     memmove(data, expected, DIRSIZ);
     return 0;
@@ -77,17 +78,23 @@ check(struct ipc_msg m, const char *want)
 }
 
 static void
-check_lookup(int result)
+check_directory(int op, uint parent, uint size, uint dev, const char *query, long result)
 {
-  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 7, 37, SVC_FS_LOOKUP_EXT2, {10, 1024, 2, 0}};
-  expected = "abcdefghijklmn";
+  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 7, 37, op, {parent, size, dev, 0}};
+  expected = query;
   transfers = reads = 0;
   if(setjmp(done) == 0)
     service_main();
   assert(transfers == 1 && reply.token == sent.token);
-  assert(reply.op == (result < 0 ? IPC_OP_ERROR : SVC_FS_LOOKUP_EXT2));
+  assert(reply.op == (result < 0 ? IPC_OP_ERROR : op));
   if(result >= 0)
     assert(reply.args[3] == result);
+}
+
+static void
+check_lookup(int result)
+{
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, 1024, EXT2DEV, "abcdefghijklmn", result);
 }
 
 static void
@@ -147,15 +154,49 @@ static void
 check_fat_lookup(long result)
 {
   static const char query[DIRSIZ] = "ab";
-  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 8, 37, SVC_FS_LOOKUP_FAT32, {2, 0, 3, 0}};
-  expected = query;
-  transfers = reads = 0;
-  if(setjmp(done) == 0)
-    service_main();
-  assert(transfers == 1 && reply.token == sent.token);
-  assert(reply.op == (result < 0 ? IPC_OP_ERROR : SVC_FS_LOOKUP_FAT32));
-  if(result >= 0)
-    assert(reply.args[3] == result);
+  check_directory(SVC_FS_LOOKUP_FAT32, 2, 0, FAT32DEV, query, result);
+}
+
+static void
+check_root_lookup(int result)
+{
+  check_directory(SVC_FS_LOOKUP_XV6, 1, 12 * BSIZE + 16, ROOTDEV, "abcdefghijklmn", result);
+}
+
+static void
+root_directory_checks(void)
+{
+  memset(disk, 0, sizeof(disk));
+  fail_block = 64;
+  struct superblock sb = {.magic=FSMAGIC, .size=64, .nblocks=56, .ninodes=32,
+                          .inodestart=3, .bmapstart=5};
+  memmove(disk[1], &sb, sizeof(sb));
+  uchar *di = disk[3] + 64;
+  put32(di, T_DIR);
+  put32(di + 8, 12 * BSIZE + 16);
+  for(uint i = 0; i <= NDIRECT; i++)
+    put32(di + 12 + i * 4, 8 + i);
+  put32(disk[20], 21);
+  disk[21][0] = 15;
+  memmove(disk[21] + 2, "abcdefghijklmn", 14);
+  check_root_lookup(15);
+  disk[21][0] = 32;
+  check_root_lookup(-1);
+  disk[21][0] = 0;
+  check_root_lookup(0);
+  put32(disk[20], 5); // metadata cannot be directory data
+  check_root_lookup(-1);
+  put32(disk[20], 21);
+  for(int i = 0; i < 4; i++){
+    fail_block = (uint[]){3, 8, 20, 21}[i];
+    check_root_lookup(-1);
+  }
+  fail_block = 64;
+  put32(di + 8, 12 * BSIZE);
+  check_root_lookup(-1);
+  put32(di + 8, 12 * BSIZE + 16);
+  put32(di, T_FILE);
+  check_root_lookup(-1);
 }
 
 static void
@@ -371,6 +412,7 @@ main(void)
   m = (struct ipc_msg){IPC_TOKEN_KERNEL | 2, 37, 2, {23, 1, 3, 0}};
   check(m, "tar");
   fat32_checks();
-  printf("svcfs: PASS (ext2 double indirection, allocation, directory entries, FAT32 chain and LFN, holes, errors)\n");
+  root_directory_checks();
+  printf("svcfs: PASS (xv6 indirect directory, ext2 double indirection, allocation, directory entries, FAT32 chain and LFN, holes, errors)\n");
   return 0;
 }
