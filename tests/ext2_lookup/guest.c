@@ -29,6 +29,36 @@ seed(char *path, char byte)
 }
 
 static void
+root(int fault)
+{
+  if(!fault){
+    check(mkdir("/lookdir") == 0, "root mkdir");
+    seed("/lookdir/a", 'R');
+    char alias[] = "/lookdir/aa";
+    for(int i = 0; i < 62; i++){
+      alias[9] = 'a' + i / 26;
+      alias[10] = 'a' + i % 26;
+      check(link("/lookdir/a", alias) == 0, "span root directory blocks");
+    }
+    seed("/lookdir/abcdefghijklmn", 'T');
+    check(unlink("/lookdir/aa") == 0, "root unlink");
+  }
+  int old = svc_lookup(SVC_FS);
+  payload("/README", 'x');
+  if(fault){
+    check(svc_lookup(SVC_FS) != old, "root restart");
+    for(int i = 0; i < 4; i++)
+      check(open("/README", O_RDONLY) == -1, "root reply validation");
+  }
+  payload("/lookdir/abcdefghijklmnop", 'T');
+  check(chdir("/lookdir") == 0, "root cwd");
+  payload("./a", 'R');
+  check(open("aa", O_RDONLY) == -1, "root missing");
+  payload("../README", 'x');
+  printf("rootlookup PASS\n");
+}
+
+static void
 fat(int fault)
 {
   char *path = "/fat/longfilename.txt";
@@ -61,6 +91,10 @@ fat(int fault)
 int
 main(int argc, char **argv)
 {
+  if(argc >= 2 && strcmp(argv[1], "root") == 0){
+    root(argc == 3);
+    exit(0);
+  }
   if(argc >= 2 && strcmp(argv[1], "fat") == 0){
     fat(argc == 3);
     exit(0);

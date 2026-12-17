@@ -41,6 +41,8 @@
 // Same component buffer. args: parent cluster, zero, FAT32DEV,
 // result (first cluster in high 32 bits, entry offset in low 32; zero if absent).
 #define SVC_FS_LOOKUP_FAT32 7
+// Same request and result as ext2, with ROOTDEV.
+#define SVC_FS_LOOKUP_XV6 8
 #define SVC_FS_READ_FAT32_LOGICAL 5 // args: first cluster, byte offset, length, FAT32DEV
 
 #endif

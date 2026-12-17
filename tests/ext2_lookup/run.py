@@ -1,4 +1,4 @@
-"""Verify ext2 and FAT32 directory selection with kernel lookups denied in a test image."""
+"""Verify xv6, ext2 and FAT32 directory selection with kernel lookups denied in a test image."""
 import argparse
 import io
 from pathlib import Path
@@ -53,6 +53,9 @@ def main():
             log = out / f"{name}.log"
             with Guest(args.arch, src / "kernel" / name, src / "fs.img", log, cpus=3) as g:
                 g.wait_for(b"\n$ ")
+                lines = g.shell("lookup root" if name == "kernel" else "lookup root fault").decode().splitlines()
+                if "rootlookup PASS" not in lines or any("lookup denied" in l for l in lines):
+                    raise ValueError(f"xv6 lookup failed: {log}")
                 if name == "kernel":
                     g.shell("mkdir /mnt")
                 if b"mount: ext2 on /mnt dev 2" not in g.shell("mount ext2 /mnt"):
@@ -74,8 +77,10 @@ def main():
                 lines = g.shell("lookup fat" if name == "kernel" else "lookup fat fault").decode().splitlines()
                 if "fatlookup PASS" not in lines or any("lookup denied" in l for l in lines):
                     raise ValueError(f"FAT32 lookup failed: {log}")
-                print(args.arch, name, "ext2+fat32 lookup PASS", flush=True)
+                print(args.arch, name, "xv6+ext2+fat32 lookup PASS", flush=True)
             if name == "kernel":
+                with (src / "fs.img").open("rb") as image:
+                    (out / "fixture.xv6").write_bytes(image.read(2000 * 1024))
                 snapshot_fat(src / "fs.img", out / "fixture.fat.gz")
 
 

@@ -788,12 +788,17 @@ namex(char *path, int nameiparent, char *name, int readonly)
       return ip;
     }
     // Keep dot components in VFS so ".." can cross a mount root.
-    if(readonly && ip->fstype == FS_EXT2 && namecmp(name, ".") && namecmp(name, ".."))
+    if(!readonly || !namecmp(name, ".") || !namecmp(name, ".."))
+      next = vfs_lookup(ip, name);
+    else if(ip->fstype == FS_XV6){
+      uint64 ino = fs_lookup_component(SVC_FS_LOOKUP_XV6, ip->inum, ip->size, ip->dev, name);
+      next = ino && ino < sb.ninodes ? iget(ip->dev, ino) : 0;
+    } else if(ip->fstype == FS_EXT2)
       next = ext2_lookup_readonly(ip, name);
-    else if(readonly && ip->fstype == FS_FAT32 && namecmp(name, ".") && namecmp(name, ".."))
+    else if(ip->fstype == FS_FAT32)
       next = fat32_lookup_readonly(ip, name);
     else
-      next = vfs_lookup(ip, name);
+      next = 0;
     if(next == 0){
       iunlockput(ip);
       return 0;
