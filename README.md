@@ -99,12 +99,12 @@ make verify-all
 
 ## 系统架构
 
-一次普通文件冷读会经过内核代理、用户态文件服务和块服务。内核负责路径切分、挂载、文件锁和写入授权。ext2 和 FAT32 只读打开时由文件服务匹配普通目录项。文件服务按逻辑偏移选择普通文件数据块，块缓存保留在内核。下表从请求经过的代码出发，列出各组件的职责。
+一次普通文件冷读会经过内核代理、用户态文件服务和块服务。内核负责路径切分、挂载、文件锁和写入授权。应用以 `O_RDONLY` 打开文件时，xv6、ext2 和 FAT32 的普通目录项由文件服务匹配。文件服务按逻辑偏移选择普通文件数据块，块缓存保留在内核。下表从请求经过的代码出发，列出各组件的职责。
 
 | 组件 | 职责 | 深入阅读 |
 | :--- | :--- | :--- |
 | [内核代理](src/kernel/svcproxy.c) | 保存逻辑请求号，处理 `dup` 和 `fork` 共享的文件偏移 | [IPC 与恢复协议](docs/proj7-a.md) |
-| [svcfs](src/user/svcfs.c) | 解析三卷普通文件和 ELF 数据映射，计算挂载盘原地覆写位置，选择 ext2 空文件首写块，参与根盘写入恢复 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
+| [svcfs](src/user/svcfs.c) | 匹配只读路径分量，解析三卷普通文件和 ELF 数据映射，计算挂载盘原地覆写位置，选择 ext2 空文件首写块，参与根盘写入恢复 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
 | [svcblock](src/user/svcblock.c) | 提交和回收 virtio 请求，适配 RISC-V MMIO 与 LoongArch PCI | [在途 I/O 验收](tests/block_svc/README.md) |
 | [svcconsole](src/user/svcconsole.c) | 处理普通控制台输出，重启后继续接收请求 | [控制台发送](docs/proj7-service-lifecycle.md#控制台发送服务) |
 | [svcsuper](src/user/svcsuper.c) | 接收服务退出事件，按角色控制重启和退避 | [独立引导与就绪条件](docs/proj7-service-lifecycle.md) |
