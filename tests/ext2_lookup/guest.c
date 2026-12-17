@@ -21,9 +21,50 @@ payload(char *path, char want)
   check(fd >= 0 && read(fd, &b, 1) == 1 && b == want && close(fd) == 0, path);
 }
 
+static void
+seed(char *path, char byte)
+{
+  int fd = open(path, O_CREATE | O_WRONLY);
+  check(fd >= 0 && write(fd, &byte, 1) == 1 && close(fd) == 0, path);
+}
+
+static void
+fat(int fault)
+{
+  char *path = "/fat/longfilename.txt";
+  if(!fault){
+    check(mkdir("/fat/sub") == 0, "sub");
+    char item[] = "/fat/sub/a";
+    for(int i = 0; i < 15; i++){
+      item[9] = 'a' + i;
+      seed(item, 'a' + i);
+    }
+    payload("/fat/sub/O", 'o');
+    check(unlink(item) == 0 && open(item, O_RDONLY) == -1, "deleted");
+    seed(item, 'Z');
+  }
+  int old = svc_lookup(SVC_FS);
+  payload(path, 'f');
+  if(fault){
+    check(svc_lookup(SVC_FS) != old, "fat restart");
+    for(int i = 0; i < 5; i++)
+      check(open(path, O_RDONLY) == -1, "fat reply validation");
+  }
+  payload("/fat/LoNgFi~1.TxT", 'f');
+  payload("/fat/sHoRtLoNg.TxT", 'f');
+  check(open("/fat/absent", O_RDONLY) == -1, "fat missing");
+  payload("/fat/SUB/O", 'Z');
+  payload("/fat/sub/a", 'a');
+  printf("fatlookup PASS\n");
+}
+
 int
 main(int argc, char **argv)
 {
+  if(argc >= 2 && strcmp(argv[1], "fat") == 0){
+    fat(argc == 3);
+    exit(0);
+  }
   char *path = "/mnt/abcdefghijklmn";
   int old = svc_lookup(SVC_FS);
   payload(path, 'E');

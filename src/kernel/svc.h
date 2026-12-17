@@ -38,6 +38,9 @@
 // IPC_TO_SERVER: one zero-padded DIRSIZ component. args: parent inode,
 // directory byte size, EXT2DEV, result inode (zero when absent).
 #define SVC_FS_LOOKUP_EXT2 6
+// Same component buffer. args: parent cluster, zero, FAT32DEV,
+// result (first cluster in high 32 bits, entry offset in low 32; zero if absent).
+#define SVC_FS_LOOKUP_FAT32 7
 #define SVC_FS_READ_FAT32_LOGICAL 5 // args: first cluster, byte offset, length, FAT32DEV
 
 #endif

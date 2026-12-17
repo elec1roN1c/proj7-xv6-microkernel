@@ -20,6 +20,8 @@
 #include "fs.h"
 #include "buf.h"
 #include "file.h"
+#include "ipc.h"
+#include "svc.h"
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 // there should be one superblock per disk device, but we run with
@@ -733,6 +735,33 @@ skipelem(char *path, char *name)
   return path;
 }
 
+// The caller holds the shared I/O gate and the parent lock. The service
+// uses raw cache reads only. A missing or invalid reply cannot fall through
+// to the old directory scan.
+uint64
+fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
+{
+  char component[DIRSIZ];
+  strncpy(component, name, DIRSIZ);
+  while(!killed(myproc())){
+    int pid = svc_wait_ready(SVC_FS);
+    if(pid < 0)
+      return 0;
+    struct ipc_msg msg = { .op = op,
+                           .args = {parent, size, dev, 0} };
+    if(kipc_call_buf(pid, &msg, component, DIRSIZ, IPC_TO_SERVER) < 0){
+      if(svc_lookup(SVC_FS) != pid)
+        continue;
+      return 0;
+    }
+    if(msg.sender != pid || msg.op != op ||
+       msg.args[0] != parent || msg.args[1] != size || msg.args[2] != dev)
+      return 0;
+    return msg.args[3];
+  }
+  return 0;
+}
+
 // Look up and return the inode for a path name.
 // If parent != 0, return the inode for the parent and copy the final
 // path element into name, which must have room for DIRSIZ bytes.
@@ -761,6 +790,8 @@ namex(char *path, int nameiparent, char *name, int readonly)
     // Keep dot components in VFS so ".." can cross a mount root.
     if(readonly && ip->fstype == FS_EXT2 && namecmp(name, ".") && namecmp(name, ".."))
       next = ext2_lookup_readonly(ip, name);
+    else if(readonly && ip->fstype == FS_FAT32 && namecmp(name, ".") && namecmp(name, ".."))
+      next = fat32_lookup_readonly(ip, name);
     else
       next = vfs_lookup(ip, name);
     if(next == 0){

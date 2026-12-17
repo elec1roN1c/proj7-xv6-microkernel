@@ -1,4 +1,4 @@
-"""Verify ext2 directory selection with kernel lookups denied in a test image."""
+"""Verify ext2 and FAT32 directory selection with kernel lookups denied in a test image."""
 import argparse
 import io
 from pathlib import Path
@@ -11,6 +11,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
+from service.fat_snapshot import snapshot_fat
 
 
 def fixture(src):
@@ -66,7 +67,16 @@ def main():
                             len({r[2] for r in replies}) != len(replies) or
                             any(not 1 << 63 <= r[2] < 1 << 64 for r in replies)):
                         raise ValueError("missing restart or duplicate lookup")
-                print(args.arch, name, "lookup PASS", flush=True)
+                if name == "kernel":
+                    g.shell("mkdir /fat")
+                if b"mount: fat32 on /fat dev 3" not in g.shell("mount fat32 /fat"):
+                    raise ValueError("FAT32 mount failed")
+                lines = g.shell("lookup fat" if name == "kernel" else "lookup fat fault").decode().splitlines()
+                if "fatlookup PASS" not in lines or any("lookup denied" in l for l in lines):
+                    raise ValueError(f"FAT32 lookup failed: {log}")
+                print(args.arch, name, "ext2+fat32 lookup PASS", flush=True)
+            if name == "kernel":
+                snapshot_fat(src / "fs.img", out / "fixture.fat.gz")
 
 
 if __name__ == "__main__":

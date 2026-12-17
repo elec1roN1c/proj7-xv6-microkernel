@@ -1,4 +1,4 @@
-// Test image only. Deny kernel lookup on ordinary read-only ext2 opens.
+// Test image only. Deny kernel lookup on ordinary read-only mounted opens.
 #include "kernel/types.h"
 #include "kernel/param.h"
 #include "kernel/riscv.h"
@@ -20,7 +20,7 @@ struct inode *
 __wrap_vfs_lookup(struct inode *dp, char *name)
 {
   int mode;
-  if(dp->fstype == FS_EXT2 && myproc()->trapframe->a7 == SYS_open &&
+  if((dp->fstype == FS_EXT2 || dp->fstype == FS_FAT32) && myproc()->trapframe->a7 == SYS_open &&
      namecmp(name, ".") && namecmp(name, "..")){
     argint(1, &mode);
     if(mode == O_RDONLY){
@@ -34,22 +34,25 @@ __wrap_vfs_lookup(struct inode *dp, char *name)
 uint64
 __wrap_sys_ipc_reply(void)
 {
-  static int step;
+  static int step[2];
   struct proc *p = myproc();
   struct ipc_msg msg;
   uint64 addr;
   argaddr(0, &addr);
   if(svc_role(p) != SVC_FS || copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0 ||
-     msg.op != 6)
+     (msg.op != 6 && msg.op != 7))
     return __real_sys_ipc_reply();
-  int n = ++step;
-  printf("lookup reply %d %d %lu %lu %lu\n", n, p->pid, msg.token, msg.args[0], msg.args[3]);
+  int n = ++step[msg.op - 6];
+  printf("%s reply %d %d %lu %lu %lu\n", msg.op == 6 ? "lookup" : "fatlookup", n, p->pid, msg.token, msg.args[0], msg.args[3]);
   if(n == 1){
     setkilled(p);
     return -1;
   }
-  if(n >= 3 && n <= 6){
-    msg.args[n-3] ^= 1UL << 32;
+  if((n >= 3 && n <= 6) || (msg.op == 7 && n == 7)){
+    if(n == 7)
+      msg.args[3] ^= 1; // misaligned entry offset
+    else
+      msg.args[n-3] ^= 1UL << 32;
     if(copyout(p->pagetable, addr, (char *)&msg, sizeof(msg)) < 0)
       panic("lookup test reply");
   }

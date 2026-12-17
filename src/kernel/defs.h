@@ -144,6 +144,8 @@ void            vfs_stati(struct inode*, struct stat*);
 void            vfs_itrunc(struct inode*);
 
 // ext2.c
+uint64          fs_lookup_component(int, uint, uint, uint, char*);
+struct inode*   fat32_lookup_readonly(struct inode*, char*);
 struct inode*   ext2_lookup_readonly(struct inode*, char*);
 int             ext2_first_write(struct inode*, uint, char*, uint);
 struct fs_ops*  ext2_get_fs_ops(void);

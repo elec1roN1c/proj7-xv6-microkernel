@@ -1,5 +1,6 @@
 #include "kernel/types.h"
 #include "kernel/fs.h"
+#include "kernel/fat32name.h"
 #include "kernel/ipc.h"
 #include "kernel/param.h"
 #include "kernel/stat.h"
@@ -268,17 +269,15 @@ lookup_ext2(struct ipc_msg *request)
   return 0;
 }
 
-// The caller holds the file lock, clips at EOF and supplies the file's
-// first cluster. Do not retain FAT entries across writes or remounts.
-static int
-map_fat32(struct ipc_msg *request, uint *position)
-{
-  uint64 first = request->args[0], offset = request->args[1], len = request->args[2];
-  if(request->args[3] != FAT32DEV || first < 2 ||
-     offset >= (uint64)FAT32_BLOCKS * BSIZE || !len || len > 512 - offset % 512 ||
-     fs_read_block(0, block.data, FAT32DEV) < 0)
-    return -1;
+struct fat_layout {
+  uint spc, reserved, data, clusters;
+};
 
+static int
+fat_layout_load(struct fat_layout *fs)
+{
+  if(fs_read_block(0, block.data, FAT32DEV) < 0)
+    return -1;
   uint spc = block.data[13], reserved = disk_u16(14), copies = block.data[16];
   uint total = disk_u32(32), sectors = disk_u32(36);
   uint64 data = reserved + (uint64)copies * sectors;
@@ -291,26 +290,111 @@ map_fat32(struct ipc_msg *request, uint *position)
      disk_u16(22) || data >= total || total > FAT32_BLOCKS * (BSIZE / 512))
     return -1;
   uint clusters = (total - data) / spc;
-  uint index = offset / 512 / spc;
-  if(first - 2 >= clusters || index >= clusters ||
-     (uint64)sectors * 512 < (clusters + 2) * 4)
+  if(!clusters || (uint64)sectors * 512 < (clusters + 2) * 4)
     return -1;
+  *fs = (struct fat_layout){spc, reserved, data, clusters};
+  return 0;
+}
 
+static int
+fat_next(struct fat_layout *fs, uint cluster, uint *loaded, uint *next)
+{
+  uint pos = fs->reserved * 512 + cluster * 4;
+  if(*loaded != pos / BSIZE){
+    *loaded = pos / BSIZE;
+    if(fs_read_block(*loaded, block.data, FAT32DEV) < 0)
+      return -1;
+  }
+  *next = disk_u32(pos % BSIZE) & 0x0fffffff;
+  if(*next >= 0x0ffffff8)
+    return 0;
+  if(*next < 2 || *next - 2 >= fs->clusters || *next == cluster)
+    return -1;
+  return 1;
+}
+
+// The caller holds the file lock, clips at EOF and supplies the file's
+// first cluster. Do not retain FAT entries across writes or remounts.
+static int
+map_fat32(struct ipc_msg *request, uint *position)
+{
+  struct fat_layout fs;
+  uint64 first = request->args[0], offset = request->args[1], len = request->args[2];
+  if(request->args[3] != FAT32DEV || first < 2 ||
+     offset >= (uint64)FAT32_BLOCKS * BSIZE || !len || len > 512 - offset % 512 ||
+     fat_layout_load(&fs) < 0)
+    return -1;
+  uint index = offset / 512 / fs.spc;
+  if(first - 2 >= fs.clusters || index >= fs.clusters)
+    return -1;
   uint cluster = first, loaded = FAT32_BLOCKS;
   for(uint i = 0; i < index; i++){
-    uint pos = reserved * 512 + cluster * 4;
-    if(loaded != pos / BSIZE){
-      loaded = pos / BSIZE;
-      if(fs_read_block(loaded, block.data, FAT32DEV) < 0)
-        return -1;
-    }
-    uint next = disk_u32(pos % BSIZE) & 0x0fffffff;
-    if(next < 2 || next - 2 >= clusters || next == cluster || next == first)
+    if(fat_next(&fs, cluster, &loaded, &cluster) != 1 || cluster == first)
       return -1;
-    cluster = next;
   }
-  *position = (data + (cluster - 2) * spc) * 512 + offset % (spc * 512);
+  *position = (fs.data + (cluster - 2) * fs.spc) * 512 + offset % (fs.spc * 512);
   return 0;
+}
+
+static int
+lookup_fat32(struct ipc_msg *request)
+{
+  struct fat_layout fs;
+  struct fat32_lfn st = {0};
+  char name[DIRSIZ + 1] = {0}, lname[DIRSIZ];
+  uchar shortname[11];
+  uint64 first = request->args[0];
+  if(first < 2 || request->args[1] || request->args[2] != FAT32DEV || request->args[3] ||
+     ipc_data(request, name, DIRSIZ) < 0 || !name[0] || fat_layout_load(&fs) < 0 ||
+     first - 2 >= fs.clusters)
+    return -1;
+  int shortok = fat32_name83(name, shortname) == 0;
+  int len = fat32_namelen(name), llen;
+  uint cluster = first;
+  for(uint i = 0; i < fs.clusters; i++){
+    uint start = (fs.data + (cluster - 2) * fs.spc) * 512;
+    for(uint pos = start; pos < start + fs.spc * 512; pos += 512){
+      if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0)
+        return -1;
+      for(uint j = 0; j < 512; j += sizeof(struct fat32_dirent)){
+        struct fat32_dirent *de = (void*)(block.data + pos % BSIZE + j);
+        if(!de->name[0])
+          return 0;
+        if(de->name[0] != 0xe5 && (de->attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN){
+          fat32_lfn_feed(&st, de);
+          continue;
+        }
+        if(!fat32_is_valid_entry(de)){
+          fat32_lfn_reset(&st);
+          continue;
+        }
+        uint64 result = ((uint64)fat32_first_cluster(de) << 32) | (pos + j);
+        // A later exact short name takes priority over the first LFN match.
+        if(shortok){
+          uint n = 0;
+          while(n < 11 && de->name[n] == shortname[n])
+            n++;
+          if(n == 11){
+            request->args[3] = result;
+            return 0;
+          }
+        }
+        if(fat32_lfn_take(&st, de, lname, &llen) && !request->args[3] &&
+           fat32_lfn_match(name, len, lname, llen)){
+          request->args[3] = result;
+          if(!shortok)
+            return 0;
+        }
+      }
+    }
+    uint loaded = FAT32_BLOCKS;
+    int rc = fat_next(&fs, cluster, &loaded, &cluster);
+    if(rc <= 0)
+      return rc;
+    if(cluster == first)
+      return -1;
+  }
+  return -1;
 }
 
 static int
@@ -350,6 +434,9 @@ main(void)
       request.op = IPC_OP_ERROR;
     else if(request.op == SVC_FS_READ_INODE){
       if(read_request(&request) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_LOOKUP_FAT32){
+      if(lookup_fat32(&request) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_LOOKUP_EXT2){
       if(lookup_ext2(&request) < 0)

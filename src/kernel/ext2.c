@@ -10,7 +10,6 @@
 #include "buf.h"
 #include "file.h"
 #include "vfs.h"
-#include "ipc.h"
 #include "svc.h"
 
 #define EXT2_SUPER_OFFSET 1024
@@ -614,33 +613,14 @@ ext2_bmap(struct inode *ip, uint bn, int alloc)
   return blockno;
 }
 
-// The caller holds the shared I/O gate and the parent lock. The service
-// uses raw cache reads only. A missing or invalid reply cannot fall through
-// to the old directory scan.
 struct inode*
 ext2_lookup_readonly(struct inode *dp, char *name)
 {
   struct ext2_fs *fs = dp->mnt->fs_private;
-  char component[DIRSIZ] = {0};
-  memmove(component, name, ext2_namelen(name));
-  while(!killed(myproc())){
-    int pid = svc_wait_ready(SVC_FS);
-    if(pid < 0)
-      return 0;
-    struct ipc_msg msg = { .op = SVC_FS_LOOKUP_EXT2,
-                           .args = {dp->inum, dp->size, dp->dev, 0} };
-    if(kipc_call_buf(pid, &msg, component, DIRSIZ, IPC_TO_SERVER) < 0){
-      if(svc_lookup(SVC_FS) != pid)
-        continue;
-      return 0;
-    }
-    if(msg.sender != pid || msg.op != SVC_FS_LOOKUP_EXT2 ||
-       msg.args[0] != dp->inum || msg.args[1] != dp->size || msg.args[2] != dp->dev ||
-       !msg.args[3] || msg.args[3] > fs->sb.s_inodes_count)
-      return 0;
-    return ext2_iget(dp->mnt, msg.args[3]);
-  }
-  return 0;
+  uint64 ino = fs_lookup_component(SVC_FS_LOOKUP_EXT2, dp->inum, dp->size, dp->dev, name);
+  if(!ino || ino > fs->sb.s_inodes_count)
+    return 0;
+  return ext2_iget(dp->mnt, ino);
 }
 
 static struct inode*
