@@ -24,7 +24,7 @@ def exercise(arch, src, log):
 
         guest.wait_for(b"~")
         send(b"...", b"\n$ ")
-        send(b"coninflight\n", b"reader waiting\n")
+        send(b"consoletest inflight\n", b"reader waiting\n")
         send(b"@", b"~")
         send(b"OK\n", b"\n$ ")
         serial = bytes(guest.output).replace(b"\r", b"")
