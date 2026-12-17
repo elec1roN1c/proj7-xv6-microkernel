@@ -12,8 +12,6 @@ import gzip
 import struct
 from pathlib import Path
 
-MIGRATED_LIMIT = 274432  # NDIRECT + NINDIRECT = 268 blocks of 1024 bytes
-
 
 def require(ok, message):
     if not ok:
@@ -51,12 +49,19 @@ class Ext2Image:
         addrs = struct.unpack_from("<15I", block, 40)
         if index < 12:
             return addrs[index]
-        if index < 12 + 256:
+        entries = self.block_size // 4
+        index -= 12
+        require(index < entries + entries * entries, "triple indirection unsupported")
+        if index < entries:
             table = addrs[12]
-            require(table != 0, "missing indirect table")
-            entry = table * self.block_size + (index - 12) * 4
-            return read_u32(self.data, entry)
-        raise SystemExit("offset beyond the supported v1 range")
+        else:
+            index -= entries
+            outer = addrs[13]
+            if not outer:
+                return 0
+            table = read_u32(self.data, outer * self.block_size + (index // entries) * 4)
+            index %= entries
+        return read_u32(self.data, table * self.block_size + index * 4) if table else 0
 
 
 def old_checks(out, serial, rows):
@@ -91,12 +96,7 @@ def v1_checks(out, serial, rows):
     require(inum > 0 and offset == 0 and length == 8, f"unexpected v1 arguments: {req[5:9]}")
     require(1 << 63 <= int(req[9]) < 1 << 64, "bad token")
 
-    # The kernel must not map blocks for migrated reads.
-    for line in maps:
-        require(len(line) == 6, f"bad route map line: {line}")
-        pid, inum_m, off_m = int(line[2]), int(line[3]), int(line[4])
-        require(pid != int(read["app_pid"]) or off_m >= MIGRATED_LIMIT,
-                f"kernel mapped ext2 block for migrated read: {line}")
+    require(not maps, "kernel mapped a block during logical ext2 read")
 
     head = serial.split("route begin read\n", 1)[0]
     require(head.splitlines()[-1] == f"route inode 2 {inum}", "wrong reopened inode")

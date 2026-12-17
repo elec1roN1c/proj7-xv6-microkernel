@@ -66,6 +66,7 @@ def main():
     expect_reject("old PID", v1_trace(read_line="route read 5 9 4 15 0 8 2 9223372036854775907"))
     # 4. Kernel old-map hit inside the migrated range.
     expect_reject("kernel map hit", v1_trace(extra="route map 9 15 0 164"))
+    expect_reject("double-indirect kernel map", v1_trace(extra="route map 9 15 274432 172"))
     # 5. Old op 2 request still used for the migrated read.
     expect_reject("old op 2", v1_trace(extra="route fs 6 9 2 164 0 8"))
     expect_reject("wrong reopened inode", v1_trace().replace("route inode 2 15", "route inode 2 16"))

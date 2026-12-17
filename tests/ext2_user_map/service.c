@@ -44,6 +44,11 @@ ipc_recv(struct ipc_msg *m)
 int
 ipc_data(struct ipc_msg *m, void *data, int len)
 {
+  if(sent.op == SVC_FS_LOOKUP_EXT2){
+    assert(++transfers == 1 && len == DIRSIZ);
+    memmove(data, expected, DIRSIZ);
+    return 0;
+  }
   assert(expected && ++transfers == 1 && len == sent.args[2]);
   assert(memcmp(data, expected, len) == 0);
   return 0;
@@ -69,6 +74,49 @@ check(struct ipc_msg m, const char *want)
   assert(reply.sender == sent.sender && reply.token == sent.token);
   if(want)
     assert(memcmp(reply.args, sent.args, sizeof(sent.args)) == 0);
+}
+
+static void
+check_lookup(int result)
+{
+  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 7, 37, SVC_FS_LOOKUP_EXT2, {10, 1024, 2, 0}};
+  expected = "abcdefghijklmn";
+  transfers = reads = 0;
+  if(setjmp(done) == 0)
+    service_main();
+  assert(transfers == 1 && reply.token == sent.token);
+  assert(reply.op == (result < 0 ? IPC_OP_ERROR : SVC_FS_LOOKUP_EXT2));
+  if(result >= 0)
+    assert(reply.args[3] == result);
+}
+
+static void
+directory_checks(uchar *di)
+{
+  put32(di, 0x41ed);
+  put32(di + 4, 1024);
+  put32(di + 40, 40);
+  uchar *de = disk[40];
+  put32(de, 11);
+  put32(de + 4, 24 | (15 << 16));
+  memmove(de + 8, "abcdefghijklmno", 15);
+  put32(de + 24, 12);
+  put32(de + 28, 1000 | (14 << 16));
+  memmove(de + 32, "abcdefghijklmn", 14);
+  check_lookup(12);
+  put32(de + 24, 0);
+  check_lookup(11);
+  put32(de, 0);
+  check_lookup(0);
+  for(int i = 0; i < 5; i++){
+    put32(de + 4, (uint[]){0, 4, 23, 1028, 24 | (17 << 16)}[i]);
+    check_lookup(-1);
+  }
+  put32(di + 40, 64);
+  check_lookup(-1);
+  put32(di + 40, 40);
+  put32(di + 4, 2048);
+  check_lookup(-1);
 }
 
 static void
@@ -258,11 +306,13 @@ main(void)
   memmove(disk[7] + 256, di, 128);
   check(m, "st");
   allocation_checks(disk[7] + 256);
+  directory_checks(disk[7] + 256);
+  put32(disk[7] + 256, 0x81a4);
   put32(sb + 56, 0);
   check(m, 0);
   m = (struct ipc_msg){IPC_TOKEN_KERNEL | 2, 37, 2, {23, 1, 3, 0}};
   check(m, "tar");
   fat32_checks();
-  printf("svcfs: PASS (ext2 double indirection, FAT32 chain, holes, errors, mapped compatibility)\n");
+  printf("svcfs: PASS (ext2 double indirection, allocation, directory entries, FAT32 chain, holes, errors)\n");
   return 0;
 }
