@@ -1,9 +1,13 @@
-"""Replay the test-only pre-injection replies against the exact ext2 fixture."""
+"""Replay the test-only pre-injection replies against both exact disk fixtures."""
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import struct
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from service.fat_snapshot import FatImage
 
 
 def audit(out):
@@ -21,10 +25,45 @@ def audit(out):
     child, target = inode("/sub"), inode("/sub/target")
     expected = [(root, exact)] * 8 + [(root, alias), (root, 0), (root, child),
                                      (child, target), (child, target), (root, exact)]
+    verify(out, "lookup", expected)
+    print(f"ext2 root={root} exact={exact} alias={alias} child={child} target={target}")
+
+
+def audit_fat(out):
+    disk = FatImage(out / "fixture.fat.gz")
+    root, = struct.unpack_from("<I", disk.data, 44)
+
+    def entry(parent, index, short):
+        block, start, _ = disk.locate(parent, index * 32)
+        pos = block * 1024 + start
+        if disk.data[pos:pos+11] != short.ljust(11):
+            raise ValueError(f"wrong FAT32 entry at {pos}")
+        high, low = struct.unpack_from("<H4xH", disk.data, pos + 20)
+        first = high << 16 | low
+        disk.locate(first, 0)
+        return first << 32 | pos
+
+    long = entry(root, 2, b"LONGFI~1TXT")
+    short = entry(root, 4, b"SHORTL~1TXT")
+    sub = entry(root, 5, b"SUB")
+    child = sub >> 32
+    first = entry(child, 2, b"A")
+    last = entry(child, 16, b"O")
+    for result, byte in ((first, ord("a")), (last, ord("Z"))):
+        block, start, _ = disk.locate(result >> 32, 0)
+        if disk.data[block * 1024 + start] != byte:
+            raise ValueError("recreated directory entry has wrong contents")
+    expected = [(root, long)] * 8 + [(root, short), (root, 0), (root, sub),
+                                    (child, last), (root, sub), (child, first)]
+    verify(out, "fatlookup", expected)
+    print(f"fat32 root={root} sub={child} recreated={last >> 32}")
+
+
+def verify(out, label, expected):
     serial = (out / "kernel-lookup.log").read_text()
     replies = [tuple(map(int, line.split()[2:])) for line in serial.splitlines()
-               if line.startswith("lookup reply ")]
-    if "lookup denied" in serial or "lookup PASS" not in serial:
+               if line.startswith(f"{label} reply ")]
+    if "lookup denied" in serial or f"{label} PASS" not in serial.splitlines():
         raise ValueError("missing guest verdict or kernel fallback observed")
 
     def check(rows):
@@ -41,7 +80,7 @@ def audit(out):
             seen.add(token)
 
     check(replies)
-    # Prove that every recorded inode and parent contributes to the verdict.
+    # Prove that every recorded result and parent contributes to the verdict.
     mutations = [replies[:-1]]
     for i, row in enumerate(replies):
         for field in (3, 4):
@@ -58,9 +97,9 @@ def audit(out):
         except ValueError:
             continue
         raise ValueError("accepted corrupted lookup evidence")
-    print(f"lookup PASS: {len(replies)} replies, {len(mutations)} mutations rejected, "
-          f"root={root} exact={exact} alias={alias} child={child} target={target}")
+    print(f"{label} PASS: {len(replies)} replies, {len(mutations)} mutations rejected")
 
 
 if __name__ == "__main__":
     audit(Path(sys.argv[1]))
+    audit_fat(Path(sys.argv[1]))
