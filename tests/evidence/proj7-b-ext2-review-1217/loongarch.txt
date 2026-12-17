@@ -1,0 +1,155 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/tmpgaphvn6u/src/kernel/kernel-aread -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/tmpgaphvn6u/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mkdir /mnt
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ aread
+aread inject 1 pid 6 token 9223372036854775953 inode 15 off 0 len 4 dev 2
+aread data 1 rc 0
+aread case 1 rc -1 fs 6 -> 6 OK
+aread inject 2 pid 6 token 9223372036854775956 inode 15 off 0 len 4 dev 2
+aread data 2 rc 0
+aread case 2 rc -1 fs 6 -> 6 OK
+aread inject 3 pid 6 token 9223372036854775958 inode 15 off 0 len 4 dev 2
+aread data 3 rc 0
+aread case 3 rc -1 fs 6 -> 6 OK
+aread inject 4 pid 6 token 9223372036854775960 inode 15 off 0 len 4 dev 2
+aread data 4 rc 0
+aread case 4 rc -1 fs 6 -> 6 OK
+aread inject 5 pid 6 token 9223372036854775962 inode 15 off 0 len 4 dev 2
+aread data 5 rc 0
+aread case 5 rc -1 fs 6 -> 6 OK
+aread inject 6 pid 6 token 9223372036854775964 inode 15 off 0 len 4 dev 2
+aread data 6 rc 0
+aread case 6 rc -1 fs 6 -> 6 OK
+aread inject 7 pid 6 token 9223372036854775966 inode 15 off 0 len 4 dev 2
+aread data 7 rc -1
+aread case 7 rc -1 fs 6 -> 6 OK
+aread inject 8 pid 6 token 9223372036854775968 inode 15 off 0 len 4 dev 2
+aread replay 8 pid 11 token 9223372036854775969
+aread case 8 rc 4 fs 6 -> 11 OK
+aread inject 9 pid 11 token 9223372036854775995 inode 15 off 12288 len 5 dev 2
+aread data 9 rc 0
+aread case 9 rc -1 fs 11 -> 11 OK
+aread inject 10 pid 11 token 9223372036854776013 inode 15 off 12288 len 5 dev 2
+aread data 10 rc 0
+aread replay 10 pid 12 token 9223372036854776014
+aread case 10 rc 8 fs 11 -> 12 OK
+aread inject 11 pid 12 token 9223372036854776016 inode 15 off 0 len 4 dev 2
+aread skipped attachment
+aread case 11 rc -1 fs 12 -> 12 OK
+aread PASS
+$ cat /echo > /mnt/echo
+$ /mnt/echo SHOULD_NOT_RUN
+aread data 12 rc 0
+aread invalid ELF device
+exec /mnt/echo failed
+$ /mnt/echo ELF_OK
+ELF_OK
+$
+
+qemu-system-loongarch64 -machine virt -kernel /tmp/ext2-user-map-cuyb6186/src/kernel/kernel-map -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/ext2-user-map-cuyb6186/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mapread retry
+mapread app 9 inode 15 fs 6
+audit recv 6 9 9223372036854775914 4 15 0 4 2
+audit fetch 9223372036854775914 2 1
+audit fetch 9223372036854775914 2 2
+audit fetch 9223372036854775914 2 21
+audit io 9223372036854775914 6 5 2 164
+audit fetch 9223372036854775914 2 164
+audit recv 6 9 9223372036854775916 4 15 4 1017 2
+audit fetch 9223372036854775916 2 1
+audit fetch 9223372036854775916 2 2
+audit fetch 9223372036854775916 2 21
+audit fetch 9223372036854775916 2 164
+audit recv 6 9 9223372036854775921 4 15 2048 1024 2
+audit fetch 9223372036854775921 2 1
+audit fetch 9223372036854775921 2 2
+audit fetch 9223372036854775921 2 21
+slice 6 9 9223372036854775934 15 12285 3 2
+fetch 9223372036854775934 2 1
+fetch 9223372036854775934 2 2
+fetch 9223372036854775934 2 21
+fetch 9223372036854775934 2 166
+slice 6 9 9223372036854775935 15 12288 5 2
+fetch 9223372036854775935 2 1
+fetch 9223372036854775935 2 2
+fetch 9223372036854775935 2 21
+fetch 9223372036854775935 2 167
+fetch 9223372036854775935 2 168
+cut 9223372036854775935
+slice 10 9 9223372036854775938 15 12288 5 2
+fetch 9223372036854775938 2 1
+fetch 9223372036854775938 2 2
+fetch 9223372036854775938 2 21
+fetch 9223372036854775938 2 167
+fetch 9223372036854775938 2 168
+mapread DIRind01 alias 12293 next fs 10
+audit recv 10 9 9223372036854775941 4 15 13312 1024 2
+audit fetch 9223372036854775941 2 1
+audit fetch 9223372036854775941 2 2
+audit fetch 9223372036854775941 2 21
+audit fetch 9223372036854775941 2 167
+audit recv 10 9 9223372036854776260 4 15 274429 3 2
+slice 10 9 9223372036854776260 15 274429 3 2
+audit fetch 9223372036854776260 2 1
+fetch 9223372036854776260 2 1
+audit fetch 9223372036854776260 2 2
+fetch 9223372036854776260 2 2
+audit fetch 9223372036854776260 2 21
+fetch 9223372036854776260 2 21
+audit fetch 9223372036854776260 2 167
+fetch 9223372036854776260 2 167
+audit fetch 9223372036854776260 2 169
+fetch 9223372036854776260 2 169
+audit map 9 15 274432 172 0
+audit recv 10 9 9223372036854776263 2 172 0 5 0
+audit io 9223372036854776263 10 5 2 172
+audit fetch 9223372036854776263 2 172
+audit map 9 15 274437 172 0
+audit recv 10 9 9223372036854776265 2 172 5 1 0
+audit fetch 9223372036854776265 2 172
+mapread PASS
+$ /mnt/echo ELF_OK
+audit recv 10 11 9223372036854776266 4 16 0 64 2
+audit fetch 9223372036854776266 2 1
+audit fetch 9223372036854776266 2 2
+audit fetch 9223372036854776266 2 21
+audit io 9223372036854776266 10 5 2 173
+audit fetch 9223372036854776266 2 173
+ELF_OK
+$ unlinkopen /mnt/open.bin
+audit recv 10 12 9223372036854776318 4 17 0 5 2
+audit fetch 9223372036854776318 2 1
+audit fetch 9223372036854776318 2 2
+audit fetch 9223372036854776318 2 22
+audit fetch 9223372036854776318 2 216
+unlinkopen: ok
+$
