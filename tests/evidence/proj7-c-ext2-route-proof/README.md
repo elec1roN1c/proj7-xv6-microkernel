@@ -1,5 +1,7 @@
 # proj7 C · ext2 读路由证明（c-ext2-route-proof）基线
 
+> 12 月 20 日 A 复核补注：第 9 节 a8-map 两份原始 ext2.img 未纳入 Git。请使用 [A 同版本独立复跑的分区与配套记录](../proj7-a-1220/README.md)，不要混用两轮摘要。
+
 2026-12-16 · 分支 `c-ext2-route-proof` · 基线 `46e9207`。
 目标见 [接口 v1](../../../docs/proj7-ext2-logical-read.md) 与
 [团队排期](../../../docs/team-progress/next.md)。
