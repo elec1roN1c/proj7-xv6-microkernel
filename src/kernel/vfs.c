@@ -154,7 +154,9 @@ vfs_mount(char *fstype, char *path, int dev)
 
   // The xv6 root filesystem is mounted at boot and cannot be
   // mounted again.
-  if(type == FS_XV6)
+  // svcfs and the lookup epochs share the fixed block device mapping.
+  if(type == FS_XV6 || (type == FS_EXT2 && dev != EXT2DEV) ||
+     (type == FS_FAT32 && dev != FAT32DEV))
     return -1;
 
   if(path[0] == '/' && path[1] == '\0')

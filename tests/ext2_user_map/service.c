@@ -114,9 +114,10 @@ directory_checks(uchar *di)
   assert(reads);
   check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmn", 12);
   assert(!reads);
-  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmo", 0);
+  // 'n' and '.' differ by 64, so the two names share a direct-mapped slot.
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklm.", 0);
   assert(reads);
-  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmo", 0);
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklm.", 0);
   assert(reads); // misses are not cached
   check_lookup(12);
   assert(reads); // generation zero

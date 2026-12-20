@@ -105,6 +105,13 @@ main(int argc, char **argv)
       payload(other[i], 'O');
       check(unlink(keys[i]) == 0 && unlink(other[i]) == 0, "cleanup");
     }
+    payload("/mnt/abcdefghijklmn", 'E');
+    payload("/fat/longfilename.txt", 'f');
+    check(umount("/mnt") == 0 && umount("/fat") == 0, "unmount");
+    check(mount("ext2", "/mnt", 4) < 0 && mount("fat32", "/fat", 2) < 0, "invalid volume");
+    check(mount("ext2", "/mnt", 2) == 0 && mount("fat32", "/fat", 3) == 0, "remount");
+    payload("/mnt/abcdefghijklmn", 'E');
+    payload("/fat/longfilename.txt", 'f');
     printf("invalidate PASS\n");
     exit(0);
   }
