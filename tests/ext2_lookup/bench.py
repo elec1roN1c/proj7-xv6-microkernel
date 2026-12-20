@@ -41,7 +41,7 @@ def measure(g, stream, case):
             before["wr_operations"], after["wr_operations"])
 
 
-def build(work, out, arch, label, sha, instrument=None):
+def build(work, out, arch, label, sha, instrument=None, *, depth=False):
     tree = subprocess.check_output(["git", "archive", sha, "src"])
     with tarfile.open(fileobj=io.BytesIO(tree)) as t:
         t.extractall(work / label, filter="data")
@@ -49,14 +49,15 @@ def build(work, out, arch, label, sha, instrument=None):
     if instrument:
         instrument(src, label)
     make = ["make", "-j4", "-f", "Makefile", "-f", str(HERE / "test.mk"), f"ARCH={arch}"]
+    target = "kernel/kernel-depth" if depth else "kernel/kernel"
     with (out / f"{label}.build").open("wb") as log:
-        subprocess.run([*make, "kernel/kernel"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+        subprocess.run([*make, target], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         if label == "before":
-            shutil.copyfile(HERE / "bench.c", src / "user/lookup.c")
+            shutil.copyfile(HERE / ("depth.c" if depth else "bench.c"), src / "user/lookup.c")
             subprocess.run([*make, "ext2.img"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
             fixture(src)
             subprocess.run([*make, "fs.img"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
-    return src / "kernel/kernel"
+    return src / target
 
 
 def trial(work, out, arch, i, label, kernel, image, image_hash, cases):
