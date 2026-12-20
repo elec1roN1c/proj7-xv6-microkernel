@@ -48,6 +48,16 @@ __wrap_vfs_lookup(struct inode *dp, char *name)
   return __real_vfs_lookup(dp, name);
 }
 
+static int reads;
+extern uint64 __real_sys_fs_read_block(void);
+
+uint64
+__wrap_sys_fs_read_block(void)
+{
+  reads++;
+  return __real_sys_fs_read_block();
+}
+
 uint64
 __wrap_sys_ipc_reply(void)
 {
@@ -56,12 +66,18 @@ __wrap_sys_ipc_reply(void)
   struct ipc_msg msg;
   uint64 addr;
   argaddr(0, &addr);
-  if(svc_role(p) != SVC_FS || copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0 ||
+  if(svc_role(p) != SVC_FS)
+    return __real_sys_ipc_reply();
+  int count = reads;
+  reads = 0;
+  if(copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0 ||
      (msg.op < 6 || msg.op > 8))
     return __real_sys_ipc_reply();
   int n = ++step[msg.op - 6];
   char *label = msg.op == 6 ? "lookup" : msg.op == 7 ? "fatlookup" : "rootlookup";
   printf("%s reply %d %d %lu %lu %lu\n", label, n, p->pid, msg.token, msg.args[0], msg.args[3]);
+  if(n <= 6)
+    printf("%s fetch %d %d\n", label, n, count);
   if(n == 1){
     setkilled(p);
     return -1;

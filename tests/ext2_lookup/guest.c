@@ -91,6 +91,23 @@ fat(int fault)
 int
 main(int argc, char **argv)
 {
+  if(argc == 2 && strcmp(argv[1], "invalidate") == 0){
+    char *keys[] = {"/key", "/mnt/key", "/fat/key"};
+    char *other[] = {"/other", "/mnt/other", "/fat/other"};
+    for(int i = 0; i < 3; i++){
+      seed(keys[i], 'X');
+      payload(keys[i], 'X');
+      check(unlink(keys[i]) == 0, "remove cached name");
+      seed(other[i], 'O'); // consume the freed slot
+      check(open(keys[i], O_RDONLY) == -1, "deleted name");
+      seed(keys[i], 'Y');
+      payload(keys[i], 'Y');
+      payload(other[i], 'O');
+      check(unlink(keys[i]) == 0 && unlink(other[i]) == 0, "cleanup");
+    }
+    printf("invalidate PASS\n");
+    exit(0);
+  }
   if(argc >= 2 && strcmp(argv[1], "root") == 0){
     root(argc == 3);
     exit(0);

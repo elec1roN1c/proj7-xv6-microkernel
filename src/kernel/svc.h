@@ -35,9 +35,10 @@
 #define SVC_FS_READ_EXT2  2 // args: mapped block (0 for a hole), block offset, length
 #define SVC_FS_READ_FAT32 3 // args: mapped block, block offset, length
 #define SVC_FS_READ_EXT2_LOGICAL 4 // args: inode, absolute byte offset, length, EXT2DEV
-// Lookup args[0..1]: parent inode (FAT32 first cluster) and size (FAT32 zero).
+// Lookup args[0]: parent inode (FAT32 first cluster). args[1]: volume epoch
+// in the high word (zero disables caching), directory size below (FAT32 zero).
 // Last 16 bytes: little-endian device number and 14 zero-padded name bytes.
-// Replies echo parent, size and device as whole words. args[3] is zero on miss,
+// Replies echo parent, epoch/size and device as whole words. args[3] is zero on miss,
 // otherwise an inode or (FAT32 first cluster << 32) | directory entry offset.
 #define SVC_FS_NAME_OFFSET (2 * sizeof(uint64) + sizeof(ushort))
 #define SVC_FS_LOOKUP_EXT2 6

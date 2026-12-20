@@ -989,6 +989,7 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
     iunlock(ip);
     return -1;
   }
+  fs_dir_changed(dp->dev);
   if(ext2_dir_add(dp, name, ip->inum, EXT2_FT_REG_FILE) < 0){
     iunlock(dp);
     ilock(ip);

@@ -735,12 +735,27 @@ skipelem(char *path, char *name)
   return path;
 }
 
+// Bump under the parent lock before a namespace edit, or before publishing
+// a new mount. Unrelated edits can evict hits but cannot resurrect a name.
+// On wrap, leave that volume uncached until reboot.
+static uint epoch[] = { [ROOTDEV] = 1, [EXT2DEV] = 1, [FAT32DEV] = 1 };
+
+void
+fs_dir_changed(uint dev)
+{
+  uint old = __atomic_load_n(&epoch[dev], __ATOMIC_RELAXED);
+  while(old && !__atomic_compare_exchange_n(&epoch[dev], &old, old + 1, 0,
+                                           __ATOMIC_RELEASE, __ATOMIC_RELAXED))
+    ;
+}
+
 // The caller holds the shared I/O gate and the parent lock. The service
 // uses raw cache reads only. A missing or invalid reply cannot fall through
 // to the old directory scan.
 uint64
 fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
 {
+  uint64 stamp = (uint64)__atomic_load_n(&epoch[dev], __ATOMIC_ACQUIRE) << 32 | size;
   _Static_assert(SVC_FS_NAME_OFFSET + DIRSIZ == sizeof(((struct ipc_msg *)0)->args),
                  "lookup name must fit in the IPC arguments");
   while(!killed(myproc())){
@@ -748,7 +763,7 @@ fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
     if(pid < 0)
       return 0;
     struct ipc_msg msg = { .op = op,
-                           .args = {parent, size, dev, 0} };
+                           .args = {parent, stamp, dev, 0} };
     strncpy((char *)&msg.args + SVC_FS_NAME_OFFSET, name, DIRSIZ);
     if(kipc_call(pid, &msg) < 0){
       if(svc_lookup(SVC_FS) != pid)
@@ -756,7 +771,7 @@ fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
       return 0;
     }
     if(msg.sender != pid || msg.op != op ||
-       msg.args[0] != parent || msg.args[1] != size || msg.args[2] != dev)
+       msg.args[0] != parent || msg.args[1] != stamp || msg.args[2] != dev)
       return 0;
     return msg.args[3];
   }

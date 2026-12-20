@@ -212,6 +212,7 @@ sys_unlink(void)
   if(namecmp(name, ".") == 0 || namecmp(name, "..") == 0)
     goto bad;
 
+  fs_dir_changed(dp->dev);
   if(dp->fstype != FS_XV6){
     if(vfs_unlink(dp, name) < 0)
       goto bad;
@@ -276,6 +277,7 @@ create_at(struct inode *dp, char *name, short type, short major, short minor)
     return 0;
   }
 
+  fs_dir_changed(dp->dev);
   if(dp->fstype != FS_XV6){
     ip = vfs_create(dp, name, type, major, minor);
     iunlockput(dp);

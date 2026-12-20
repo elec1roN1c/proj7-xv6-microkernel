@@ -37,6 +37,7 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
   iunlock(ip);
 
   ilock(dp);
+  fs_dir_changed(dp->dev);
   if(dp->dev != ip->dev || dirlink(dp, name, ip->inum) < 0){
     iunlock(dp);
     ilock(ip);
@@ -256,6 +257,7 @@ vfs_mount(char *fstype, char *path, int dev)
     return -1;
   }
 
+  fs_dir_changed(dev);
   acquire(&mtable.lock);
   mnt->state = MOUNTED;
   release(&mtable.lock);

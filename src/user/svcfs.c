@@ -82,13 +82,11 @@ lookup_name(struct ipc_msg *request, uint dev, char *name)
 }
 
 static int
-lookup_root(struct ipc_msg *request)
+lookup_root(struct ipc_msg *request, char *name)
 {
-  char name[DIRSIZ];
   uint addrs[NDIRECT + 1];
   uint64 size = request->args[1];
-  if(size > MAXFILE * BSIZE || size % sizeof(struct dirent) ||
-     lookup_name(request, ROOTDEV, name) < 0)
+  if(size > MAXFILE * BSIZE || size % sizeof(struct dirent))
     return -1;
   struct dinode *inode = root_inode(request->args[0]);
   if(!inode || inode->type != T_DIR || inode->size != size)
@@ -277,11 +275,10 @@ map_ext2(struct ipc_msg *request, uint *position)
 // Resolve one component under the caller's directory lock. An exact
 // short name anywhere in the directory beats the first truncated alias.
 static int
-lookup_ext2(struct ipc_msg *request)
+lookup_ext2(struct ipc_msg *request, char *name)
 {
-  char name[DIRSIZ];
   uint blocks, bitmap, refs[NDIRECT + 2];
-  if(!request->args[0] || lookup_name(request, EXT2DEV, name) < 0)
+  if(!request->args[0])
     return -1;
   uint len = 0;
   while(len < DIRSIZ && name[len])
@@ -396,14 +393,14 @@ map_fat32(struct ipc_msg *request, uint *position)
 }
 
 static int
-lookup_fat32(struct ipc_msg *request)
+lookup_fat32(struct ipc_msg *request, char *name)
 {
   struct fat_layout fs;
   struct fat32_lfn st = {0};
-  char name[DIRSIZ + 1] = {0}, lname[DIRSIZ];
+  char lname[DIRSIZ];
   uchar shortname[11];
   uint64 first = request->args[0];
-  if(first < 2 || request->args[1] || lookup_name(request, FAT32DEV, name) < 0 ||
+  if(first < 2 || request->args[1] ||
      fat_layout_load(&fs) < 0 || first - 2 >= fs.clusters)
     return -1;
   int shortok = fat32_name83(name, shortname) == 0;
@@ -479,6 +476,38 @@ mounted_io(struct ipc_msg *request, uint dev, int writing)
   return 0;
 }
 
+// Only svcfs owns this table. Service replacement clears its writable pages.
+// Keep the entire wire key (including device and all 14 bytes) on collisions.
+static int
+lookup_request(struct ipc_msg *m, uint dev)
+{
+  static struct entry {
+    uint64 parent, stamp, lo, hi, result;
+  } cache[64];
+  uint64 parent = m->args[0], stamp = m->args[1];
+  uint64 lo = m->args[2], hi = m->args[3];
+  char name[DIRSIZ + 1] = {0};
+  if(lookup_name(m, dev, name) < 0)
+    return -1;
+  uint hash = parent * 31 + dev;
+  for(int i = 0; i < DIRSIZ && name[i]; i++)
+    hash = hash * 33 + (uchar)name[i];
+  struct entry *e = &cache[hash % 64];
+  if((stamp >> 32) && e->stamp == stamp && e->parent == parent &&
+     e->lo == lo && e->hi == hi){
+    m->args[3] = e->result;
+    return 0;
+  }
+
+  m->args[1] = (uint)stamp;
+  int rc = dev == ROOTDEV ? lookup_root(m, name) :
+           dev == EXT2DEV ? lookup_ext2(m, name) : lookup_fat32(m, name);
+  m->args[1] = stamp;
+  if(rc == 0 && (stamp >> 32) && m->args[3])
+    *e = (struct entry){ parent, stamp, lo, hi, m->args[3] };
+  return rc;
+}
+
 int
 main(void)
 {
@@ -494,13 +523,13 @@ main(void)
       if(read_request(&request) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_LOOKUP_XV6){
-      if(lookup_root(&request) < 0)
+      if(lookup_request(&request, ROOTDEV) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_LOOKUP_FAT32){
-      if(lookup_fat32(&request) < 0)
+      if(lookup_request(&request, FAT32DEV) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_LOOKUP_EXT2){
-      if(lookup_ext2(&request) < 0)
+      if(lookup_request(&request, EXT2DEV) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_READ_EXT2_LOGICAL || request.op == SVC_FS_WRITE_EXT2){
       if(mounted_io(&request, EXT2DEV, request.op == SVC_FS_WRITE_EXT2) < 0)

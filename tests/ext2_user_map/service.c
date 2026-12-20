@@ -74,7 +74,7 @@ check(struct ipc_msg m, const char *want)
 }
 
 static void
-check_directory(int op, uint parent, uint size, uint dev, const char *query, long result)
+check_directory(int op, uint parent, uint64 size, uint dev, const char *query, long result)
 {
   sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 7, 37, op, {parent, size, dev, 0}};
   // Independent wire encoding: 16-bit device, then a 14-byte name.
@@ -109,8 +109,25 @@ directory_checks(uchar *di)
   put32(de + 24, 12);
   put32(de + 28, 1000 | (14 << 16));
   memmove(de + 32, "abcdefghijklmn", 14);
+  uint64 stamp = (1UL << 32) | 1024;
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmn", 12);
+  assert(reads);
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmn", 12);
+  assert(!reads);
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmo", 0);
+  assert(reads);
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmo", 0);
+  assert(reads); // misses are not cached
   check_lookup(12);
+  assert(reads); // generation zero
+
   put32(de + 24, 0);
+  stamp += 1UL << 32;
+  fail_block = 40;
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmn", -1);
+  fail_block = ~0U;
+  check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmn", 11);
+  assert(reads);
   check_lookup(11);
   put32(de, 0);
   check_lookup(0);

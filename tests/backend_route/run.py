@@ -143,7 +143,19 @@ def check_create_exits(lines, dev, log, disk=None):
             if dev != 1:
                 file = lookup_word(dev, b"rt.bin")
                 queries.append(f"6 {parent} 1024 {file}" if dev == 2 else f"7 {parent} 0 {file}")
-            if events[:count] != [f"route fs {fs} {app} {q}" for q in queries]:
+            normalized = []
+            for event in events[:count]:
+                parts = event.split()
+                epoch, size = divmod(int(parts[6]), 1 << 32)
+                if not 0 < epoch < 1 << 32:
+                    raise ValueError(f"missing directory generation: {log}")
+                parts[6] = str(size)
+                normalized.append(" ".join(parts))
+            if i == 0:
+                prior_epoch = epoch
+            elif epoch <= prior_epoch:
+                raise ValueError(f"stale generation after CREATE: {log}")
+            if normalized != [f"route fs {fs} {app} {q}" for q in queries]:
                 raise ValueError(f"wrong lookup at replacement {i}: {log}")
             del events[:count]
     if dev in (2, 3) and disk is not None:

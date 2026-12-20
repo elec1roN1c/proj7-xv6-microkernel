@@ -77,6 +77,15 @@ def main():
                 lines = g.shell("lookup fat" if name == "kernel" else "lookup fat fault").decode().splitlines()
                 if "fatlookup PASS" not in lines or any("lookup denied" in l for l in lines):
                     raise ValueError(f"FAT32 lookup failed: {log}")
+                if name == "kernel":
+                    if b"invalidate PASS" not in g.shell("lookup invalidate"):
+                        raise ValueError(f"stale lookup after recreation: {log}")
+                else:
+                    for label in ("rootlookup", "lookup", "fatlookup"):
+                        counts = [int(l.split()[-1]) for l in g.output.decode().splitlines()
+                                  if l.startswith(label + " fetch ")]
+                        if len(counts) != 6 or min(counts[:2]) <= 0 or any(counts[2:]):
+                            raise ValueError(f"expected cold restart then four hits: {label} {counts}")
                 print(args.arch, name, "xv6+ext2+fat32 lookup PASS", flush=True)
             if name == "kernel":
                 with (src / "fs.img").open("rb") as image:
