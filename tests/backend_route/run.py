@@ -88,6 +88,11 @@ def inspect(raw, backend, dev, boot, traced):
     return rows
 
 
+def lookup_word(dev, name):
+    # The generic route trace records args[2]: device plus the first six bytes.
+    return int.from_bytes(dev.to_bytes(2, "little") + name[:6], "little")
+
+
 def check_create_exits(lines, dev, log, disk=None):
     actors, = [line for line in lines if line.startswith("route actors ")]
     app, fs, blk = map(int, actors.split()[2:])
@@ -133,9 +138,11 @@ def check_create_exits(lines, dev, log, disk=None):
         active.add(new)
         fs = new
         if count and i in (0, 3):
-            queries = ["8 1 1024 1"]
+            root = lookup_word(1, b"rt.bin" if dev == 1 else b"rtmnt")
+            queries = [f"8 1 1024 {root}"]
             if dev != 1:
-                queries.append(f"6 {parent} 1024 2" if dev == 2 else f"7 {parent} 0 3")
+                file = lookup_word(dev, b"rt.bin")
+                queries.append(f"6 {parent} 1024 {file}" if dev == 2 else f"7 {parent} 0 {file}")
             if events[:count] != [f"route fs {fs} {app} {q}" for q in queries]:
                 raise ValueError(f"wrong lookup at replacement {i}: {log}")
             del events[:count]

@@ -15,6 +15,23 @@
 
 extern struct inode *__real_vfs_lookup(struct inode *, char *);
 extern uint64 __real_sys_ipc_reply(void);
+extern uint64 __real_sys_ipc_data(void);
+
+// A read result still needs ipc_data. Only reject separate lookup-name transfers.
+uint64
+__wrap_sys_ipc_data(void)
+{
+  struct proc *p = myproc();
+  struct ipc_msg msg;
+  uint64 addr;
+  argaddr(0, &addr);
+  if(svc_role(p) == SVC_FS && copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) == 0 &&
+     (msg.op == 6 || msg.op == 7 || msg.op == 8)){
+    printf("lookup denied attachment %d\n", msg.op);
+    return -1;
+  }
+  return __real_sys_ipc_data();
+}
 
 struct inode *
 __wrap_vfs_lookup(struct inode *dp, char *name)

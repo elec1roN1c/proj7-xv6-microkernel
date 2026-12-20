@@ -67,14 +67,28 @@ root_fetch(uint *addrs, uint index)
   return 0;
 }
 
+// Consume the inline component before reusing the last two words for the reply.
+static int
+lookup_name(struct ipc_msg *request, uint dev, char *name)
+{
+  if((ushort)request->args[2] != dev)
+    return -1;
+  char *bytes = (char *)&request->args + SVC_FS_NAME_OFFSET;
+  for(int i = 0; i < DIRSIZ; i++)
+    name[i] = bytes[i];
+  request->args[2] = dev;
+  request->args[3] = 0;
+  return name[0] ? 0 : -1;
+}
+
 static int
 lookup_root(struct ipc_msg *request)
 {
   char name[DIRSIZ];
   uint addrs[NDIRECT + 1];
   uint64 size = request->args[1];
-  if(request->args[2] != ROOTDEV || request->args[3] || size > MAXFILE * BSIZE ||
-     size % sizeof(struct dirent) || ipc_data(request, name, DIRSIZ) < 0 || !name[0])
+  if(size > MAXFILE * BSIZE || size % sizeof(struct dirent) ||
+     lookup_name(request, ROOTDEV, name) < 0)
     return -1;
   struct dinode *inode = root_inode(request->args[0]);
   if(!inode || inode->type != T_DIR || inode->size != size)
@@ -267,8 +281,7 @@ lookup_ext2(struct ipc_msg *request)
 {
   char name[DIRSIZ];
   uint blocks, bitmap, refs[NDIRECT + 2];
-  if(!request->args[0] || request->args[2] != EXT2DEV || request->args[3] ||
-     ipc_data(request, name, DIRSIZ) < 0)
+  if(!request->args[0] || lookup_name(request, EXT2DEV, name) < 0)
     return -1;
   uint len = 0;
   while(len < DIRSIZ && name[len])
@@ -390,9 +403,8 @@ lookup_fat32(struct ipc_msg *request)
   char name[DIRSIZ + 1] = {0}, lname[DIRSIZ];
   uchar shortname[11];
   uint64 first = request->args[0];
-  if(first < 2 || request->args[1] || request->args[2] != FAT32DEV || request->args[3] ||
-     ipc_data(request, name, DIRSIZ) < 0 || !name[0] || fat_layout_load(&fs) < 0 ||
-     first - 2 >= fs.clusters)
+  if(first < 2 || request->args[1] || lookup_name(request, FAT32DEV, name) < 0 ||
+     fat_layout_load(&fs) < 0 || first - 2 >= fs.clusters)
     return -1;
   int shortok = fat32_name83(name, shortname) == 0;
   int len = fat32_namelen(name), llen;
