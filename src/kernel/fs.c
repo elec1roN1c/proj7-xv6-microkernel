@@ -741,15 +741,16 @@ skipelem(char *path, char *name)
 uint64
 fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
 {
-  char component[DIRSIZ];
-  strncpy(component, name, DIRSIZ);
+  _Static_assert(SVC_FS_NAME_OFFSET + DIRSIZ == sizeof(((struct ipc_msg *)0)->args),
+                 "lookup name must fit in the IPC arguments");
   while(!killed(myproc())){
     int pid = svc_wait_ready(SVC_FS);
     if(pid < 0)
       return 0;
     struct ipc_msg msg = { .op = op,
                            .args = {parent, size, dev, 0} };
-    if(kipc_call_buf(pid, &msg, component, DIRSIZ, IPC_TO_SERVER) < 0){
+    strncpy((char *)&msg.args + SVC_FS_NAME_OFFSET, name, DIRSIZ);
+    if(kipc_call(pid, &msg) < 0){
       if(svc_lookup(SVC_FS) != pid)
         continue;
       return 0;

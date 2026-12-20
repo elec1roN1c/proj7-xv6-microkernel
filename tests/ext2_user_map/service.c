@@ -44,12 +44,8 @@ ipc_recv(struct ipc_msg *m)
 int
 ipc_data(struct ipc_msg *m, void *data, int len)
 {
-  if(sent.op == SVC_FS_LOOKUP_EXT2 || sent.op == SVC_FS_LOOKUP_FAT32 ||
-     sent.op == SVC_FS_LOOKUP_XV6){
-    assert(++transfers == 1 && len == DIRSIZ);
-    memmove(data, expected, DIRSIZ);
-    return 0;
-  }
+  assert(sent.op != SVC_FS_LOOKUP_XV6 && sent.op != SVC_FS_LOOKUP_EXT2 &&
+         sent.op != SVC_FS_LOOKUP_FAT32);
   assert(expected && ++transfers == 1 && len == sent.args[2]);
   assert(memcmp(data, expected, len) == 0);
   return 0;
@@ -81,14 +77,17 @@ static void
 check_directory(int op, uint parent, uint size, uint dev, const char *query, long result)
 {
   sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 7, 37, op, {parent, size, dev, 0}};
-  expected = query;
+  // Independent wire encoding: 16-bit device, then a 14-byte name.
+  for(int i = 0; i < DIRSIZ; i++)
+    sent.args[2 + (i+2)/8] |= (uint64)(uchar)query[i] << (8*((i+2)%8));
   transfers = reads = 0;
   if(setjmp(done) == 0)
     service_main();
-  assert(transfers == 1 && reply.token == sent.token);
+  assert(!transfers && reply.token == sent.token);
   assert(reply.op == (result < 0 ? IPC_OP_ERROR : op));
   if(result >= 0)
-    assert(reply.args[3] == result);
+    assert(reply.args[0] == parent && reply.args[1] == size &&
+           reply.args[2] == dev && reply.args[3] == result);
 }
 
 static void
@@ -180,6 +179,9 @@ root_directory_checks(void)
   disk[21][0] = 15;
   memmove(disk[21] + 2, "abcdefghijklmn", 14);
   check_root_lookup(15);
+  check_directory(SVC_FS_LOOKUP_XV6, 1, 12 * BSIZE + 16, EXT2DEV, "abcdefghijklmn", -1);
+  check_directory(SVC_FS_LOOKUP_XV6, 1, 12 * BSIZE + 16, ROOTDEV, "abcdefghijklmo", 0);
+  check_directory(SVC_FS_LOOKUP_XV6, 1, 12 * BSIZE + 16, ROOTDEV, "abcdefghijklmn", 15);
   disk[21][0] = 32;
   check_root_lookup(-1);
   disk[21][0] = 0;
