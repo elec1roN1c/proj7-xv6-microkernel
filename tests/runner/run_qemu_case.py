@@ -18,6 +18,15 @@ def read_commands(path):
     return commands
 
 
+def prompt_complete(output, background, marker):
+    if not background or not marker:
+        return output.rstrip().endswith(b"$")
+    # A late background completion can follow the foreground shell prompt.
+    # Count only this batch, including one new prompt per '&' and the foreground.
+    return (output.count(b"$ ") == background + 1 and
+            output.count(marker.encode()) == background)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run an xv6 QEMU shell test case.")
     parser.add_argument("--case", required=True)
@@ -37,6 +46,8 @@ def main():
                         help="wait for the shell prompt after each command "
                              "instead of a fixed delay; prevents dropping "
                              "input when the guest is busy (UART buffer is 128B)")
+    parser.add_argument("--background-done",
+                        help="require one completion marker per background job in a prompt batch")
     parser.add_argument("--cmd-timeout", type=float, default=180.0,
                         help="per-command prompt wait limit in seconds")
     parser.add_argument("--final-wait", type=float, default=0.0,
@@ -95,17 +106,16 @@ def main():
     def text():
         return log.decode("utf-8", "replace")
 
-    def wait_for_idle_prompt(timeout):
+    def wait_for_idle_prompt(timeout, start=0, background=0):
         end = time.time() + timeout
         quiet_since = None
         while time.time() < end:
             before = len(log)
             drain(0.2)
-            current = text()
             if len(log) != before:
                 quiet_since = None
                 continue
-            if not current.rstrip().endswith("$"):
+            if not prompt_complete(log[start:], background, args.background_done):
                 quiet_since = None
                 continue
             if quiet_since is None:
@@ -122,12 +132,16 @@ def main():
         if args.prompt_wait and not wait_for_idle_prompt(args.cmd_timeout):
             result = "FAIL"
             failed_reason = "Initial shell prompt timeout"
+        background = 0
         for idx, command in enumerate(commands, 1):
             if result != "PASS":
                 break
             prefix = "\n" if args.live else ""
             print(f"{prefix}[{idx:02d}/{len(commands):02d}] {command}", flush=True)
+            if not background:
+                batch_start = len(log)
             if args.prompt_wait and command.endswith("&"):
+                background += 1
                 # Leave an intentional race window for the next foreground
                 # command; that command will wait for the shell to settle.
                 qemu.stdin.write((command + "\n").encode("utf-8"))
@@ -141,7 +155,9 @@ def main():
                 # work is still running.
                 qemu.stdin.write((command + "\n").encode("utf-8"))
                 qemu.stdin.flush()
-                prompt_ready = wait_for_idle_prompt(args.cmd_timeout)
+                start = batch_start if args.background_done else 0
+                prompt_ready = wait_for_idle_prompt(args.cmd_timeout, start, background)
+                background = 0
                 if os.environ.get("RUNNER_DEBUG"):
                     print(f"    [prompt-wait] ready={prompt_ready} "
                           f"at {len(text())} bytes",

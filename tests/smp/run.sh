@@ -32,13 +32,15 @@ python3 "$ROOT_DIR/tests/runner/run_qemu_case.py" \
   --log "$RAW_LOG" \
   --cpus "$TEST_CPUS" \
   --prompt-wait \
+  --background-done "bigfile: ok (1048576 bytes, keep)" \
   --step-wait 0.01 \
   --cmd-timeout 600 \
   --final-wait 300 \
   --expect "mount: ext2 on /mnt dev 2" \
   --expect "mount: fat32 on /fat dev 3" \
-  --expect "bigfile: ok (1048576 bytes, full)" \
-  --expect "bigfile: ok (1048576 bytes, verify)" \
+  --expect-count "bigfile: ok (1048576 bytes, keep)" 4 \
+  --expect-count "bigfile: ok (1048576 bytes, full)" 2 \
+  --expect-count "bigfile: ok (1048576 bytes, verify)" 4 \
   --expect "stressfs starting" \
   --expect "UMOUNT_STRESS_OK" \
   --expect "SMP_DONE" \
