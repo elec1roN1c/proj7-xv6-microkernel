@@ -12,6 +12,8 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
+> **12 月 20 日 · 三卷统一验收**　[复审、双架构回归与原始记录](tests/evidence/proj7-a-1220/README.md) · [A 的进度](docs/team-progress/a.md)
+>
 > **12 月 17 日 · 文件服务候选**　[双架构验证和回退版本](tests/evidence/proj7-a-fs-1217/README.md) · [A 的进度](docs/team-progress/a.md) · [集成命令](tests/integration/README.md)
 >
 > **12 月 15 日 · 原分工**　[ext2 逻辑读接口 v1](docs/proj7-ext2-logical-read.md) · [三人分工与验收表](docs/team-progress/next.md) · [A 的任务](docs/team-progress/a.md) · [B 的任务](docs/team-progress/b.md) · [C 的任务](docs/team-progress/c.md) · [#22 复审记录](tests/evidence/proj7-a-pr22-1215/README.md)

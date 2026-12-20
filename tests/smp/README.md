@@ -17,7 +17,7 @@
 
 - expect：两种挂载成功串；`bigfile: ok`（keep/full/verify 全序列）；`stressfs starting` ×2；`UMOUNT_STRESS_OK`；`SMP_DONE`。
 - reject：`panic:`、`kerneltrap`、`mount: failed`、`bigfile: FAIL`、`umountstress: FAIL`、`cannot`。
-- runner 使用 `--cpus 3 --prompt-wait --step-wait 0.01 --cmd-timeout 600`；后台写入间仅保留 10 ms 以维持重叠，前台命令后再用静默+提示符双判定防止输入越位。
+- runner 使用 `--cpus 3 --prompt-wait --step-wait 0.01 --cmd-timeout 600`；后台写入间仅保留 10 ms 以维持重叠，每组三路写入仅统计本组的新输出。须收到三次提示符和两次 keep 成功记录，输出静默后再继续。允许最后一次提示符早于后台完成消息。全程另要求 keep、full、verify 分别成功 4、2、4 次。用 `python3 tests/runner/test_prompt.py` 检查消息顺序与缺失情况。
 
 ## 运行时间
 
