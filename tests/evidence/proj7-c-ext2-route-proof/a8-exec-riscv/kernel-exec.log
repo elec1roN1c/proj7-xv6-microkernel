@@ -1,0 +1,192 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/exec-route-3zqjqlr0/src/kernel/kernel-exec -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/exec-route-3zqjqlr0/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcconsole: mapped
+svc: svcblock: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+elf begin 1 /init
+elf token 9223372036854775826
+elf fs 6 1 1 20 0 64 0
+elf blk 6 5 1 399
+elf token 9223372036854775828
+elf fs 6 1 1 20 64 56 0
+elf token 9223372036854775829
+elf fs 6 1 1 20 120 56 0
+elf token 9223372036854775830
+elf fs 6 1 1 20 4096 1024 0
+elf blk 6 5 1 403
+elf token 9223372036854775832
+elf fs 6 1 1 20 5120 1024 0
+elf blk 6 5 1 404
+elf token 9223372036854775834
+elf fs 6 1 1 20 6144 881 0
+elf blk 6 5 1 405
+elf token 9223372036854775836
+elf fs 6 1 1 20 176 56 0
+elf token 9223372036854775837
+elf fs 6 1 1 20 8192 16 0
+elf blk 6 5 1 407
+elf end 1 1
+init: starting sh
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mount fat32 /fat
+mount: fat32 on /fat dev 3
+$ /go COLD
+elf begin 10 /go
+elf token 9223372036854775882
+elf fs 6 10 1 49 0 64 0
+elf blk 6 5 1 1432
+elf token 9223372036854775884
+elf fs 6 10 1 49 64 56 0
+elf token 9223372036854775885
+elf fs 6 10 1 49 120 56 0
+elf token 9223372036854775886
+elf fs 6 10 1 49 4096 1024 0
+elf blk 6 5 1 1436
+elf token 9223372036854775888
+elf fs 6 10 1 49 5120 1024 0
+elf blk 6 5 1 1437
+elf token 9223372036854775890
+elf fs 6 10 1 49 6144 713 0
+elf blk 6 5 1 1438
+elf token 9223372036854775892
+elf fs 6 10 1 49 176 56 0
+elf end 10 2
+COLD
+$ /mnt/go COLD
+elf begin 11 /mnt/go
+elf token 9223372036854775895
+elf fs 6 11 4 15 0 64 2
+elf blk 6 5 2 164
+elf token 9223372036854775897
+elf fs 6 11 4 15 64 56 2
+elf token 9223372036854775898
+elf fs 6 11 4 15 120 56 2
+elf token 9223372036854775899
+elf fs 6 11 4 15 4096 1024 2
+elf blk 6 5 2 168
+elf token 9223372036854775901
+elf fs 6 11 4 15 5120 1024 2
+elf blk 6 5 2 169
+elf token 9223372036854775903
+elf fs 6 11 4 15 6144 713 2
+elf blk 6 5 2 170
+elf token 9223372036854775905
+elf fs 6 11 4 15 176 56 2
+elf end 11 2
+COLD
+$ /fat/go COLD
+elf begin 12 /fat/go
+elf token 9223372036854775907
+elf fs 6 12 3 1041 512 64 0
+elf blk 6 5 3 1041
+elf token 9223372036854775909
+elf fs 6 12 3 1041 576 56 0
+elf token 9223372036854775910
+elf fs 6 12 3 1041 632 56 0
+elf token 9223372036854775912
+elf fs 6 12 3 1045 512 512 0
+elf blk 6 5 3 1045
+elf token 9223372036854775914
+elf fs 6 12 3 1046 0 512 0
+elf blk 6 5 3 1046
+elf token 9223372036854775916
+elf fs 6 12 3 1046 512 512 0
+elf token 9223372036854775917
+elf fs 6 12 3 1047 0 512 0
+elf blk 6 5 3 1047
+elf token 9223372036854775919
+elf fs 6 12 3 1047 512 512 0
+elf token 9223372036854775920
+elf fs 6 12 3 1048 0 201 0
+elf blk 6 5 3 1048
+elf token 9223372036854775922
+elf fs 6 12 3 1041 688 56 0
+elf end 12 2
+COLD
+$ /go RETRY
+elf begin 13 /go
+elf token 9223372036854775923
+elf fs 6 13 1 49 0 64 0
+elf token 9223372036854775924
+elf fs 6 13 1 49 64 56 0
+elf token 9223372036854775925
+elf fs 6 13 1 49 120 56 0
+elf token 9223372036854775926
+elf fs 6 13 1 49 4096 1024 0
+elf kill 6
+elf token 9223372036854775927
+elf fs 14 13 1 49 4096 1024 0
+elf blk 14 5 1 1
+elf token 9223372036854775929
+elf fs 14 13 1 49 5120 1024 0
+elf token 9223372036854775930
+elf fs 14 13 1 49 6144 713 0
+elf token 9223372036854775931
+elf fs 14 13 1 49 176 56 0
+elf end 13 2
+RETRY
+$ /mnt/go RETRY
+elf begin 15 /mnt/go
+elf token 9223372036854775932
+elf fs 14 15 4 15 0 64 2
+elf token 9223372036854775933
+elf fs 14 15 4 15 64 56 2
+elf token 9223372036854775934
+elf fs 14 15 4 15 120 56 2
+elf token 9223372036854775935
+elf fs 14 15 4 15 4096 1024 2
+elf kill 14
+elf token 9223372036854775936
+elf fs 16 15 4 15 4096 1024 2
+elf token 9223372036854775937
+elf fs 16 15 4 15 5120 1024 2
+elf token 9223372036854775938
+elf fs 16 15 4 15 6144 713 2
+elf token 9223372036854775939
+elf fs 16 15 4 15 176 56 2
+elf end 15 2
+RETRY
+$ /fat/go RETRY
+elf begin 17 /fat/go
+elf token 9223372036854775940
+elf fs 16 17 3 1041 512 64 0
+elf token 9223372036854775941
+elf fs 16 17 3 1041 576 56 0
+elf token 9223372036854775942
+elf fs 16 17 3 1041 632 56 0
+elf token 9223372036854775943
+elf fs 16 17 3 1045 512 512 0
+elf kill 16
+elf token 9223372036854775944
+elf fs 18 17 3 1045 512 512 0
+elf token 9223372036854775945
+elf fs 18 17 3 1046 0 512 0
+elf token 9223372036854775946
+elf fs 18 17 3 1046 512 512 0
+elf token 9223372036854775947
+elf fs 18 17 3 1047 0 512 0
+elf token 9223372036854775948
+elf fs 18 17 3 1047 512 512 0
+elf token 9223372036854775949
+elf fs 18 17 3 1048 0 201 0
+elf token 9223372036854775950
+elf fs 18 17 3 1041 688 56 0
+elf end 17 2
+RETRY
+$ /absent
+exec /absent failed
+$ /bad
+exec /bad failed
+$ echo alive > /proof
+$ cat /proof
+alive
+$ 
