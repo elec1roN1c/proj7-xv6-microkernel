@@ -15,6 +15,10 @@
 // zero. svcfs supplies the volume byte position in args[3] at admission.
 #define SVC_FS_WRITE_EXT2 0x4609
 #define SVC_FS_WRITE_FAT32 0x460a
+// Growth or a sparse extent. The service supplies a data block (ext2)
+// or cluster (FAT32) in the final word. The kernel validates the claim.
+#define SVC_FS_GROW_EXT2 0x460b
+#define SVC_FS_GROW_FAT32 0x460c
 #define SVC_NOT_COMMITTED (-2)
 // Data-fd result when a delivered WRITE still needs authoritative evidence.
 #define SVC_RESULT_UNKNOWN (-3)

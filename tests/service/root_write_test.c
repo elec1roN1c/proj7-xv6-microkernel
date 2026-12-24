@@ -61,9 +61,16 @@ fs_create_file(struct inode *dp, char *name)
 }
 
 int
-ext2_first_write(struct inode *ip, uint target, char *bytes, uint count)
+ext2_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint count)
 {
   check(0, "unexpected ext2 allocation during root recovery");
+  return -1;
+}
+
+int
+fat32_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint count)
+{
+  check(0, "unexpected FAT32 allocation during root recovery");
   return -1;
 }
 
@@ -75,7 +82,7 @@ block_write_bytes(uint dev, uint off, uchar *src, uint n)
 }
 
 int
-vfs_writei(struct inode *ip, int user, uint64 src, uint off, uint size)
+writei(struct inode *ip, int user, uint64 src, uint off, uint size)
 {
   writes++;
   return size;

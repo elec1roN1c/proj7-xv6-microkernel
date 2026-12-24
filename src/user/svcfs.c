@@ -201,25 +201,6 @@ ext2_inode(uint64 inum, uint mode, uint *limit, uint *bitmap)
 }
 
 static uint
-ext2_first_target(uint64 inum)
-{
-  uint blocks, bitmap;
-  int base = ext2_inode(inum, 0x8000, &blocks, &bitmap);
-  if(base < 0 || disk_u32(base + 4))
-    return 0;
-  uint existing = disk_u32(base + 40);
-  if(existing)
-    return existing < blocks ? existing : 0;
-  if(bitmap <= 2 || bitmap >= blocks || fs_read_block(bitmap, block.data, EXT2DEV) < 0)
-    return 0;
-  // Bit zero represents s_first_data_block (1 on this volume).
-  for(uint i = 0; i < blocks - 1; i++)
-    if(!(block.data[i / 8] & (1 << (i % 8))))
-      return i + 1;
-  return 0;
-}
-
-static uint
 ext2_slot(uint index)
 {
   if(index < NDIRECT)
@@ -249,6 +230,30 @@ ext2_resolve(uint number, uint index, uint blocks)
   if(number >= blocks)
     return -1;
   return number;
+}
+
+// Read the mapping before selecting a free bit. The kernel can accept
+// this exact data block or report a collision, never silently substitute.
+static uint
+ext2_write_target(uint64 inum, uint64 offset, int first)
+{
+  uint blocks, bitmap;
+  if(offset / BSIZE >= NDIRECT + NINDIRECT + NINDIRECT * NINDIRECT)
+    return 0;
+  int base = ext2_inode(inum, 0x8000, &blocks, &bitmap);
+  if(base < 0 || (first && disk_u32(base + 4)))
+    return 0;
+  uint index = offset / BSIZE;
+  int existing = ext2_resolve(disk_u32(base + 40 + 4 * ext2_slot(index)), index, blocks);
+  if(existing)
+    return existing > 0 ? existing : 0;
+  if(bitmap <= 2 || bitmap >= blocks || fs_read_block(bitmap, block.data, EXT2DEV) < 0)
+    return 0;
+  // Bit zero represents s_first_data_block (1 on this volume).
+  for(uint i = 0; i < blocks - 1; i++)
+    if(!(block.data[i / 8] & (1 << (i % 8))))
+      return i + 1;
+  return 0;
 }
 
 static int
@@ -380,6 +385,52 @@ fat_next(struct fat_layout *fs, uint cluster, uint *loaded, uint *next)
   if(*next < 2 || *next - 2 >= fs->clusters || *next == cluster)
     return -1;
   return 1;
+}
+
+// The hint selects a scan start only. Re-read the FAT on every proposal;
+// an intervening directory edit may consume a previously free cluster.
+static uint
+fat_candidate(struct fat_layout *fs)
+{
+  static uint hint = 2;
+  uint cluster = hint - 2 < fs->clusters ? hint : 2;
+  uint loaded = FAT32_BLOCKS;
+  for(uint i = 0; i < fs->clusters; i++){
+    uint pos = fs->reserved * 512 + cluster * 4;
+    if(loaded != pos / BSIZE){
+      loaded = pos / BSIZE;
+      if(fs_read_block(loaded, block.data, FAT32DEV) < 0)
+        return 0;
+    }
+    if(!(disk_u32(pos % BSIZE) & 0x0fffffff)){
+      hint = cluster + 1;
+      return cluster;
+    }
+    if(++cluster == fs->clusters + 2)
+      cluster = 2;
+  }
+  return 0;
+}
+
+static uint
+fat_write_target(uint64 first, uint64 offset)
+{
+  struct fat_layout fs;
+  if(first < 2 || offset >= (uint64)FAT32_BLOCKS * BSIZE ||
+     fat_layout_load(&fs) < 0 || first - 2 >= fs.clusters)
+    return 0;
+  uint index = offset / 512 / fs.spc;
+  if(index >= fs.clusters)
+    return 0;
+  uint cluster = first, loaded = FAT32_BLOCKS;
+  for(uint i = 0; i < index; i++){
+    int rc = fat_next(&fs, cluster, &loaded, &cluster);
+    if(rc < 0 || cluster == first)
+      return 0;
+    if(rc == 0)
+      return fat_candidate(&fs);
+  }
+  return cluster;
 }
 
 // The caller holds the file lock, clips at EOF and supplies the file's
@@ -567,6 +618,27 @@ lookup_request(struct ipc_msg *m, uint dev)
   return rc;
 }
 
+static int
+place_data(struct ipc_msg *m)
+{
+  int first = m->op == SVC_FS_FIRST_WRITE;
+  uint64 dev = first ? m->args[0] :
+               m->op == SVC_FS_GROW_EXT2 ? EXT2DEV : FAT32DEV;
+  uint64 inode = m->args[first ? 1 : 0], off = first ? 0 : m->args[1];
+  uint unit = dev == FAT32DEV ? 512 : BSIZE;
+  if(!inode || !m->args[2] || m->args[2] > unit - off % unit || m->args[3])
+    return -1;
+  if(dev != ROOTDEV){
+    uint target = dev == EXT2DEV ? ext2_write_target(inode, off, first) :
+                  dev == FAT32DEV ? fat_write_target(inode, off) : 0;
+    if(!target)
+      return -1;
+    m->args[3] = target;
+  }
+  m->args[3] = (long)fs_write_request(m);
+  return 0;
+}
+
 // A replacement has no access to the previous process's address space.
 // Consult the coherent superblock snapshot, without invoking a mutation.
 static int
@@ -615,22 +687,17 @@ main(void)
       uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
       if(read_data(&request, dev, request.args[0], request.args[1]) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FS_CREATE || request.op == SVC_FS_FIRST_WRITE){
-      uint64 dev = request.args[0], len = request.args[2];
+    } else if(request.op == SVC_FS_CREATE){
+      uint64 dev = request.args[0];
       if((dev != ROOTDEV && dev != EXT2DEV && dev != FAT32DEV) ||
-         !request.args[1] || !len || len > BSIZE ||
-         (request.op == SVC_FS_CREATE && len != DIRSIZ))
+         !request.args[1] || request.args[2] != DIRSIZ)
         request.op = IPC_OP_ERROR;
-      else if(request.op == SVC_FS_FIRST_WRITE && dev == EXT2DEV){
-        uint target = ext2_first_target(request.args[1]);
-        if(!target)
-          request.op = IPC_OP_ERROR;
-        else {
-          request.args[3] = target;
-          request.args[3] = (long)fs_write_request(&request);
-        }
-      } else
+      else
         request.args[3] = (long)fs_write_request(&request);
+    } else if(request.op == SVC_FS_FIRST_WRITE || request.op == SVC_FS_GROW_EXT2 ||
+              request.op == SVC_FS_GROW_FAT32){
+      if(place_data(&request) < 0)
+        request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FILE_WRITE ||
               request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
       int result = request.op == SVC_FILE_STATUS ? write_status(&request) :

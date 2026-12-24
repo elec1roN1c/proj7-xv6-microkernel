@@ -29,6 +29,7 @@ int             fs_write_eligible(struct inode*, uint, uint);
 int             fs_write_request(struct file*, uint64, int);
 struct inode*   fs_create_file(struct inode*, char*);
 struct inode*   fs_create_request(struct inode*, char*);
+int             fs_grow_file(struct file*, uint64, uint);
 int             fs_first_write(struct file*, uint64, uint);
 int             fs_mapped_overwrite(struct file*, uint64, uint, uint, uint);
 int             ext2_file_read_block(struct inode*, uint, uint*);
@@ -138,7 +139,6 @@ struct inode*   vfs_lookup(struct inode*, char*);
 struct inode*   vfs_create(struct inode*, char*, short, short, short);
 int             vfs_unlink(struct inode*, char*);
 int             vfs_link(struct inode*, struct inode*, char*);
-int             vfs_writei(struct inode*, int, uint64, uint, uint);
 void            vfs_stati(struct inode*, struct stat*);
 void            vfs_itrunc(struct inode*);
 
@@ -147,7 +147,8 @@ void            fs_dir_changed(uint);
 uint64          fs_lookup_component(int, uint, uint, uint, char*);
 struct inode*   fat32_lookup_readonly(struct inode*, char*);
 struct inode*   ext2_lookup_readonly(struct inode*, char*);
-int             ext2_first_write(struct inode*, uint, char*, uint);
+int             ext2_commit_span(struct inode*, uint, uint, char*, uint);
+int             fat32_commit_span(struct inode*, uint, uint, char*, uint);
 struct fs_ops*  ext2_get_fs_ops(void);
 
 // fat32.c

@@ -90,15 +90,14 @@ fs_write_seed(void)
   }
 }
 
-// Caller holds the inode lock. A file with existing bytes in the selected
-// block already has that block allocated in xv6. Check again at commit.
+// The receipt covers one chunk, including growth at the next block.
+// Paired submissions apply the tighter no-allocation check below.
 int
 fs_write_eligible(struct inode *ip, uint offset, uint count)
 {
   return ip->dev == ROOTDEV && ip->fstype == FS_XV6 && ip->type == T_FILE &&
          count && offset <= ip->size && offset / BSIZE < MAXFILE &&
-         count <= BSIZE - offset % BSIZE &&
-         offset / BSIZE * BSIZE < ip->size;
+         count <= BSIZE - offset % BSIZE;
 }
 
 // The caller owns the exclusive transaction and the inode lock.
@@ -106,7 +105,7 @@ static int
 store_write(struct root_write *request, char *bytes)
 {
   struct inode *ip = request->file->ip;
-  int written = vfs_writei(ip, 0, (uint64)bytes, request->offset, request->count);
+  int written = writei(ip, 0, (uint64)bytes, request->offset, request->count);
   if(written != request->count)
     return SVC_NOT_COMMITTED;
   struct receipt receipt = {
@@ -214,20 +213,25 @@ ack_write(struct root_write *request, long expected)
 }
 
 static int
-write_empty_file(struct inode *ip, uint count, uint target)
+commit_span(int op, uint target)
 {
+  struct inode *ip = current.ip;
+  int first = op == SVC_FS_FIRST_WRITE;
+  uint off = first ? 0 : current.arg1;
   int result = -1;
   begin_op_exclusive();
   ilock(ip);
-  if(ip->type == T_FILE && ip->size == 0){
+  if(ip->type == T_FILE && (!first || !ip->size)){
     if(ip->fstype == FS_EXT2)
-      result = ext2_first_write(ip, target, snapshot, count);
-    else
-      result = vfs_writei(ip, 0, (uint64)snapshot, 0, count);
+      result = ext2_commit_span(ip, off, target, snapshot, current.count);
+    else if(ip->fstype == FS_FAT32)
+      result = fat32_commit_span(ip, off, target, snapshot, current.count);
+    else if(first && ip->fstype == FS_XV6)
+      result = writei(ip, 0, (uint64)snapshot, 0, current.count);
   }
   iunlock(ip);
   end_op();
-  return result > 0 || result == EXT2_RESELECT ? result : -1;
+  return result > 0 || result == FS_RESELECT ? result : -1;
 }
 
 static int
@@ -236,7 +240,8 @@ accept_mutation(struct ipc_msg *msg)
   // Check the entire proposed address before consuming the one-shot payload.
   // Authenticate the original IPC envelope separately from the service output.
   uint64 target = 0;
-  int allocate = msg->op == SVC_FS_FIRST_WRITE && msg->args[0] == EXT2DEV;
+  int grow = msg->op == SVC_FS_GROW_EXT2 || msg->op == SVC_FS_GROW_FAT32;
+  int allocate = grow || (msg->op == SVC_FS_FIRST_WRITE && msg->args[0] != ROOTDEV);
   if(allocate || msg->op == SVC_FS_WRITE_EXT2 || msg->op == SVC_FS_WRITE_FAT32){
     target = msg->args[3];
     msg->args[3] = 0;
@@ -246,7 +251,7 @@ accept_mutation(struct ipc_msg *msg)
      current.active || current.result != SVC_NOT_COMMITTED ||
      current.arg0 != msg->args[0] || current.arg1 != msg->args[1] ||
      current.count != msg->args[2] ||
-     (allocate ? (!target || target >= EXT2SIZE) : target != current.permitted) ||
+     (allocate ? (!target || target > 0xffffffffU) : target != current.permitted) ||
      kipc_accept_request(msg, snapshot, current.count) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
@@ -259,8 +264,8 @@ accept_mutation(struct ipc_msg *msg)
   if(msg->op == SVC_FS_CREATE){
     created = fs_create_file(current.ip, snapshot);
     result = created ? 0 : -1;
-  } else if(msg->op == SVC_FS_FIRST_WRITE){
-    result = write_empty_file(current.ip, current.count, target);
+  } else if(grow || msg->op == SVC_FS_FIRST_WRITE){
+    result = commit_span(msg->op, target);
   } else {
     result = block_write_bytes(current.ip->dev, target, (uchar *)snapshot, current.count);
     if(result != current.count)
@@ -289,6 +294,7 @@ sys_fs_write_request(void)
     return SVC_RESULT_UNKNOWN;
 
   if(msg.op == SVC_FS_CREATE || msg.op == SVC_FS_FIRST_WRITE ||
+     msg.op == SVC_FS_GROW_EXT2 || msg.op == SVC_FS_GROW_FAT32 ||
      msg.op == SVC_FS_WRITE_EXT2 || msg.op == SVC_FS_WRITE_FAT32)
     return accept_mutation(&msg);
 
@@ -652,14 +658,21 @@ dispatch_write(struct file *file, uint64 addr, uint count, int op, uint a, uint 
   int result = dispatch_mutation(file->ip, op, a, b, data, count, permitted);
   // mkdir can allocate between the service scan and bitmap lock. Only
   // a proven collision may resubmit the same bytes with a fresh token.
-  if(op == SVC_FS_FIRST_WRITE && a == EXT2DEV && result == EXT2_RESELECT){
+  if(result == FS_RESELECT){
     result = dispatch_mutation(file->ip, op, a, b, data, count, permitted);
-    if(result == EXT2_RESELECT)
+    if(result == FS_RESELECT)
       return -1;
   }
   if(result > 0)
     file->off += result;
   return result;
+}
+
+int
+fs_grow_file(struct file *file, uint64 addr, uint count)
+{
+  int op = file->ip->dev == EXT2DEV ? SVC_FS_GROW_EXT2 : SVC_FS_GROW_FAT32;
+  return dispatch_write(file, addr, count, op, file->ip->inum, file->off, 0);
 }
 
 int

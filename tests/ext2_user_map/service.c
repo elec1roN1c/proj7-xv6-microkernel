@@ -220,18 +220,18 @@ allocation_checks(uchar *di)
   put32(disk[2], 3);
   memset(disk[3], 0xff, 8);
   disk[3][7] = 0x7f;
-  assert(ext2_first_target(10) == 0);
+  assert(ext2_write_target(10, 0, 1) == 0);
   disk[3][7] = 0x3f;
-  assert(ext2_first_target(10) == 63);
+  assert(ext2_write_target(10, 0, 1) == 63);
   disk[3][2] = 0xfb;
-  assert(ext2_first_target(10) == 19);
+  assert(ext2_write_target(10, 0, 1) == 19);
   fail_block = 3;
-  assert(ext2_first_target(10) == 0);
+  assert(ext2_write_target(10, 0, 1) == 0);
   fail_block = 0;
   put32(di + 40, 42);
-  assert(ext2_first_target(10) == 42);
+  assert(ext2_write_target(10, 0, 1) == 42);
   put32(di + 4, 1);
-  assert(ext2_first_target(10) == 0);
+  assert(ext2_write_target(10, 0, 1) == 0);
 }
 
 static void

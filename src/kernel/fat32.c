@@ -158,14 +158,16 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
 }
 
 static int
-fat32_zero_cluster(struct fat32_fs *fs, uint clus)
+fat32_init_cluster(struct fat32_fs *fs, uint clus, char *initial, uint pos, uint count)
 {
   uchar zero[BSIZE];
   uint off, n;
 
-  memset(zero, 0, sizeof(zero));
   for(off = 0; off < fs->cluster_size; off += n){
     n = fat32_min(BSIZE, fs->cluster_size - off);
+    memset(zero, 0, n);
+    if(initial && pos >= off && pos < off + n)
+      memmove(zero + (pos - off), initial, count);
     if(block_write_bytes(fs->dev, fat32_clus_offset(fs, clus) + off,
                          zero, n) != n)
       return -1;
@@ -173,8 +175,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
   return 0;
 }
 
-static uint
-fat32_alloc_cluster(struct fat32_fs *fs)
+static int
+fat32_claim_cluster(struct fat32_fs *fs, uint wanted, char *initial, uint pos, uint count)
 {
   uint clus, val, start;
 
@@ -182,7 +184,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
 
   // Next-free hint: continue where the last allocation stopped
   // instead of rescanning the FAT from cluster 2 every time.
-  start = fs->next_free;
+  start = wanted ? wanted : fs->next_free;
   if(start < 2 || start > fs->nclus + 1)
     start = 2;
   clus = start;
@@ -191,12 +193,16 @@ fat32_alloc_cluster(struct fat32_fs *fs)
       releasesleep(&fs->lock);
       return 0;
     }
+    if(wanted && val){
+      releasesleep(&fs->lock);
+      return FS_RESELECT;
+    }
     if(val == 0){
       if(fat32_write_fat(fs, clus, FAT32_EOC) < 0){
         releasesleep(&fs->lock);
         return 0;
       }
-      if(fat32_zero_cluster(fs, clus) < 0){
+      if(fat32_init_cluster(fs, clus, initial, pos, count) < 0){
         fat32_write_fat(fs, clus, 0);
         releasesleep(&fs->lock);
         return 0;
@@ -273,7 +279,7 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
     if(fat32_is_eoc(next)){
       if(!alloc)
         return 0;
-      next = fat32_alloc_cluster(fs);
+      next = fat32_claim_cluster(fs, 0, 0, 0, 0);
       if(next == 0)
         return 0;
       if(fat32_write_fat(fs, clus, next) < 0){
@@ -438,7 +444,7 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
     clus = next;
   }
 
-  newclus = fat32_alloc_cluster(fs);
+  newclus = fat32_claim_cluster(fs, 0, 0, 0, 0);
   if(newclus == 0)
     return -1;
   if(fat32_write_fat(fs, clus, newclus) < 0){
@@ -641,34 +647,44 @@ fat32_file_read_span(struct inode *ip, uint off, uint *block, uint *start, uint 
   return 0;
 }
 
-static int
-fat32_writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
+// Keep the new cluster private while its contents are initialized. The
+// inode is locked. A stale proposal must not overwrite an unrelated file.
+int
+fat32_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint count)
 {
-  struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
-  uchar buf[BSIZE];
-  uint tot, m, clus;
-
-  if(ip->type != T_FILE || off + n < off)
+  struct fat32_fs *fs = ip->mnt->fs_private;
+  uint index = off / fs->cluster_size;
+  uint within = off % fs->cluster_size;
+  if(!count || count > 512 - off % 512 || index >= fs->nclus ||
+     target < 2 || target - 2 >= fs->nclus)
     return -1;
-
-  for(tot = 0; tot < n; tot += m, off += m, src += m){
-    clus = fat32_cluster_at(ip, off / fs->cluster_size, 1);
-    if(clus == 0)
-      break;
-    m = fat32_min(n - tot, fs->cluster_size - off % fs->cluster_size);
-    m = fat32_min(m, BSIZE);
-    if(either_copyin((char*)buf, user_src, src, m) < 0)
+  uint old = fat32_cluster_at(ip, index, 0);
+  if(old){
+    if(old != target || block_write_bytes(ip->dev, fat32_clus_offset(fs, old) + within,
+                                         (uchar*)bytes, count) != count)
       return -1;
-    if(block_write_bytes(fs->dev,
-                         fat32_clus_offset(fs, clus) + off % fs->cluster_size,
-                         buf, m) != m)
+  } else {
+    if(!index)
       return -1;
+    int claimed = fat32_claim_cluster(fs, target, bytes, within, count);
+    if(claimed == FS_RESELECT)
+      return FS_RESELECT;
+    if(claimed != target)
+      return -1;
+    // An alias may still point beyond a truncate. Preserve the backend's
+    // zero-filled intermediate clusters before linking the chosen extent.
+    uint prev = fat32_cluster_at(ip, index - 1, 1), next;
+    if(!prev || fat32_read_fat(fs, prev, &next) < 0 || !fat32_is_eoc(next) ||
+       fat32_write_fat(fs, prev, target) < 0){
+      fat32_free_chain(fs, target);
+      return -1;
+    }
+    ip->addrs[2] = index;
+    ip->addrs[3] = target;
   }
-
-  if(off > ip->size)
-    ip->size = off;
-  fat32_sync_inode(ip);
-  return tot;
+  if(off + count > ip->size)
+    ip->size = off + count;
+  return fat32_sync_inode(ip) < 0 ? -1 : count;
 }
 
 static void
@@ -704,7 +720,7 @@ fat32_itrunc(struct inode *ip)
   acquiresleep(&fs->lock);
   fat32_free_after(fs, ip->addrs[0]);
   releasesleep(&fs->lock);
-  fat32_zero_cluster(fs, ip->addrs[0]);
+  fat32_init_cluster(fs, ip->addrs[0], 0, 0, 0);
   ip->addrs[2] = 0;
   ip->addrs[3] = 0;
   ip->size = 0;
@@ -771,7 +787,7 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
   if(fat32_find_entry(dp, name83, 0, 0) == 0)
     return 0;
 
-  clus = fat32_alloc_cluster(fs);
+  clus = fat32_claim_cluster(fs, 0, 0, 0, 0);
   if(clus == 0)
     return 0;
 
@@ -891,7 +907,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
 }
 
 static struct inode_ops fat32_inode_ops = {
-  .write = fat32_writei,
   .stat = fat32_stati,
   .trunc = fat32_itrunc,
   .lookup = fat32_lookup,

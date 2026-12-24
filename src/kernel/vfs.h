@@ -8,9 +8,9 @@ struct inode;
 struct mount;
 struct stat;
 
-// Internal-only. The requested first block was occupied under the bitmap
+// Internal-only. The selected data block or cluster was occupied under the volume
 // lock and no state was changed. Never infer this result from a reply.
-#define EXT2_RESELECT (-4)
+#define FS_RESELECT (-4)
 
 enum fs_type {
   FS_NONE = 0,
@@ -30,7 +30,6 @@ enum mount_state {
 
 // Per-inode operations. Each filesystem backend provides its own table.
 struct inode_ops {
-  int  (*write)(struct inode *ip, int user_src, uint64 src, uint off, uint n);
   void (*stat)(struct inode *ip, struct stat *st);
   void (*trunc)(struct inode *ip);
   struct inode *(*lookup)(struct inode *dp, char *name);
