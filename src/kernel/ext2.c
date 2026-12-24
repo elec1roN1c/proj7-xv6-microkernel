@@ -501,10 +501,8 @@ ext2_free_inode(struct ext2_fs *fs, uint inum, short type)
   releasesleep(&fs->lock);
 }
 
-// bmap modes: 0 only observes; directory edits allocate locally. A regular
-// file supplies a validated, already claimed data block. Index blocks are
-// always allocated by the kernel and are never supplied by svcfs.
-#define EXT2_DIR_ALLOC 1
+// Zero observes. Nonzero is an already claimed data block. Only index
+// blocks are allocated here, after the caller has reserved the data.
 
 // Double-indirect branch of ext2_bmap: outer table in
 // addrs[NDIRECT+1], up to (block_size/4) inner single-indirect tables.
@@ -555,11 +553,7 @@ ext2_bmap_double(struct inode *ip, uint bn, uint alloc)
   indirect = (uint*)bp->data;
   blockno = indirect[bn % nind];
   if(blockno == 0 && alloc){
-    blockno = alloc == EXT2_DIR_ALLOC ? ext2_alloc_block(fs) : alloc;
-    if(blockno == 0){
-      brelse(bp);
-      return 0;
-    }
+    blockno = alloc;
     indirect[bn % nind] = blockno;
     bwrite(bp);
   }
@@ -577,7 +571,7 @@ ext2_bmap(struct inode *ip, uint bn, uint alloc)
 
   if(bn < NDIRECT){
     if(ip->addrs[bn] == 0 && alloc)
-      ip->addrs[bn] = alloc == EXT2_DIR_ALLOC ? ext2_alloc_block(fs) : alloc;
+      ip->addrs[bn] = alloc;
     return ip->addrs[bn];
   }
 
@@ -598,11 +592,7 @@ ext2_bmap(struct inode *ip, uint bn, uint alloc)
   indirect = (uint*)bp->data;
   blockno = indirect[bn];
   if(blockno == 0 && alloc){
-    blockno = alloc == EXT2_DIR_ALLOC ? ext2_alloc_block(fs) : alloc;
-    if(blockno == 0){
-      brelse(bp);
-      return 0;
-    }
+    blockno = alloc;
     indirect[bn] = blockno;
     bwrite(bp);
   }
@@ -769,9 +759,13 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
       return -1;
   }
 
-  bno = ext2_bmap(dp, dp->size / fs->block_size, EXT2_DIR_ALLOC);
-  if(bno == 0)
+  bno = ext2_alloc_block(fs);
+  if(!bno)
     return -1;
+  if(ext2_bmap(dp, dp->size / fs->block_size, bno) != bno){
+    ext2_free_block(fs, bno);
+    return -1;
+  }
   bp = bread(fs->dev, bno);
   memset(bp->data, 0, BSIZE);
   de = (struct ext2_dirent*)bp->data;
