@@ -14,7 +14,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
-from fs_write_trace import ACK, STATUS, WRITE, check_read_isolation, check_restart, check_trace, one, parse, require
+from fs_write_trace import ACK, STATUS, WRITE, check_read_isolation, check_restart, check_service_status, check_trace, one, parse, require
 
 
 def check_guest_result(raw, stage, serial):
@@ -175,12 +175,15 @@ def main():
         if not check_trace(live):
             print(f"{args.arch}: NOT REACHED: svcfs received the fixture read but no tail WRITE")
             return 2
+        check_service_status(live)
         print(f"{args.arch}: svcfs reply loss, supervised recovery and ordinary reboot PASS")
         if args.extra_windows:
             for variant, before in (("before", True), ("ack", False)):
                 live = exercise(args.arch, src / f"kernel/kernel-fsw{variant}", normal, fixture,
                                 out / variant, "at-read" if before else "at-write", before=before)
                 check_extra_window(live, before)
+                if before:
+                    check_service_status(live, -1)
                 print(f"{args.arch}: {variant} window and ordinary reboot PASS")
     return 0
 

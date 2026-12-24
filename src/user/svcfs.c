@@ -5,12 +5,16 @@
 #include "kernel/param.h"
 #include "kernel/stat.h"
 #include "kernel/svc.h"
-#include "kernel/svcproxy.h"
+#include "kernel/fsreceipt.h"
 #include "user/user.h"
 
 static union {
   uchar data[BSIZE];
   struct superblock super;
+  struct {
+    uchar prefix[RECEIPT_OFFSET];
+    struct receipts table;
+  } journal;
   struct dinode inodes[IPB];
   struct dirent entries[BSIZE / sizeof(struct dirent)];
   uint indirect[NINDIRECT];
@@ -563,6 +567,18 @@ lookup_request(struct ipc_msg *m, uint dev)
   return rc;
 }
 
+// A replacement has no access to the previous process's address space.
+// Consult the coherent superblock snapshot, without invoking a mutation.
+static int
+write_status(struct ipc_msg *m)
+{
+  struct receipt_query q;
+  if(m->args[3] || ipc_data(m, &q, sizeof(q)) < 0 ||
+     fs_read_block(RECEIPT_BLOCK, block.data, ROOTDEV) < 0)
+    return SVC_RESULT_UNKNOWN;
+  return receipt_result(&block.journal.table, &q, m->args[0], m->args[1], m->args[2]);
+}
+
 int
 main(void)
 {
@@ -617,7 +633,8 @@ main(void)
         request.args[3] = (long)fs_write_request(&request);
     } else if(request.op == SVC_FILE_WRITE ||
               request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
-      int result = fs_write_request(&request);
+      int result = request.op == SVC_FILE_STATUS ? write_status(&request) :
+                   fs_write_request(&request);
       if(result == SVC_RESULT_UNKNOWN)
         request.op = IPC_OP_ERROR;
       else

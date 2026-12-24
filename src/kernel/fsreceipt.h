@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: BSD-2-Clause
+#ifndef XV6_FSRECEIPT_H
+#define XV6_FSRECEIPT_H
+
+#include "svcproxy.h"
+
+// mkfs reserves the entire superblock. The existing header uses bytes 0..31.
+#define RECEIPT_BLOCK 1
+#define RECEIPT_OFFSET 64
+#define RECEIPT_MAGIC 0x31525746U
+#define RECEIPT_COMMITTED 1
+#define RECEIPT_ACKED 2
+#ifdef PROJ7_DUAL_RECEIPTS
+#define RECEIPT_SLOTS 2
+#else
+#define RECEIPT_SLOTS 1
+#endif
+
+struct receipt {
+  uint magic;
+  uint state;
+  uint64 id;
+  uint inum;
+  uint offset;
+  uint count;
+  int result;
+};
+_Static_assert(sizeof(struct receipt) == 32, "root write receipt size");
+
+struct receipts {
+  struct receipt slot[RECEIPT_SLOTS];
+};
+
+_Static_assert(RECEIPT_OFFSET + sizeof(struct receipts) <= BSIZE, "receipt table bounds");
+
+// STATUS uses a kernel-to-service attachment. The envelope already carries
+// the ID, offset and count. No data from the pending write is sent again.
+struct receipt_query {
+  uint inum;
+  uint slot;
+  uint64 prior_boot;
+};
+
+static inline int
+valid_receipt(struct receipt *receipt)
+{
+  return receipt->magic == RECEIPT_MAGIC &&
+         (receipt->state == RECEIPT_COMMITTED || receipt->state == RECEIPT_ACKED) &&
+         SVC_FILE_KEY(receipt->id) && (uint)receipt->id && receipt->inum &&
+         receipt->offset / BSIZE < MAXFILE &&
+         receipt->count && receipt->count <= BSIZE - receipt->offset % BSIZE &&
+         receipt->result == (int)receipt->count;
+}
+
+// An empty slot is all zeroes. Never choose one of two records with the same ID.
+static inline int
+valid_table(struct receipts *table)
+{
+  for(int i = 0; i < RECEIPT_SLOTS; i++){
+    struct receipt *r = &table->slot[i];
+    if(!r->magic && !r->state && !r->id && !r->inum &&
+       !r->offset && !r->count && !r->result)
+      continue;
+    if(!valid_receipt(r) || (i && r->id == table->slot[0].id))
+      return 0;
+  }
+  return 1;
+}
+
+// svcfs resolves lost replies using the same disk predicate that the
+// kernel checks before changing an ACK bit. Only the assigned slot can
+// prove absence, and an ID in the other slot is never a negative result.
+static inline int
+receipt_result(struct receipts *table, struct receipt_query *q,
+               uint64 id, uint64 offset, uint64 count)
+{
+  if(!valid_table(table) || q->slot >= RECEIPT_SLOTS || !q->inum ||
+     !SVC_FILE_KEY(id) || !(uint)id || offset / BSIZE >= MAXFILE ||
+     !count || count > BSIZE - offset % BSIZE)
+    return SVC_RESULT_UNKNOWN;
+  struct receipt *r = &table->slot[q->slot];
+  if(r->id == id){
+    if(r->inum != q->inum || r->offset != offset || r->count != count)
+      return SVC_RESULT_UNKNOWN;
+    return r->result;
+  }
+  for(int i = 0; i < RECEIPT_SLOTS; i++)
+    if(table->slot[i].id == id)
+      return SVC_RESULT_UNKNOWN;
+  if(r->state == RECEIPT_COMMITTED && r->id != q->prior_boot)
+    return SVC_RESULT_UNKNOWN;
+  return SVC_NOT_COMMITTED;
+}
+
+#endif

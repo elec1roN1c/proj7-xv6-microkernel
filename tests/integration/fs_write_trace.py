@@ -42,6 +42,7 @@ def parse(output, expected_result=4):
             event = parse_event(line, i)
             keys = {"begin": ("pid", "fs", "ino"), "end": ("ret", "fs"),
                     "enter": ("app", "fs"), "leave": ("app", "fs", "result"),
+                    "status-read": ("fs", "app", "id", "dev", "block", "rc", "token"),
                     "restart": ("supervisor", "role")}.get(event.kind, ("app", "fs", "op", "id", "off", "len", "result"))
             require(all(k in event.fields for k in keys), f"incomplete trace at line {i+1}")
             events.append(event)
@@ -51,6 +52,18 @@ def parse(output, expected_result=4):
     app, old, new, inode = begin.fields["pid"], begin.fields["fs"], end.fields["fs"], begin.fields["ino"]
     require(min(app, old, new, inode) > 0 and app not in (old, new), "invalid guest or service identity")
     return events, begin, end
+
+
+def check_service_status(output, expected_result=4):
+    events, _, end = parse(output, expected_result)
+    query = one([e for e in events if e.matches("recv", op=STATUS)], "service STATUS")
+    witness = one([e for e in events if e.kind == "status-read"], "receipt read")
+    response = one([e for e in events if e.matches("reply", op=STATUS)], "STATUS reply")
+    require(query.line < witness.line < response.line < end.line and
+            witness.matches("status-read", dev=1, block=1, rc=0, fs=end.fields["fs"]) and
+            1 << 63 <= witness.fields["token"] < 1 << 64 and
+            all(query.fields[k] == witness.fields[k] == response.fields[k] for k in ("app", "fs", "id")),
+            "missing or misattributed user-space receipt decision")
 
 
 def check_restart(events, cut, app, old, new):

@@ -11,7 +11,7 @@ $U/_fswcheck: private LDFLAGS += --strip-debug
 $K/fswtrace.o: $(fswrite_dir)fswtrace.c $(ARCH_STAMP)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-fswrite_wrap := --wrap=sys_write --wrap=sys_ipc_recv --wrap=sys_ipc_reply --wrap=sys_svc_restart
+fswrite_wrap := --wrap=sys_fs_read_block --wrap=sys_write --wrap=sys_ipc_recv --wrap=sys_ipc_reply --wrap=sys_svc_restart
 $K/kernel-fswtrace: $(OBJS) $K/fswtrace.o $(KERNEL_LD)
 	$(LD) $(LDFLAGS) $(fswrite_wrap) -T $(KERNEL_LD) -o $@ $(OBJS) $K/fswtrace.o
 

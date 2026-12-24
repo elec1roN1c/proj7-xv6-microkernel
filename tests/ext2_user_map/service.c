@@ -10,6 +10,7 @@ static uchar disk[64][1024];
 static uint fail_block;
 static int transfers, reads;
 static struct ipc_msg sent, reply;
+static struct receipt_query query;
 static const char *expected;
 static jmp_buf done;
 
@@ -44,6 +45,11 @@ ipc_recv(struct ipc_msg *m)
 int
 ipc_data(struct ipc_msg *m, void *data, int len)
 {
+  if(sent.op == SVC_FILE_STATUS){
+    assert(len == sizeof(query) && ++transfers == 1);
+    memmove(data, &query, sizeof(query));
+    return 0;
+  }
   assert(sent.op != SVC_FS_LOOKUP_XV6 && sent.op != SVC_FS_LOOKUP_EXT2 &&
          sent.op != SVC_FS_LOOKUP_FAT32);
   assert(expected && ++transfers == 1 && len == sent.args[2]);
@@ -71,6 +77,54 @@ check(struct ipc_msg m, const char *want)
   assert(reply.sender == sent.sender && reply.token == sent.token);
   if(want)
     assert(memcmp(reply.args, sent.args, sizeof(sent.args)) == 0);
+}
+
+static void
+status(int result)
+{
+  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 9, 37, SVC_FILE_STATUS, {0x100000001UL, 4, 4}};
+  transfers = reads = 0;
+  if(setjmp(done) == 0)
+    service_main();
+  assert(transfers == 1 && reads == 1 && reply.token == sent.token);
+  if(result == SVC_RESULT_UNKNOWN)
+    assert(reply.op == IPC_OP_ERROR);
+  else
+    assert(reply.op == SVC_FILE_STATUS && (long)reply.args[3] == result);
+}
+
+static void
+receipt_checks(void)
+{
+  struct receipts table = {0};
+  uchar *slot = disk[RECEIPT_BLOCK] + RECEIPT_OFFSET;
+  query = (struct receipt_query){42, RECEIPT_SLOTS - 1, 0};
+  memmove(slot, &table, sizeof(table));
+  fail_block = 64;
+  status(SVC_NOT_COMMITTED);
+  struct receipt *r = &table.slot[query.slot];
+  *r = (struct receipt){RECEIPT_MAGIC, RECEIPT_COMMITTED, 0x100000001UL, 42, 4, 4, 4};
+  memmove(slot, &table, sizeof(table));
+  status(4);
+  query.inum++;
+  status(SVC_RESULT_UNKNOWN);
+  query.inum--;
+  r->state = RECEIPT_ACKED;
+  memmove(slot, &table, sizeof(table));
+  status(4);
+  fail_block = RECEIPT_BLOCK;
+  status(SVC_RESULT_UNKNOWN);
+  fail_block = 64;
+#ifdef PROJ7_DUAL_RECEIPTS
+  query.slot = 0;
+  status(SVC_RESULT_UNKNOWN);
+  query.slot = 1;
+  table.slot[0] = *r;
+  memmove(slot, &table, sizeof(table));
+  status(SVC_RESULT_UNKNOWN);
+#endif
+  slot[0] ^= 1;
+  status(SVC_RESULT_UNKNOWN);
 }
 
 static void
@@ -452,6 +506,7 @@ main(void)
   check(m, "tar");
   fat32_checks();
   root_directory_checks();
-  printf("svcfs: PASS (xv6 indirect directory, ext2 double indirection, allocation, directory entries, FAT32 chain and LFN, holes, errors)\n");
+  receipt_checks();
+  printf("svcfs: PASS (xv6 indirect directory, ext2 double indirection, allocation, directory entries, FAT32 chain and LFN, holes, errors, STATUS)\n");
   return 0;
 }

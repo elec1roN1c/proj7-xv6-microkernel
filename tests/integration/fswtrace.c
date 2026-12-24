@@ -18,6 +18,7 @@ extern uint64 __real_sys_read(void);
 
 extern uint64 __real_sys_write(void);
 extern uint64 __real_sys_ipc_recv(void);
+extern uint64 __real_sys_fs_read_block(void);
 extern uint64 __real_sys_ipc_reply(void);
 extern uint64 __real_sys_svc_restart(void);
 extern int consoleread(int user_dst, uint64 dst, int n);
@@ -27,6 +28,7 @@ static int snapshot_due;
 // Only the registered, single-threaded SVC_FS reads or writes these fields.
 static uint64 received_token, received_id;
 static int cut_once;
+static struct ipc_msg status_query;
 
 #ifdef FSW_READ_CONTROL
 static void
@@ -185,6 +187,21 @@ fs_message(struct ipc_msg *msg)
 #endif
 }
 
+// Observe the replacement reading the coherent receipt block itself.
+uint64
+__wrap_sys_fs_read_block(void)
+{
+  int dev, block;
+  argint(0, &block);
+  argint(2, &dev);
+  uint64 rc = __real_sys_fs_read_block();
+  if(svc_role(myproc()) == SVC_FS && status_query.token)
+    printf("fswtrace: status-read fs=%d app=%d id=%lu dev=%d block=%d rc=%ld token=%lu\n",
+           myproc()->pid, status_query.sender, status_query.args[0], dev, block,
+           (long)rc, status_query.token);
+  return rc;
+}
+
 uint64
 __wrap_sys_ipc_recv(void)
 {
@@ -192,6 +209,8 @@ __wrap_sys_ipc_recv(void)
   struct ipc_msg msg;
   if(result == 0 && fs_message(&msg)){
     trace("recv", &msg);
+    if(msg.op == SVC_FILE_STATUS)
+      status_query = msg;
     if(target_request(&msg)){
       received_token = msg.token;
       received_id = msg.args[0];
@@ -211,6 +230,8 @@ __wrap_sys_ipc_reply(void)
 {
   struct ipc_msg msg;
   int observed = fs_message(&msg);
+  if(observed && msg.token == status_query.token)
+    status_query.token = 0;
   // Stop before the reply is delivered. The disk is verified separately.
   int cut = observed && !cut_once && target_request(&msg) &&
             msg.token == received_token && msg.args[0] == received_id;
