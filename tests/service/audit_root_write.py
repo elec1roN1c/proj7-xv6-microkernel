@@ -57,18 +57,24 @@ def check_disk(image, inode, data, receipt, check_journal=False):
 def audit(case, window):
     log = (case / "run.log").read_text()
     cut_kind = {"before": "cut-before", "commit": "cut", "ack": "cut-ack"}[window]
-    matches = re.findall(rf"^fswtrace: {cut_kind} fs=(\d+) app=(\d+) op=\d+ id=(\d+) off=4 len=4 result=-?\d+$",
+    # Earlier archives predate token logging. A new trace must carry both
+    # tokens, so a single missing field never falls back to the old format.
+    suffix = r" token=(\d+)" if " token=" in log else ""
+    op, result = (17924 if window == "ack" else 17922), (0 if window == "before" else 4)
+    matches = re.findall(rf"^fswtrace: {cut_kind} fs=(\d+) app=(\d+) op={op} id=(\d+) off=4 len=4 result={result}{suffix}$",
                          log, re.M)
     require(len(matches) == 1, f"{case}: expected one cut")
-    old, app, original = map(int, matches[0])
+    old, app, original, *cut_token = map(int, matches[0])
     begin = re.search(rf"^fswcheck: begin pid={app} fs={old} ino=(\d+)$", log, re.M)
     require(begin is not None, f"{case}: missing fixture inode")
     inode = int(begin[1])
     offset = 4 if window == "before" else 8
-    aliases = re.findall(rf"^fswtrace: recv fs=(\d+) app={app} op=17922 id=(\d+) off={offset} len=1 result=0$",
+    aliases = re.findall(rf"^fswtrace: recv fs=(\d+) app={app} op=17922 id=(\d+) off={offset} len=1 result=0{suffix}$",
                          log, re.M)
     require(len(aliases) == 1, f"{case}: expected one alias WRITE")
-    new, alias = map(int, aliases[0])
+    new, alias, *alias_token = map(int, aliases[0])
+    if suffix:
+        require(1 << 63 <= cut_token[0] < alias_token[0] < 1 << 64, f"{case}: invalid IPC tokens")
     require(new != old and alias > original and alias >> 32 == original >> 32,
             f"{case}: unexpected generation or request ID")
     print(f"{window}: ino={inode} old_pid={old} new_pid={new} original={original} alias={alias}")
