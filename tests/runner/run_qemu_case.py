@@ -87,13 +87,15 @@ def main():
     )
     os.set_blocking(qemu.stdout.fileno(), False)
     log = bytearray()
+    raw = open(args.log, "wb", buffering=0)
 
     def drain(seconds):
-        end = time.time() + seconds
-        while time.time() < end:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
             try:
                 chunk = os.read(qemu.stdout.fileno(), 4096)
                 if chunk:
+                    raw.write(chunk)
                     log.extend(chunk)
                     if args.live:
                         sys.stdout.buffer.write(chunk)
@@ -107,11 +109,13 @@ def main():
         return log.decode("utf-8", "replace")
 
     def wait_for_idle_prompt(timeout, start=0, background=0):
-        end = time.time() + timeout
+        end = time.monotonic() + timeout
         quiet_since = None
-        while time.time() < end:
+        while time.monotonic() < end:
             before = len(log)
             drain(0.2)
+            if qemu.poll() is not None or any(p in text() for p in args.reject):
+                return False
             if len(log) != before:
                 quiet_since = None
                 continue
@@ -119,8 +123,8 @@ def main():
                 quiet_since = None
                 continue
             if quiet_since is None:
-                quiet_since = time.time()
-            if time.time() - quiet_since >= 0.5:
+                quiet_since = time.monotonic()
+            if time.monotonic() - quiet_since >= 0.5:
                 return True
         return False
 
@@ -180,8 +184,8 @@ def main():
 
         drain(0.5)
         if args.final_wait > 0 and result == "PASS":
-            end = time.time() + args.final_wait
-            while time.time() < end:
+            end = time.monotonic() + args.final_wait
+            while time.monotonic() < end:
                 current = text()
                 counts_ok = all(current.count(pattern) == count
                                 for pattern, count in expected_counts)
@@ -192,6 +196,11 @@ def main():
                     break
                 drain(0.5)
         current = text()
+        # A diagnostic can arrive during the last drain, after all markers.
+        hit = [pattern for pattern in args.reject if pattern in current]
+        if hit:
+            result = "FAIL"
+            failed_reason = "Rejected output: " + ", ".join(hit)
         if result == "PASS":
             missing = [pattern for pattern in args.expect if pattern not in current]
             if missing:
@@ -219,8 +228,7 @@ def main():
         except Exception:
             pass
         time.sleep(0.2)
-        with open(args.log, "wb") as f:
-            f.write(log)
+        raw.close()
 
     print()
     for pattern in args.expect:
