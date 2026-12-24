@@ -419,6 +419,36 @@ fat32_checks(void)
   fat_directory_checks();
 }
 
+// Count actual calls by the production mapper, excluding the boot
+// record per request. Hold the chain and offsets fixed, vary only epoch.
+static int
+sequential_fat_reads(int epoch)
+{
+  struct ipc_msg m = {IPC_TOKEN_KERNEL | 4, 37, SVC_FS_READ_FAT32_LOGICAL, {2, 0, 512, FAT32DEV}};
+  fat_epoch = epoch;
+  reads = 0;
+  for(uint i = 0; i < 2048; i++){
+    uint pos;
+    m.args[1] = 512 * i;
+    assert(map_fat32(&m, &pos) == 0 && pos == (38 + i) * 512);
+  }
+  return reads - 2048;
+}
+
+static void
+fat_cursor_cost(void)
+{
+  fail_block = 64;
+  put32(disk[0] + 32, 2048 + 38);
+  put32(disk[0] + 36, 18);
+  for(uint i = 2; i <= 2049; i++)
+    put32(disk[1 + i/256] + 4*(i%256), i == 2049 ? 0x0fffffff : i + 1);
+  int cold = sequential_fat_reads(0);
+  int warm = sequential_fat_reads(11);
+  printf("FAT32 2048 offsets: %d -> %d table reads\n", cold, warm);
+  assert(warm == 2047 && cold == 9223);
+}
+
 int
 main(void)
 {
@@ -532,6 +562,7 @@ main(void)
   m = (struct ipc_msg){IPC_TOKEN_KERNEL | 2, 37, 2, {23, 1, 3, 0}};
   check(m, "tar");
   fat32_checks();
+  fat_cursor_cost();
   root_directory_checks();
   receipt_checks();
   printf("svcfs: PASS (xv6 indirect directory, ext2 double indirection, allocation, directory entries, FAT32 chain and LFN, holes, errors, STATUS)\n");
