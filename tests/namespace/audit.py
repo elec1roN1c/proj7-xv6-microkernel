@@ -1,0 +1,60 @@
+"""Match the app's decisions to the nominated slots, service generations and edits."""
+from pathlib import Path
+import sys
+
+
+def check(ok, where):
+    if not ok:
+        raise ValueError(where)
+
+
+def audit(out):
+    raw = (out / "fault.log").read_text()
+    for mode in ("normal", "fault", "cold"):
+        text = (out / (mode + ".log")).read_text()
+        check(not any(s in text for s in ("FAIL", "panic:", "kerneltrap")), mode)
+        for dev in (1, 2, 3):
+            check(text.count(f"\nnamespace {dev} {mode} PASS\n") == 1, mode)
+    tokens = []
+    for dev in (1, 2, 3):
+        body = raw.split(f"$ nscase {dev} fault\n")[1].split(f"namespace {dev} fault PASS\n")[0]
+        events, ends, order = [], [], []
+        for line in body.splitlines():
+            if line.startswith("ns reply "):
+                fs, app, op, token, volume, value, step = map(int, line.split()[2:])
+                check(fs > 0 and app > 0 and fs != app and volume == dev, line)
+                events.append((fs, app, op, value, step))
+                order.append((op, step))
+                tokens.append(token)
+            elif line.startswith("ns end "):
+                who, result, edits = map(int, line.split()[2:])
+                check((result == -1 and edits == 0) or (result == 0 and edits > 0), line)
+                ends.append((who, result))
+                order.append(("end", result))
+            elif line == "ns refused tombstone":
+                order.append("refused")
+            else:
+                raise ValueError(line)
+        refused, passed = ("end", -1), ("end", 0)
+        expected = [(11, 0), (10, 0), refused, (11, 1), refused, (11, 2), refused,
+                    (11, 3), (11, 4), passed, (11, 0), (10, 1), refused, (11, 0), (10, 2),
+                    refused, (11, 0), (10, 3), (10, 4)]
+        if dev == 3:
+            expected += ["refused", refused, (11, 0), (10, 5)]
+        check(order == expected + [passed], order)
+        check(ends == [(2, -1), (1, -1), (1, -1), (1, 0)] +
+              [(2, -1)] * (2 + (dev == 3)) + [(2, 0)], ends)
+        pids = [e[0] for e in events]
+        check(len(set(pids)) == 3 and len({e[1] for e in events}) == 1, pids)
+        check(all((pids[i] != pids[i+1]) == (e[-1] == 3) for i, e in enumerate(events[:-1])), pids)
+        slots = {e[3] for e in events if e[2] == 11 and e[4]}
+        check(len(slots) == 1 and all(e[3] == int(bool(e[4])) for e in events if e[2] == 10), events)
+        slot = slots.pop()
+        check(slot >> 32 and (slot & 0xffffffff) == (2240 if dev == 3 else 1120), slot)
+    check(tokens == sorted(set(tokens)) and all(t >> 63 == 1 for t in tokens), "tokens")
+    print("namespace PASS: 3 late entries, 6 service exits, 12 invalid replies, 1 refused FAT tombstone")
+
+
+if __name__ == "__main__":
+    for folder in sys.argv[1:]:
+        audit(Path(folder))

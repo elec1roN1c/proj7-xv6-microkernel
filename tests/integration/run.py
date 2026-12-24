@@ -47,6 +47,8 @@ def main():
     run("tests/exec_route/run.py", arch, sha, out / "exec")
     run("tests/stream_write/run.py", arch, sha, out / "stream")
     run("tests/stream_write/audit.py", out / "stream")
+    run("tests/namespace/run.py", arch, sha, out / "namespace")
+    run("tests/namespace/audit.py", out / "namespace")
     for backend in ("ext2", "fat32"):
         run("tests/ext2_overwrite/run.py", arch, sha, out / backend, "--backend", backend)
     run("tests/file_block_handoff/run.py", arch, sha, out / "block", *(["--ack"] if args.ack else []))
