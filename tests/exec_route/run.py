@@ -50,12 +50,38 @@ def check(raw, path, mode, dev, binary, volume=None):
         raise ValueError(f"{path}: failed exec")
     events = lines[lines.index(begin)+1:lines.index(end)]
     fs = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("elf fs ")]
-    blocks = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("elf blk ")]
     kills = [int(s.split()[2]) for s in events if s.startswith("elf kill ")]
     maps = [tuple(map(int, s.split()[2:])) for s in events if s.startswith("route map ")]
     tokens = [int(s.split()[2]) for s in events if s.startswith("elf token ")]
     if len(tokens) != len(fs) or len(tokens) != len(set(tokens)) or any(not 1 << 63 <= t < 1 << 64 for t in tokens):
         raise ValueError("bad ELF tokens")
+    # A path walk precedes the ELF header. Attribute its cold I/O separately.
+    names = path.strip("/").split("/")
+    if len(fs) <= len(names):
+        raise ValueError(f"{path}: missing path or data requests")
+    directory, fs = fs[:len(names)], fs[len(names):]
+    lookup_blocks = 0
+    for i, (name, row) in enumerate(zip(names, directory)):
+        parent_dev = dev if i else 1
+        word = int.from_bytes(parent_dev.to_bytes(2, "little") + name.encode(), "little")
+        op = {1: 8, 2: 6, 3: 7}[parent_dev]
+        if (len(row) != 7 or row[:4] != (fs[0][0], pid, op, 2 if i else 1) or
+                not (0 < row[4] >> 32 < 1 << 32) or row[5:] != (word, 0)):
+            raise ValueError(f"{path}: wrong component {name}: {row}")
+    blocks = []
+    step = 0
+    for line in events:
+        if line.startswith("elf fs "):
+            step += 1
+        elif line.startswith("elf blk "):
+            sender, server, device, block = map(int, line.split()[2:])
+            if step > len(names):
+                blocks.append((sender, server, device, block))
+            elif (not step or sender != directory[step-1][0] or server in (pid, sender) or
+                  device != (1 if step == 1 else dev)):
+                raise ValueError(f"{path}: unrelated path I/O")
+            else:
+                lookup_blocks += 1
     opcode = {1: 1, 2: 4, 3: 5}[dev]
     if not fs or any(len(r) != 7 or r[1:3] != (pid, opcode) or r[0] == pid or
                      r[6] != (dev if dev != 1 else 0) for r in fs):
@@ -114,7 +140,7 @@ def check(raw, path, mode, dev, binary, volume=None):
             raise ValueError(f"{path}: unrelated block completion")
     if mode == "COLD" and not blocks:
         raise ValueError(f"{path}: no cold block completion from FS")
-    return [path, mode, pid, fs[0][0], fs[-1][0], len(fs), total, len(blocks)]
+    return [path, mode, pid, fs[0][0], fs[-1][0], len(fs), total, len(blocks), len(names), lookup_blocks]
 
 
 def mount(g, new):
@@ -187,7 +213,7 @@ def main():
         with (out / "routes.csv").open("w", newline="") as table:
             writer = csv.writer(table, lineterminator="\n")
             writer.writerow(["path", "mode", "app", "first_fs", "last_fs", "reads",
-                             "elf_bytes", "block_reads"])
+                             "elf_bytes", "block_reads", "lookups", "lookup_block_reads"])
             writer.writerows(rows)
         print(f"{sha[:7]} {args.arch} exec route PASS")
 

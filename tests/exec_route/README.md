@@ -15,3 +15,5 @@ done
 `routes.csv` 的 reads 和 elf_bytes 按 ELF64 文件头、程序头和 PT_LOAD 的文件长度核算，剔除被中断的那一笔。它们不包含 BSS 或调试信息。block_reads 只计 svcfs 发出且收到成功回复的块读取。冷读必须有对应设备的完成记录，重试允许命中缓存。串口日志保留 PID、操作码、偏移和块号。脚本使用单个前台命令，观察器不适用于并发 exec 归因。
 
 负对照可将 HEAD 换成 `b4ccb16`。普通内核仍能执行，但观察器应在 /init 报 `missing or wrong FS delivery`。
+
+普通路径由 svcfs 解析。验收记录先核对每个目录分量的设备、名称、父节点、版本和接收方，再单独核对 ELF 头、程序头与装载段的偏移、大小和块读。只在真实段读取中注入中断。目录请求里内联的名称字节不参与读长度判断。表中的 reads 不重复计算被重试的那次读取，lookups 和 lookup_block_reads 单列目录开销。

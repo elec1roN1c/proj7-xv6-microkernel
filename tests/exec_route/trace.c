@@ -48,7 +48,8 @@ __wrap_sys_ipc_recv(void)
       printf("elf fs %d %d %d %lu %lu %lu %lu\n",
              p->pid, m.sender, m.op, m.args[0], m.args[1], m.args[2], m.args[3]);
       // Header reads are 64 and 56 bytes. Interrupt a segment before reply.
-      if(inject && m.args[2] >= 512){
+      if(inject && (m.op == SVC_FS_READ_INODE || m.op == SVC_FS_READ_EXT2_LOGICAL ||
+                    m.op == SVC_FS_READ_FAT32_LOGICAL) && m.args[2] >= 512){
         inject = 0;
         printf("elf kill %d\n", p->pid);
         kkill(p->pid);
