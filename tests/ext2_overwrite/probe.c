@@ -19,7 +19,7 @@
 
 extern uint64 __real_sys_fs_write_request(void);
 extern uint64 __real_sys_write(void);
-extern struct inode *__real_vfs_create(struct inode *, char *, short, short, short);
+extern struct inode *__real_vfs_create(struct inode *, char *, short, uint);
 
 // Test-only rendezvous. Force the real mkdir to consume the selected block
 // between svcfs reading the bitmap and the kernel accepting the first write.
@@ -43,12 +43,12 @@ barrier(int publish, int wait_for)
 // Resolve /mnt before parking svcfs. The real mkdir is now ready to edit
 // the pinned directory and no longer needs a lookup from the parked server.
 struct inode *
-__wrap_vfs_create(struct inode *dp, char *name, short type, short major, short minor)
+__wrap_vfs_create(struct inode *dp, char *name, short type, uint target)
 {
   if(namecmp(name, "race"))
-    return __real_vfs_create(dp, name, type, major, minor);
+    return __real_vfs_create(dp, name, type, target);
   barrier(1, 2);
-  struct inode *ip = __real_vfs_create(dp, name, type, major, minor);
+  struct inode *ip = __real_vfs_create(dp, name, type, target);
   printf("claim mkdir %d %d\n", myproc()->pid, ip ? 0 : -1);
   barrier(3, 0);
   return ip;

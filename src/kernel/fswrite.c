@@ -242,7 +242,8 @@ accept_mutation(struct ipc_msg *msg)
   uint64 target = 0;
   int grow = msg->op == SVC_FS_GROW_EXT2 || msg->op == SVC_FS_GROW_FAT32;
   int allocate = grow || (msg->op == SVC_FS_FIRST_WRITE && msg->args[0] != ROOTDEV);
-  if(allocate || msg->op == SVC_FS_WRITE_EXT2 || msg->op == SVC_FS_WRITE_FAT32){
+  int create = msg->op == SVC_FS_CREATE;
+  if(allocate || create || msg->op == SVC_FS_WRITE_EXT2 || msg->op == SVC_FS_WRITE_FAT32){
     target = msg->args[3];
     msg->args[3] = 0;
   }
@@ -251,7 +252,8 @@ accept_mutation(struct ipc_msg *msg)
      current.active || current.result != SVC_NOT_COMMITTED ||
      current.arg0 != msg->args[0] || current.arg1 != msg->args[1] ||
      current.count != msg->args[2] ||
-     (allocate ? (!target || target > 0xffffffffU) : target != current.permitted) ||
+     target > 0xffffffffU || (allocate && !target) ||
+     (!allocate && !create && target != current.permitted) ||
      kipc_accept_request(msg, snapshot, current.count) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
@@ -262,7 +264,7 @@ accept_mutation(struct ipc_msg *msg)
   int result;
   struct inode *created = 0;
   if(msg->op == SVC_FS_CREATE){
-    created = fs_create_file(current.ip, snapshot);
+    created = fs_create_file(current.ip, snapshot, target);
     result = created ? 0 : -1;
   } else if(grow || msg->op == SVC_FS_FIRST_WRITE){
     result = commit_span(msg->op, target);

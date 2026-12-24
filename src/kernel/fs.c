@@ -194,31 +194,24 @@ iinit()
   }
 }
 
-// Allocate an inode on device dev.
-// Mark it as allocated by  giving it type type.
-// Returns an unlocked but allocated and referenced inode,
-// or NULL if there is no free inode.
+// Claim precisely the inode selected by svcfs. Its type is the allocation
+// bit and must still be zero under the buffer lock.
 struct inode*
-ialloc(uint dev, short type)
+ialloc(uint dev, short type, uint inum)
 {
-  int inum;
-  struct buf *bp;
-  struct dinode *dip;
-
-  for(inum = 1; inum < sb.ninodes; inum++){
-    bp = bread(dev, IBLOCK(inum, sb));
-    dip = (struct dinode*)bp->data + inum%IPB;
-    if(dip->type == 0){  // a free inode
-      memset(dip, 0, sizeof(*dip));
-      dip->type = type;
-      log_write(bp);   // mark it allocated on the disk
-      brelse(bp);
-      return iget(dev, inum);
-    }
+  if(inum <= ROOTINO || inum >= sb.ninodes)
+    return 0;
+  struct buf *bp = bread(dev, IBLOCK(inum, sb));
+  struct dinode *dip = (struct dinode*)bp->data + inum%IPB;
+  if(dip->type){
     brelse(bp);
+    return 0;
   }
-  printf("ialloc: no inodes\n");
-  return 0;
+  memset(dip, 0, sizeof(*dip));
+  dip->type = type;
+  log_write(bp);
+  brelse(bp);
+  return iget(dev, inum);
 }
 
 // Copy a modified in-memory inode to disk.

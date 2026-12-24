@@ -15,6 +15,10 @@
 #include "sleeplock.h"
 #include "file.h"
 #include "fcntl.h"
+#include "svc.h"
+
+// Serialize selection through claim, including local mkdir and mknod.
+struct sleeplock fs_creation;
 
 uint64
 sys_mount(void)
@@ -269,7 +273,7 @@ bad:
 
 // Consumes the parent reference and returns a locked inode on success.
 static struct inode*
-create_at(struct inode *dp, char *name, short type, short major, short minor)
+create_at(struct inode *dp, char *name, short type, short major, short minor, uint64 target)
 {
   struct inode *ip;
   ilock(dp);
@@ -283,16 +287,20 @@ create_at(struct inode *dp, char *name, short type, short major, short minor)
     return 0;
   }
 
+  if(!target || target > 0xffffffffU){
+    iunlockput(dp);
+    return 0;
+  }
   fs_dir_changed(dp->dev);
   if(dp->fstype != FS_XV6){
-    ip = vfs_create(dp, name, type, major, minor);
+    ip = vfs_create(dp, name, type, target);
     iunlockput(dp);
     if(ip)
       ilock(ip);
     return ip;
   }
 
-  if((ip = ialloc(dp->dev, type)) == 0){
+  if((ip = ialloc(dp->dev, type, target)) == 0){
     iunlockput(dp);
     return 0;
   }
@@ -337,12 +345,23 @@ create_node(char *path, short type, short major, short minor)
   char name[DIRSIZ];
   begin_path();
   struct inode *dp = nameiparent(path, name);
-  // The pinned parent and log reservation protect the remaining local edit.
-  // No further svcfs call is needed, so an allocation proposal may overlap it.
-  root_io_leave(0);
-  struct inode *ip = dp ? create_at(dp, name, type, major, minor) : 0;
+  if(!dp){
+    end_path();
+    return -1;
+  }
+  acquiresleep(&fs_creation);
+  uint64 target = fs_directory_query(SVC_FS_ALLOC, dp->inum, 0, dp->dev, 0);
+  // The FAT cluster may also be selected for data growth. Hold the gate
+  // until claimed. Other volumes have disjoint data and inode allocators.
+  int fat = dp->dev == FAT32DEV;
+  if(!fat)
+    root_io_leave(0);
+  struct inode *ip = create_at(dp, name, type, major, minor, target);
   if(ip)
     iunlockput(ip);
+  releasesleep(&fs_creation);
+  if(fat)
+    root_io_leave(0);
   end_op();
   return ip ? 0 : -1;
 }
@@ -350,10 +369,10 @@ create_node(char *path, short type, short major, short minor)
 // Only invoked by an admitted CREATE. Transfer a reference, never a lock,
 // across the service boundary. The caller keeps its own parent reference.
 struct inode*
-fs_create_file(struct inode *dp, char *name)
+fs_create_file(struct inode *dp, char *name, uint target)
 {
   begin_op_exclusive();
-  struct inode *ip = create_at(idup(dp), name, T_FILE, 0, 0);
+  struct inode *ip = create_at(idup(dp), name, T_FILE, 0, 0, target);
   if(ip)
     iunlock(ip);
   end_op();
@@ -387,7 +406,9 @@ sys_open(void)
     if(!dp)
       goto out;
     end_op();
+    acquiresleep(&fs_creation);
     ip = fs_create_request(dp, name);
+    releasesleep(&fs_creation);
     begin_op();
     iput(dp);
     if(!ip)

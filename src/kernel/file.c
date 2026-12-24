@@ -42,6 +42,7 @@ fileinit(void)
 {
   initlock(&ftable.lock, "ftable");
   initlock(&root_io.lock, "root io");
+  initsleeplock(&fs_creation, "fs creation");
   fs_write_init();
 }
 

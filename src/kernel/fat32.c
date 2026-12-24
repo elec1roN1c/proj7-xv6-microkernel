@@ -768,17 +768,14 @@ fat32_lookup(struct inode *dp, char *name)
 }
 
 static struct inode*
-fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+fat32_create(struct inode *dp, char *name, short type, uint clus)
 {
   struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
   struct fat32_dirent de;
   struct inode tmp;
   uchar name83[11], dot[11], dotdot[11];
   uchar attr;
-  uint clus, entry_off, dot_off;
-
-  (void)major;
-  (void)minor;
+  uint entry_off, dot_off;
 
   if(type != T_FILE && type != T_DIR)
     return 0;
@@ -787,8 +784,7 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
   if(fat32_find_entry(dp, name83, 0, 0) == 0)
     return 0;
 
-  clus = fat32_claim_cluster(fs, 0, 0, 0, 0);
-  if(clus == 0)
+  if(clus < 2 || clus - 2 >= fs->nclus || fat32_claim_cluster(fs, clus, 0, 0, 0) != clus)
     return 0;
 
   attr = type == T_DIR ? FAT32_ATTR_DIR : FAT32_ATTR_ARCH;

@@ -441,43 +441,31 @@ ext2_free_block(struct ext2_fs *fs, uint blockno)
   releasesleep(&fs->lock);
 }
 
-static uint
-ext2_alloc_inode(struct ext2_fs *fs, short type)
+static int
+ext2_claim_inode(struct ext2_fs *fs, short type, uint inum)
 {
-  struct buf *bp;
-  uchar *bitmap;
-  uint i, inum, first, ninodes;
-
+  uint first = fs->sb.s_first_ino ? fs->sb.s_first_ino : 11;
+  if(inum < first || inum > fs->sb.s_inodes_count || inum > fs->sb.s_inodes_per_group ||
+     inum > BSIZE * 8)
+    return -1;
   acquiresleep(&fs->lock);
-  bp = bread(fs->dev, fs->gd.bg_inode_bitmap);
-  bitmap = (uchar*)bp->data;
-
-  first = fs->sb.s_first_ino;
-  if(first == 0)
-    first = 11;
-
-  // Never allocate beyond the last inode that exists in the image.
-  ninodes = ext2_min(fs->sb.s_inodes_per_group, fs->sb.s_inodes_count);
-  for(i = first - 1; i < ninodes; i++){
-    if(!ext2_test_bit(bitmap, i)){
-      ext2_set_bit(bitmap, i);
-      inum = i + 1;
-      bwrite(bp);
-      brelse(bp);
-      if(fs->sb.s_free_inodes_count)
-        fs->sb.s_free_inodes_count--;
-      if(fs->gd.bg_free_inodes_count)
-        fs->gd.bg_free_inodes_count--;
-      if(type == T_DIR)
-        fs->gd.bg_used_dirs_count++;
-      ext2_write_super(fs);
-      ext2_write_group(fs);
-      releasesleep(&fs->lock);
-      return inum;
-    }
+  struct buf *bp = bread(fs->dev, fs->gd.bg_inode_bitmap);
+  if(ext2_test_bit(bp->data, inum - 1)){
+    brelse(bp);
+    releasesleep(&fs->lock);
+    return -1;
   }
-
+  ext2_set_bit(bp->data, inum - 1);
+  bwrite(bp);
   brelse(bp);
+  if(fs->sb.s_free_inodes_count)
+    fs->sb.s_free_inodes_count--;
+  if(fs->gd.bg_free_inodes_count)
+    fs->gd.bg_free_inodes_count--;
+  if(type == T_DIR)
+    fs->gd.bg_used_dirs_count++;
+  ext2_write_super(fs);
+  ext2_write_group(fs);
   releasesleep(&fs->lock);
   return 0;
 }
@@ -830,20 +818,16 @@ ext2_init_dir(struct ext2_fs *fs, uint inum, uint parent, uint bno)
 }
 
 static struct inode*
-ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+ext2_create(struct inode *dp, char *name, short type, uint inum)
 {
   struct ext2_fs *fs = (struct ext2_fs*)dp->mnt->fs_private;
   struct ext2_dinode di;
-  uint inum, bno = 0;
-
-  (void)major;
-  (void)minor;
+  uint bno = 0;
 
   if(type != T_FILE && type != T_DIR)
     return 0;
 
-  inum = ext2_alloc_inode(fs, type);
-  if(inum == 0)
+  if(ext2_claim_inode(fs, type, inum) < 0)
     return 0;
 
   memset(&di, 0, sizeof(di));

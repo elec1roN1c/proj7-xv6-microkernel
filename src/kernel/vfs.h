@@ -33,7 +33,7 @@ struct inode_ops {
   void (*stat)(struct inode *ip, struct stat *st);
   void (*trunc)(struct inode *ip);
   struct inode *(*lookup)(struct inode *dp, char *name);
-  struct inode *(*create)(struct inode *dp, char *name, short type, short major, short minor);
+  struct inode *(*create)(struct inode *dp, char *name, short type, uint target);
   int  (*unlink)(struct inode *dp, char *name);
   int  (*link)(struct inode *ip, struct inode *dp, char *name);
 };

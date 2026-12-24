@@ -170,35 +170,49 @@ disk_u32(uint pos)
   return disk_u16(pos) | (disk_u16(pos + 2) << 16);
 }
 
-// Return the inode's offset in block.data, which the caller must decode
-// before fetching any other block.
+struct ext2_layout {
+  uint blocks, inodes, stride, table, bitmap, imap, first_ino;
+};
+
 static int
-ext2_inode(uint64 inum, uint mode, uint *limit, uint *bitmap)
+ext2_layout_load(struct ext2_layout *fs)
 {
-  if(!inum)
-    return -1;
   // The mounted volume uses 1 KiB blocks and one block group.
   if(fs_read_block(1, block.data, EXT2DEV) < 0)
     return -1;
   uint inodes = disk_u32(0), blocks = disk_u32(4);
   uint first = disk_u32(20), stride = disk_u16(88);
+  uint first_ino = disk_u32(84);
   if(!stride)
     stride = 128;
   if(disk_u16(56) != 0xef53 || disk_u32(24) != 0 || first != 1 ||
      blocks <= first + 1 || blocks > EXT2SIZE || blocks > disk_u32(32) ||
-     inum > inodes || inodes > disk_u32(40) ||
+     !inodes || inodes > disk_u32(40) ||
      stride < 128 || BSIZE % stride)
     return -1;
 
   if(fs_read_block(first + 1, block.data, EXT2DEV) < 0)
     return -1;
-  *limit = blocks;
-  *bitmap = disk_u32(0);
   uint table = disk_u32(8); // bg_inode_table
   if(table <= first + 1 || table >= blocks ||
      (uint64)inodes * stride > (uint64)(blocks - table) * BSIZE)
     return -1;
-  uint64 pos = (uint64)table * BSIZE + (inum - 1) * stride;
+  *fs = (struct ext2_layout){blocks, inodes, stride, table, disk_u32(0),
+                            disk_u32(4), first_ino ? first_ino : 11};
+  return 0;
+}
+
+// Return the inode's offset in block.data, which the caller must decode
+// before fetching any other block.
+static int
+ext2_inode(uint64 inum, uint mode, uint *limit, uint *bitmap)
+{
+  struct ext2_layout fs;
+  if(!inum || ext2_layout_load(&fs) < 0 || inum > fs.inodes)
+    return -1;
+  *limit = fs.blocks;
+  *bitmap = fs.bitmap;
+  uint64 pos = (uint64)fs.table * BSIZE + (inum - 1) * fs.stride;
   if(fs_read_block(pos / BSIZE, block.data, EXT2DEV) < 0)
     return -1;
   uint base = pos % BSIZE;
@@ -422,6 +436,37 @@ fat_candidate(struct fat_layout *fs)
     }
     if(++cluster == fs->clusters + 2)
       cluster = 2;
+  }
+  return 0;
+}
+
+// New objects need an inode (xv6/ext2) or their first cluster (FAT).
+// Zero forbids allocation but still allows O_CREATE to open an existing file.
+static uint
+new_object(uint64 dev)
+{
+  if(dev == ROOTDEV){
+    if(load_superblock() < 0 || root.ninodes > (root.bmapstart - root.inodestart) * IPB)
+      return 0;
+    for(uint i = ROOTINO + 1; i < root.ninodes; i++){
+      if((i == ROOTINO + 1 || !(i % IPB)) &&
+         fs_read_block(IBLOCK(i, root), block.data, ROOTDEV) < 0)
+        return 0;
+      if(!block.inodes[i % IPB].type)
+        return i;
+    }
+  } else if(dev == EXT2DEV){
+    struct ext2_layout fs;
+    if(ext2_layout_load(&fs) < 0 || fs.imap <= 2 || fs.imap >= fs.blocks ||
+       fs.inodes > BSIZE * 8 || fs_read_block(fs.imap, block.data, EXT2DEV) < 0)
+      return 0;
+    for(uint i = fs.first_ino - 1; i < fs.inodes; i++)
+      if(!(block.data[i / 8] & (1 << (i % 8))))
+        return i + 1;
+  } else if(dev == FAT32DEV){
+    struct fat_layout fs;
+    if(fat_layout_load(&fs) == 0)
+      return fat_candidate(&fs);
   }
   return 0;
 }
@@ -747,13 +792,17 @@ main(void)
       uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
       if(read_data(&request, dev, request.args[0], request.args[1]) < 0)
         request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_ALLOC){
+      request.args[3] = new_object(request.args[2]);
     } else if(request.op == SVC_FS_CREATE){
       uint64 dev = request.args[0];
       if((dev != ROOTDEV && dev != EXT2DEV && dev != FAT32DEV) ||
-         !request.args[1] || request.args[2] != DIRSIZ)
+         !request.args[1] || request.args[2] != DIRSIZ || request.args[3])
         request.op = IPC_OP_ERROR;
-      else
+      else {
+        request.args[3] = new_object(dev);
         request.args[3] = (long)fs_write_request(&request);
+      }
     } else if(request.op == SVC_FS_FIRST_WRITE || request.op == SVC_FS_GROW_EXT2 ||
               request.op == SVC_FS_GROW_FAT32){
       if(place_data(&request) < 0)

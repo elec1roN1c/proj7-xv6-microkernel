@@ -166,6 +166,18 @@ empty(uint dev, uint ino, uint size, int answer)
 }
 
 static void
+candidate(uint dev, uint expected)
+{
+  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 23, 37, 12, {1, 1UL << 32, dev}};
+  transfers = reads = 0;
+  if(setjmp(done) == 0)
+    service_main();
+  assert(reads && !transfers && reply.op == 12 && reply.token == sent.token);
+  assert(reply.args[0] == 1 && reply.args[1] == sent.args[1] && reply.args[2] == dev);
+  assert(reply.args[3] == expected);
+}
+
+static void
 check_lookup(int result)
 {
   check_directory(SVC_FS_LOOKUP_EXT2, 10, 1024, EXT2DEV, "abcdefghijklmn", result);
@@ -239,6 +251,16 @@ allocation_checks(uchar *di)
   put32(di + 4, 0);
   put32(di + 40, 0);
   put32(disk[2], 3);
+  put32(disk[2] + 4, 4);
+  memset(disk[4], 0xff, 2);
+  candidate(EXT2DEV, 0);
+  disk[4][1] = 0x7f;
+  candidate(EXT2DEV, 16);
+  disk[4][0] = 0;
+  candidate(EXT2DEV, 16); // skip reserved inodes
+  fail_block = 4;
+  candidate(EXT2DEV, 0);
+  fail_block = 0;
   memset(disk[3], 0xff, 8);
   disk[3][7] = 0x7f;
   assert(ext2_write_target(10, 0, 1) == 0);
@@ -284,6 +306,12 @@ root_directory_checks(void)
   put32(disk[20], 21);
   disk[21][0] = 15;
   memmove(disk[21] + 2, "abcdefghijklmn", 14);
+  candidate(ROOTDEV, 2);
+  for(int i = 2; i < 31; i++)
+    put32(disk[3 + i/IPB] + (i%IPB) * sizeof(struct dinode), T_FILE);
+  candidate(ROOTDEV, 31);
+  put32(disk[4] + 15 * sizeof(struct dinode), T_FILE);
+  candidate(ROOTDEV, 0);
   check_root_lookup(15);
   check_directory(11, 1, 12 * BSIZE + 16, ROOTDEV, "abcdefghijklmn", (15L << 32) | (12 * BSIZE));
   empty(ROOTDEV, 1, 12 * BSIZE + 16, 0);
@@ -386,6 +414,7 @@ fat32_checks(void)
   memmove(disk[4] + 512, "def", 3);
   memmove(disk[6], "ghi", 3);
   fail_block = 64;
+  candidate(FAT32DEV, 3);
   struct ipc_msg m = {IPC_TOKEN_KERNEL | 3, 37, 5, {2, 509, 3, 3}};
   check(m, "abc");
   m.args[1] = 512;

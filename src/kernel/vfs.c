@@ -451,11 +451,11 @@ vfs_lookup(struct inode *dp, char *name)
 }
 
 struct inode*
-vfs_create(struct inode *dp, char *name, short type, short major, short minor)
+vfs_create(struct inode *dp, char *name, short type, uint target)
 {
   if(dp == 0 || dp->ops == 0 || dp->ops->create == 0)
     return 0;
-  return dp->ops->create(dp, name, type, major, minor);
+  return dp->ops->create(dp, name, type, target);
 }
 
 int

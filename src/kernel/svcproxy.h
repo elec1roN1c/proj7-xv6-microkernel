@@ -9,7 +9,7 @@
 #define SVC_FILE_WRITE  0x4602
 #define SVC_FILE_STATUS 0x4603
 #define SVC_FILE_ACK    0x4604
-#define SVC_FS_CREATE 0x4607 // args: device, parent inode, fixed name length
+#define SVC_FS_CREATE 0x4607 // args: device, parent inode, fixed name length, proposed identity
 #define SVC_FS_FIRST_WRITE 0x4608 // args: device, file inode, byte count at offset zero
 // 0x4605/6 retired. Send inode (FAT: first cluster), file offset, count,
 // zero. svcfs supplies the volume byte position in args[3] at admission.

@@ -55,5 +55,7 @@
 // Same key as lookup, but exact matches only. Upper 32 bits identify
 // the victim, lower 32 bits are an offset *within the parent directory*.
 #define SVC_FS_UNLINK_SLOT 11
+// mkdir/mknod proposal. Parent, stamp, device, candidate inode/cluster.
+#define SVC_FS_ALLOC 12
 
 #endif
