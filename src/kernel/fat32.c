@@ -873,8 +873,10 @@ fat32_unlink(struct inode *dp, char *name)
     return -1;
   }
 
-  // Only drop the link count here. The cluster chain is released by
-  // iput() once the last open reference goes away.
+  // The slot is reusable now. Appends through a still-open descriptor
+  // must not sync its old cluster and size into a newly created entry.
+  // iput() keeps the chain alive until the last close.
+  ip->addrs[1] = 0;
   ip->nlink = 0;
   iunlockput(ip);
   return 0;

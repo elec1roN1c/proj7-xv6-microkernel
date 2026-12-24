@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: BSD-2-Clause
+// Leave the only live child past the first directory block on every backend.
+#include "kernel/types.h"
+#include "kernel/stat.h"
+#include "kernel/fcntl.h"
+#include "kernel/svc.h"
+#include "user/user.h"
+
+static void
+check(int ok, char *why)
+{
+  if(!ok){
+    printf("namespace FAIL %s\n", why);
+    exit(1);
+  }
+}
+
+static void
+retained(char *path)
+{
+  int fd = open(path, O_RDONLY);
+  check(fd >= 0 && close(fd) == 0, "removed on error");
+}
+
+static void
+expect(int fd, char *contents)
+{
+  char buf[8];
+  check(fd >= 0 && read(fd, buf, sizeof(buf)) == 6 && !memcmp(buf, contents, 6) &&
+        read(fd, buf, 1) == 0 && !close(fd), contents);
+}
+
+// The directory slot can be reused before the old file's last close.
+static void
+reuse(int dev, int cold)
+{
+  char *paths[] = {0, "/again", "/mnt/again", "/fat/again"};
+  char *path = paths[dev];
+  if(!cold){
+    int old = open(path, O_CREATE | O_RDWR);
+    check(old >= 0 && write(old, "v1", 2) == 2, "old");
+    int pinned = open(path, O_RDONLY);
+    check(pinned >= 0 && !unlink(path), "unlinked");
+    int newer = open(path, O_CREATE | O_RDWR);
+    check(newer >= 0 && write(newer, "second", 6) == 6 && !close(newer), "new");
+    check(write(old, "-old", 4) == 4, "append through old descriptor");
+    expect(open(path, O_RDONLY), "second");
+    expect(pinned, "v1-old");
+    check(!close(old), "last close");
+  }
+  expect(open(path, O_RDONLY), "second");
+}
+
+int
+main(int argc, char **argv)
+{
+  char path[32], buf[5];
+  char *dirs[] = {0, "/gone", "/mnt/gone", "/fat/gone"};
+  check(argc == 3, "usage");
+  int dev = atoi(argv[1]);
+  check(dev > 0 && dev <= 3, "device");
+  char *dir = dirs[dev];
+  if(!strcmp(argv[2], "cold")){
+    reuse(dev, 1);
+    check(open(dir, O_RDONLY) == -1, "reappeared");
+    retained(dev == 1 ? "/" : dev == 2 ? "/mnt" : "/fat");
+    printf("namespace %d cold PASS\n", dev);
+    exit(0);
+  }
+  int fault = !strcmp(argv[2], "fault");
+  check(mkdir(dir) == 0, "mkdir");
+  strcpy(path, dir);
+  char *tail = path + strlen(path);
+  for(int round = 0; round < 2; round++){
+    for(int i = 0; i < 68; i++){
+      strcpy(tail, "/n0000000");
+      tail[7] += i / 10;
+      tail[8] += i % 10;
+      if(!round){
+        int fd = open(path, O_CREATE | O_RDWR);
+        check(fd >= 0 && close(fd) == 0, "fill");
+      } else
+        check(unlink(path) == 0, "clear");
+    }
+    if(!round){
+      strcpy(tail, "/keep");
+      int fd = open(path, O_CREATE | O_RDWR);
+      check(fd >= 0 && write(fd, "kept", 4) == 4 && close(fd) == 0, "seed");
+    }
+  }
+  strcpy(tail, "/keep");
+  check(unlink(dir) == -1, "removed non-empty directory");
+  int fd = open(path, O_RDONLY);
+  check(fd >= 0, "pin");
+  if(fault){
+    for(int i = 0; i < 2; i++){
+      check(unlink(path) == -1, "slot accepted");
+      retained(path);
+    }
+  }
+  int old = svc_lookup(SVC_FS);
+  check(unlink(path) == 0 && open(path, O_RDONLY) < 0, "unlink");
+  check((svc_lookup(SVC_FS) != old) == fault, "slot exit");
+  check(read(fd, buf, 5) == 4 && !memcmp(buf, "kept", 4) &&
+        read(fd, buf, 1) == 0 && close(fd) == 0, "held descriptor");
+  old = svc_lookup(SVC_FS);
+  if(fault){
+    for(int i = 0; i < 2 + (dev == 3); i++){
+      check(unlink(dir) == -1, "emptiness or device error");
+      retained(dir);
+    }
+  }
+  check(unlink(dir) == 0 && open(dir, O_RDONLY) < 0, "remove empty");
+  check((svc_lookup(SVC_FS) != old) == fault, "empty exit");
+  if(dev != 1)
+    check(unlink(dev == 2 ? "/mnt" : "/fat") == -1, "mountpoint");
+  reuse(dev, 0);
+  printf("namespace %d %s PASS\n", dev, argv[2]);
+  exit(0);
+}
