@@ -60,6 +60,13 @@ def ext_file(path, name):
     blocks = [volume.block_of(ino, off) for off in range(0, size, 1024)]
     require(0 not in blocks and len(set(blocks)) == len(blocks), "ext2 hole or reused data block")
     data = b"".join(volume.data[b*1024:b*1024+1024] for b in blocks)
+    start = volume.inode_table * 1024 + (ino-1) * volume.inode_size
+    single, outer = struct.unpack_from("<II", volume.data, start+88)
+    if len(blocks) > 12:
+        blocks[12] |= single << 32
+    if len(blocks) > 268:
+        inner, = struct.unpack_from("<I", volume.data, outer*1024)
+        blocks[268] |= (inner << 32) | (outer << 48)
     return ino, data[:size], blocks
 
 
@@ -86,10 +93,10 @@ def spans(unit, off, length):
         length -= n
 
 
-def audit_case(lines, dev, tail, ino, targets, fat):
+def audit_case(lines, dev, tail, ino, targets, fat, large=False):
     unit = 512 if dev == 3 else 1024
     boundary = unit * (12 if tail >= 53 else 1)
-    n = boundary + tail if tail else 13 * 1024 + 37
+    n = boundary + tail if tail else (269 * 1024 + 35 if large else 13 * 1024 + 37)
     first, *body, last = lines
     cmd, a, b, app, old = first.split()[1:]
     app, old = int(app), int(old)
@@ -124,7 +131,7 @@ def audit_case(lines, dev, tail, ino, targets, fat):
         data = original & 0xffffffff
         changed = {3: original + 1, 43: original | (1 << 32), 47: targets[0],
                    53: data << 32 | data, 59: targets[0] << 32 | data}
-        expected = -2 if dev == 1 else (-3 if tag == 43 else -4)
+        expected = -2 if dev == 1 else {43: -3, 47: -4, 53: -1, 59: -4}.get(tag)
         proposal = (changed[tag], expected) if tag in changed else (original, size)
         require((applied, result) == proposal, line)
 
@@ -177,7 +184,7 @@ def audit(out):
     rows = [s for s in (out / "fault.log").read_text().splitlines() if s.startswith("stream ")]
     tokens = []
     for dev in (1, 2, 3):
-        for tail in (0, 23, 31, 43, 47) + ((53, 59) if dev == 1 else ()):
+        for tail in (0, 23, 31, 43, 47) + ((53, 59) if dev in (1, 2) else ()):
             name = "flow" + (str(tail) if tail else "")
             if dev == 1:
                 ino, actual, targets = root_file(root, name)
@@ -190,10 +197,14 @@ def audit(out):
             tokens.extend(audit_case(rows[:finish], dev, tail, ino, targets, fat))
             del rows[:finish]
     require(rows == ["stream PASS fault"] and tokens == sorted(set(tokens)), "unexpected events or reused token")
-    _, data, blocks = ext_file(out / "largecold.ext2", "flow")
+    ino, data, blocks = ext_file(out / "largecold.ext2", "flow")
     require(data == contents(2, large=True) and len(blocks) == 270, "double indirect contents")
-    print(f"stream audit PASS: {len(tokens)} requests, 17 files, 6 exits, 9 rejected claims, "
-          f"plus {len(data)} bytes via ext2 double indirection")
+    rows = [s for s in (out / "large.log").read_text().splitlines() if s.startswith("stream ")]
+    require(rows[-1] == "stream PASS large", "missing large write result")
+    large = audit_case(rows[:-1], 2, 0, ino, blocks, fat, True)
+    require(large == sorted(set(large)), "large write token reuse")
+    print(f"stream audit PASS: {len(tokens)} requests, 19 files, 6 exits, 11 rejected claims, "
+          f"plus {len(large)} requests for {len(data)} bytes via ext2 double indirection")
 
 
 if __name__ == "__main__":

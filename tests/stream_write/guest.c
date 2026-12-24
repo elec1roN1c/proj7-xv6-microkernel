@@ -118,7 +118,7 @@ main(int argc, char **argv)
         fault(dev, 31, cold); // service exits after commit
         fault(dev, 43, cold); // reject upper bits in the proposal
         fault(dev, 47, cold); // exact free-space collision
-        if(dev == 1){
+        if(dev != 3){
           fault(dev, 53, cold); // one number for data and indirect block
           fault(dev, 59, cold); // index already owned by this file
         }

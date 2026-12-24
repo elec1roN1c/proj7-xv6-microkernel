@@ -66,7 +66,7 @@ def main():
             subprocess.run([*make, "kernel/kernel", "kernel/kernel-stream", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         for mode in ("normal", "fault", "cold", "large", "largecold"):
-            exercise(args.arch, src, out, mode, mode == "fault")
+            exercise(args.arch, src, out, mode, mode in ("fault", "large"))
 
 
 if __name__ == "__main__":

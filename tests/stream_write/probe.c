@@ -31,7 +31,7 @@ inject(struct ipc_msg *m, int tag)
   int dev = m->op == SVC_FILE_WRITE ? 1 : m->op == SVC_FS_GROW_EXT2 ? 2 :
             m->op == SVC_FS_GROW_FAT32 ? 3 : 0;
   int off = tag == 3 ? 0 : tag >= 53 ? 12 * 1024 : dev == 3 ? 512 : 1024;
-  if(!dev || (dev != 1 && (tag == 3 || tag >= 53)) ||
+  if(!dev || (dev != 1 && tag == 3) || (dev == 3 && tag >= 53) ||
      m->args[1] != off || m->args[2] != tag || used[dev][tag])
     return 0;
   used[dev][tag] = 1;
@@ -85,8 +85,8 @@ __wrap_sys_fs_write_request(void)
     m.args[3] = first[dev];
   else if(inject(&m, 53))
     m.args[3] = (original << 32) | (uint)original;
-  else if(inject(&m, 59))
-    m.args[3] = (first[1] << 32) | (uint)original;
+  else if((dev = inject(&m, 59)))
+    m.args[3] = (first[dev] << 32) | (uint)original;
   else if(inject(&m, 3))
     m.args[3] = original + 1;
   argaddr(0, &addr);
