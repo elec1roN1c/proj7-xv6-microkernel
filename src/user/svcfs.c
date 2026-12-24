@@ -527,8 +527,11 @@ scan_fat32(struct ipc_msg *request, char *name, struct dirent *out)
           continue;
         }
         if(request->op == SVC_FS_EMPTY){
-          if(memcmp(de->name, ".          ", 11) && memcmp(de->name, "..         ", 11))
+          if(de->name[0] != '.')
             return 1;
+          for(int n = de->name[1] == '.' ? 2 : 1; n < 11; n++)
+            if(de->name[n] != ' ')
+              return 1;
           continue;
         }
         if(out){
