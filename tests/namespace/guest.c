@@ -51,6 +51,30 @@ reuse(int dev, int cold)
   expect(open(path, O_RDONLY), "second");
 }
 
+// A child removes and recreates the pathname while both processes hold
+// the old cwd. New names must not disappear into the detached directory.
+static void
+detached(int dev, char *dir)
+{
+  char *src = dev == 1 ? "/again" : dev == 2 ? "/mnt/again" : "/fat/again";
+  struct stat before, after;
+  check(!stat(src, &before) && !mkdir(dir) && !chdir(dir), "cwd");
+  int pid = fork(), status;
+  check(pid >= 0, "fork");
+  if(!pid)
+    exit(unlink(dir) || mkdir(dir));
+  check(wait(&status) == pid && status == 0, "replace cwd");
+  int fd = open("lost", O_CREATE | O_RDWR);
+  if(fd >= 0)
+    close(fd);
+  int sub = mkdir("sub");
+  int alias = link(src, "alias");
+  check(!chdir("/") && !stat(src, &after), "leave cwd");
+  printf("detached %d %d %d %d %d %d\n", dev, fd, sub, alias, before.nlink, after.nlink);
+  check(fd < 0 && sub < 0 && alias < 0 && after.nlink == before.nlink &&
+        after.ino == before.ino && !unlink(dir), "detached mutation");
+}
+
 static int
 identity(char *name, int flags)
 {
@@ -145,6 +169,8 @@ main(int argc, char **argv)
   if(dev != 1)
     check(unlink(dev == 2 ? "/mnt" : "/fat") == -1, "mountpoint");
   reuse(dev, 0);
+  if(!fault)
+    detached(dev, dir);
   printf("namespace %d %s PASS\n", dev, argv[2]);
   exit(0);
 }

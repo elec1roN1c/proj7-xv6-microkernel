@@ -277,6 +277,11 @@ create_at(struct inode *dp, char *name, short type, short major, short minor, ui
 {
   struct inode *ip;
   ilock(dp);
+  // A cwd can stay referenced after unlink. Do not populate an orphan.
+  if(!dp->nlink){
+    iunlockput(dp);
+    return 0;
+  }
 
   if((ip = vfs_lookup(dp, name)) != 0){
     iunlockput(dp);

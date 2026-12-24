@@ -917,7 +917,7 @@ ext2_unlink(struct inode *dp, char *name)
 static int
 ext2_link(struct inode *ip, struct inode *dp, char *name)
 {
-  struct inode *old;
+  struct inode *old = 0;
 
   if(ip->type != T_FILE || dp->type != T_DIR)
     return -1;
@@ -932,8 +932,9 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
   iunlock(ip);
 
   ilock(dp);
-  if((old = ext2_lookup(dp, name)) != 0){
-    iput(old);
+  if(!dp->nlink || (old = ext2_lookup(dp, name)) != 0){
+    if(old)
+      iput(old);
     iunlock(dp);
     ilock(ip);
     ip->nlink--;

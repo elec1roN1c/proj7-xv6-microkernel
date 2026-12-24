@@ -38,7 +38,7 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
 
   ilock(dp);
   fs_dir_changed(dp->dev);
-  if(dp->dev != ip->dev || dirlink(dp, name, ip->inum) < 0){
+  if(!dp->nlink || dp->dev != ip->dev || dirlink(dp, name, ip->inum) < 0){
     iunlock(dp);
     ilock(ip);
     ip->nlink--;

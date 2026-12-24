@@ -71,6 +71,8 @@ def audit(out):
         check(not any(s in text for s in ("FAIL", "panic:", "kerneltrap")), mode)
         for dev in (1, 2, 3):
             check(text.count(f"\nnamespace {dev} {mode} PASS\n") == 1, mode)
+            if mode == "normal":
+                check(text.count(f"\ndetached {dev} -1 -1 -1 1 1\n") == 1, "detached cwd")
     tokens = []
     for dev in (1, 2, 3):
         body = raw.split(f"$ nscase {dev} fault\n")[1].split(f"namespace {dev} fault PASS\n")[0]
