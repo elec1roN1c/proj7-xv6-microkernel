@@ -3,12 +3,12 @@
 #include "user/printf.c"
 
 static char bytes[128];
-static int count, calls, limit = 32, fail_at, error, expected_fd = 1;
+static int count, calls, limit = 64, fail_at, error, expected_fd = 1;
 
 int
 write(int fd, const void *src, int n)
 {
-  if(fd != expected_fd || n < 1 || n > 32 || count + n > sizeof(bytes))
+  if(fd != expected_fd || n < 1 || n > 64 || count + n > sizeof(bytes))
     __builtin_trap();
   if(++calls == fail_at)
     return error;
@@ -40,7 +40,7 @@ main(void)
     s[n] = 0;
     count = calls = 0;
     printf("%s", s);
-    if(!matches(s, n) || calls != (n+31)/32)
+    if(!matches(s, n) || calls != (n+63)/64)
       return 1;
   }
 
@@ -48,7 +48,7 @@ main(void)
   limit = 3;
   count = calls = 0;
   fprintf(7, "%s", s);
-  if(!matches(s, 97) || calls != 34)
+  if(!matches(s, 97) || calls != 33)
     return 2;
   for(error = -1; error <= 0; error++){
     fail_at = 2;

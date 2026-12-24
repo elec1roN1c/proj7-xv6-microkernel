@@ -67,22 +67,25 @@ klog_put(int c)
   dev_klog_post();
 }
 
-// Called from write(), which may sleep while the ring is full.
+// Enqueue a short write under one lock so concurrent writers cannot
+// interleave its bytes. The UART service still consumes one byte at a time.
 static int
-klog_put_wait(int c, uint *end)
+klog_put_wait(char *buf, uint n, uint *end)
 {
   if(klog_direct()){
-    uartputc_sync(c);
+    for(uint i = 0; i < n; i++)
+      uartputc_sync(buf[i]);
     return 0;
   }
   acquire(&klog.lock);
-  while(klog.w - klog.r == KLOG_SIZE){
+  while(klog.w - klog.r + n > KLOG_SIZE){
     if(sleepkillable(&klog, &klog.lock) < 0){
       release(&klog.lock);
       return -1;
     }
   }
-  klog.buf[klog.w++ % KLOG_SIZE] = c;
+  for(uint i = 0; i < n; i++)
+    klog.buf[klog.w++ % KLOG_SIZE] = buf[i];
   *end = klog.w;
   release(&klog.lock);
   dev_klog_post();
@@ -122,7 +125,7 @@ struct {
 int
 consolewrite(int user_src, uint64 src, int n)
 {
-  char buf[32];
+  char buf[64];
   uint end = 0;
   int i = 0;
 
@@ -132,10 +135,8 @@ consolewrite(int user_src, uint64 src, int n)
       nn = n - i;
     if(either_copyin(buf, user_src, src+i, nn) == -1)
       break;
-    for(int j = 0; j < nn; j++){
-      if(killed(myproc()) || klog_put_wait(buf[j], &end) < 0)
-        return i + j ? i + j : -1;
-    }
+    if(killed(myproc()) || klog_put_wait(buf, nn, &end) < 0)
+      return i ? i : -1;
     i += nn;
   }
 

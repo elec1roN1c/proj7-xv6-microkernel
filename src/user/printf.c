@@ -10,7 +10,7 @@ static char digits[] = "0123456789ABCDEF";
 struct output {
   int fd;
   int n;
-  char buf[32];
+  char buf[64];
 };
 
 static void
