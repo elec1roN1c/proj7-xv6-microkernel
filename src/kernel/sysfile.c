@@ -347,12 +347,20 @@ create_at(struct inode *dp, char *name, short type, short major, short minor)
   return 0;
 }
 
-static struct inode*
-create(char *path, short type, short major, short minor)
+static int
+create_node(char *path, short type, short major, short minor)
 {
   char name[DIRSIZ];
+  begin_path();
   struct inode *dp = nameiparent(path, name);
-  return dp ? create_at(dp, name, type, major, minor) : 0;
+  // The pinned parent and log reservation protect the remaining local edit.
+  // No further svcfs call is needed, so an allocation proposal may overlap it.
+  root_io_leave(0);
+  struct inode *ip = dp ? create_at(dp, name, type, major, minor) : 0;
+  if(ip)
+    iunlockput(ip);
+  end_op();
+  return ip ? 0 : -1;
 }
 
 // Only invoked by an admitted CREATE. Transfer a reference, never a lock,
@@ -450,40 +458,23 @@ uint64
 sys_mkdir(void)
 {
   char path[MAXPATH];
-  struct inode *ip;
 
-  begin_path();
-  if(argstr(0, path, MAXPATH) < 0){
-    end_path();
+  if(argstr(0, path, MAXPATH) < 0)
     return -1;
-  }
-  if((ip = create(path, T_DIR, 0, 0)) == 0){
-    end_path();
-    return -1;
-  }
-  iunlockput(ip);
-  end_path();
-  return 0;
+  return create_node(path, T_DIR, 0, 0);
 }
 
 uint64
 sys_mknod(void)
 {
-  struct inode *ip;
   char path[MAXPATH];
   int major, minor;
 
-  begin_path();
   argint(1, &major);
   argint(2, &minor);
-  if((argstr(0, path, MAXPATH)) < 0 ||
-     (ip = create(path, T_DEVICE, major, minor)) == 0){
-    end_path();
+  if(argstr(0, path, MAXPATH) < 0)
     return -1;
-  }
-  iunlockput(ip);
-  end_path();
-  return 0;
+  return create_node(path, T_DEVICE, major, minor);
 }
 
 uint64

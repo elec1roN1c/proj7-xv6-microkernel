@@ -18,7 +18,8 @@
 #endif
 
 extern uint64 __real_sys_fs_write_request(void);
-extern uint64 __real_sys_mkdir(void);
+extern uint64 __real_sys_write(void);
+extern struct inode *__real_vfs_create(struct inode *, char *, short, short, short);
 
 // Test-only rendezvous. Force the real mkdir to consume the selected block
 // between svcfs reading the bitmap and the kernel accepting the first write.
@@ -39,17 +40,29 @@ barrier(int publish, int wait_for)
   release(&tickslock);
 }
 
-uint64
-__wrap_sys_mkdir(void)
+// Resolve /mnt before parking svcfs. The real mkdir is now ready to edit
+// the pinned directory and no longer needs a lookup from the parked server.
+struct inode *
+__wrap_vfs_create(struct inode *dp, char *name, short type, short major, short minor)
 {
-  char path[MAXPATH];
-  if(argstr(0, path, MAXPATH) < 0 || strncmp(path, "/mnt/race", MAXPATH))
-    return __real_sys_mkdir();
-  barrier(0, 1);
-  uint64 result = __real_sys_mkdir();
-  printf("claim mkdir %d %d\n", myproc()->pid, (int)result);
-  barrier(2, 0);
-  return result;
+  if(namecmp(name, "race"))
+    return __real_vfs_create(dp, name, type, major, minor);
+  barrier(1, 2);
+  struct inode *ip = __real_vfs_create(dp, name, type, major, minor);
+  printf("claim mkdir %d %d\n", myproc()->pid, ip ? 0 : -1);
+  barrier(3, 0);
+  return ip;
+}
+
+uint64
+__wrap_sys_write(void)
+{
+  int fd, n;
+  argint(0, &fd);
+  argint(2, &n);
+  if(fd >= 3 && n == 7 && !strncmp(myproc()->name, "ext2overwrite", sizeof(myproc()->name)))
+    barrier(0, 1);
+  return __real_sys_write();
 }
 
 uint64
@@ -67,7 +80,7 @@ __wrap_sys_fs_write_request(void)
       static int attempts;
       printf("claim attempt %d %lu %lu %lu\n", ++attempts, msg.token, msg.args[1], original);
       if(attempts == 1)
-        barrier(1, 2);
+        barrier(2, 3);
       else if(attempts == 2){
         uint64 result = __real_sys_fs_write_request();
         if(result == 7){
