@@ -145,7 +145,8 @@ void            vfs_itrunc(struct inode*);
 // ext2.c
 void            fs_dir_changed(uint);
 uint            fs_volume_epoch(uint);
-uint64          fs_lookup_component(int, uint, uint, uint, char*);
+int             fs_dir_empty(struct inode*);
+uint64          fs_directory_query(int, uint, uint, uint, char*);
 struct inode*   fat32_lookup_readonly(struct inode*, char*);
 struct inode*   ext2_lookup_readonly(struct inode*, char*);
 int             ext2_commit_span(struct inode*, uint, uint, char*, uint);

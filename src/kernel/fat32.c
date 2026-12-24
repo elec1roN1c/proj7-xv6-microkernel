@@ -734,7 +734,7 @@ fat32_lookup_readonly(struct inode *dp, char *name)
 {
   struct fat32_fs *fs = dp->mnt->fs_private;
   struct fat32_dirent de;
-  uint64 result = fs_lookup_component(SVC_FS_LOOKUP_FAT32, dp->addrs[0], 0, dp->dev, name);
+  uint64 result = fs_directory_query(SVC_FS_LOOKUP_FAT32, dp->addrs[0], 0, dp->dev, name);
   uint off = result, cluster = result >> 32;
   if(cluster < 2 || cluster - 2 >= fs->nclus || off % sizeof(de) ||
      off < fs->data_start_sec * fs->bytes_per_sec ||
@@ -832,35 +832,6 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
 }
 
 static int
-fat32_is_dir_empty(struct inode *ip)
-{
-  struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
-  struct fat32_dirent de;
-  uint clus, next, pos, off;
-
-  clus = ip->addrs[0];
-  while(clus >= 2){
-    for(pos = 0; pos < fs->cluster_size; pos += sizeof(de)){
-      off = fat32_clus_offset(fs, clus) + pos;
-      if(fat32_read_entry(fs, off, &de) < 0)
-        return 0;
-      if(de.name[0] == 0x00)
-        return 1;
-      if(!fat32_is_valid_entry(&de))
-        continue;
-      if(!(de.name[0] == '.' && de.name[1] == ' ') &&
-         !(de.name[0] == '.' && de.name[1] == '.' && de.name[2] == ' '))
-        return 0;
-    }
-    if(fat32_read_fat(fs, clus, &next) < 0 || fat32_is_eoc(next))
-      break;
-    clus = next;
-  }
-
-  return 1;
-}
-
-static int
 fat32_unlink(struct inode *dp, char *name)
 {
   struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
@@ -879,7 +850,7 @@ fat32_unlink(struct inode *dp, char *name)
     return -1;
 
   ilock(ip);
-  if(ip->type == T_DIR && !fat32_is_dir_empty(ip)){
+  if(ip->type == T_DIR && !fs_dir_empty(ip)){
     iunlockput(ip);
     return -1;
   }

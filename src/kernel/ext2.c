@@ -627,7 +627,7 @@ struct inode*
 ext2_lookup_readonly(struct inode *dp, char *name)
 {
   struct ext2_fs *fs = dp->mnt->fs_private;
-  uint64 ino = fs_lookup_component(SVC_FS_LOOKUP_EXT2, dp->inum, dp->size, dp->dev, name);
+  uint64 ino = fs_directory_query(SVC_FS_LOOKUP_EXT2, dp->inum, dp->size, dp->dev, name);
   if(!ino || ino > fs->sb.s_inodes_count)
     return 0;
   return ext2_iget(dp->mnt, ino);
@@ -726,36 +726,6 @@ ext2_remove_dirent(struct ext2_fs *fs, uint entry_off)
     return -1;
   de.inode = 0;
   return block_write_bytes(fs->dev, entry_off, (uchar*)&de, 8) == 8 ? 0 : -1;
-}
-
-static int
-ext2_is_dir_empty(struct inode *ip)
-{
-  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
-  uchar buf[BSIZE];
-  struct ext2_dirent *de;
-  uint off, bno, pos;
-
-  for(off = 0; off < ip->size; off += fs->block_size){
-    bno = ext2_bmap(ip, off / fs->block_size, 0);
-    if(bno == 0)
-      continue;
-    if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
-                        buf, fs->block_size) < 0)
-      return 0;
-    for(pos = 0; pos < fs->block_size; ){
-      de = (struct ext2_dirent*)(buf + pos);
-      if(de->rec_len < 8 || pos + de->rec_len > fs->block_size)
-        break;
-      if(de->inode != 0 &&
-         !ext2_nameeq(".", de->name, de->name_len) &&
-         !ext2_nameeq("..", de->name, de->name_len))
-        return 0;
-      pos += de->rec_len;
-    }
-  }
-
-  return 1;
 }
 
 static int
@@ -941,7 +911,7 @@ ext2_unlink(struct inode *dp, char *name)
     return -1;
 
   ilock(ip);
-  if(ip->type == T_DIR && !ext2_is_dir_empty(ip)){
+  if(ip->type == T_DIR && !fs_dir_empty(ip)){
     iunlockput(ip);
     return -1;
   }

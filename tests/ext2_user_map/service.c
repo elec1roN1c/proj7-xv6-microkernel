@@ -151,6 +151,21 @@ check_directory(int op, uint parent, uint64 size, uint dev, const char *query, l
 }
 
 static void
+empty(uint dev, uint ino, uint size, int answer)
+{
+  uint64 stamp = (3UL << 32) | size;
+  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 19, 37, 10, {ino, stamp, dev}};
+  transfers = reads = 0;
+  if(setjmp(done) == 0)
+    service_main();
+  assert(!transfers && reply.token == sent.token);
+  assert(reply.op == (answer < 0 ? IPC_OP_ERROR : 10));
+  if(answer >= 0)
+    assert(reply.args[0] == ino && reply.args[1] == stamp &&
+           reply.args[2] == dev && reply.args[3] == answer);
+}
+
+static void
 check_lookup(int result)
 {
   check_directory(SVC_FS_LOOKUP_EXT2, 10, 1024, EXT2DEV, "abcdefghijklmn", result);
@@ -169,6 +184,8 @@ directory_checks(uchar *di)
   put32(de + 24, 12);
   put32(de + 28, 1000 | (14 << 16));
   memmove(de + 32, "abcdefghijklmn", 14);
+  empty(EXT2DEV, 10, 1024, 0);
+  empty(EXT2DEV, 10, 512, -1);
   listing(EXT2DEV, 10, 0, 16, &(struct dirent){11, "abcdefghijklmn"});
   listing(EXT2DEV, 10, 16, 16, &(struct dirent){12, "abcdefghijklmn"});
   listing(EXT2DEV, 10, 32, 16, &(struct dirent){0});
@@ -198,9 +215,11 @@ directory_checks(uchar *di)
   check_lookup(11);
   put32(de, 0);
   check_lookup(0);
+  empty(EXT2DEV, 10, 1024, 1);
   for(int i = 0; i < 5; i++){
     put32(de + 4, (uint[]){0, 4, 23, 1028, 24 | (17 << 16)}[i]);
     check_lookup(-1);
+    empty(EXT2DEV, 10, 1024, -1);
     listing(EXT2DEV, 10, 0, 16, 0);
   }
   put32(di + 40, 64);
@@ -264,6 +283,7 @@ root_directory_checks(void)
   disk[21][0] = 15;
   memmove(disk[21] + 2, "abcdefghijklmn", 14);
   check_root_lookup(15);
+  empty(ROOTDEV, 1, 12 * BSIZE + 16, 0);
   listing(ROOTDEV, 1, 12 * BSIZE, 16, disk[21]);
   listing(ROOTDEV, 1, 12 * BSIZE + 7, 9, disk[21] + 7);
   listing(ROOTDEV, 1, 12 * BSIZE + 7, 10, 0);
@@ -274,12 +294,14 @@ root_directory_checks(void)
   check_root_lookup(-1);
   disk[21][0] = 0;
   check_root_lookup(0);
+  empty(ROOTDEV, 1, 12 * BSIZE + 16, 1);
   put32(disk[20], 5); // metadata cannot be directory data
   check_root_lookup(-1);
   put32(disk[20], 21);
   for(int i = 0; i < 4; i++){
     fail_block = (uint[]){3, 8, 20, 21}[i];
     check_root_lookup(-1);
+    empty(ROOTDEV, 1, 12 * BSIZE + 16, -1);
   }
   fail_block = 64;
   put32(di + 8, 12 * BSIZE);
@@ -305,6 +327,7 @@ fat_directory_checks(void)
   lfn[13] = 84; // checksum of the padded short name OTHER
   memmove(entry, "OTHER      ", 11);
   entry[26] = 9;
+  empty(FAT32DEV, 2, 0, 0);
   check_fat_lookup((9L << 32) | 4608);
   memmove(entry + 32, "AB         ", 11);
   entry[32 + 26] = 10;
@@ -325,12 +348,16 @@ fat_directory_checks(void)
   for(int i = 0; i < 4; i++){
     fail_block = (uint[]){0, 1, 2, 4}[i];
     check_fat_lookup(-1);
+    empty(FAT32DEV, 2, 0, -1);
   }
   fail_block = 64;
   put32(disk[1] + 8, 2);
   check_fat_lookup(-1);
+  empty(FAT32DEV, 2, 0, -1);
   put32(disk[1] + 8, 0x0fffffff);
   check_fat_lookup(0);
+  empty(FAT32DEV, 2, 0, 1);
+  empty(4, 2, 0, -1);
 }
 
 static void

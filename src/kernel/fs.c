@@ -761,7 +761,7 @@ fs_volume_epoch(uint dev)
 // uses raw cache reads only. A missing or invalid reply cannot fall through
 // to the old directory scan.
 uint64
-fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
+fs_directory_query(int op, uint parent, uint size, uint dev, char *name)
 {
   uint64 stamp = (uint64)fs_volume_epoch(dev) << 32 | size;
   _Static_assert(SVC_FS_NAME_OFFSET + DIRSIZ == sizeof(((struct ipc_msg *)0)->args),
@@ -772,7 +772,8 @@ fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
       return 0;
     struct ipc_msg msg = { .op = op,
                            .args = {parent, stamp, dev, 0} };
-    strncpy((char *)&msg.args + SVC_FS_NAME_OFFSET, name, DIRSIZ);
+    if(name)
+      strncpy((char *)&msg.args + SVC_FS_NAME_OFFSET, name, DIRSIZ);
     if(kipc_call(pid, &msg) < 0){
       if(svc_lookup(SVC_FS) != pid)
         continue;
@@ -786,6 +787,16 @@ fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
   return 0;
 }
 
+// The unlink caller pins and locks both parent and victim. Only a
+// matching, explicit "empty" reply permits a directory removal.
+int
+fs_dir_empty(struct inode *ip)
+{
+  int fat = ip->fstype == FS_FAT32;
+  return fs_directory_query(SVC_FS_EMPTY, fat ? ip->addrs[0] : ip->inum,
+                            fat ? 0 : ip->size, ip->dev, 0) == 1;
+}
+
 // With the parent locked, ask svcfs to select one ordinary component.
 // Dot aliases need VFS mount semantics. Create/unlink recheck the final
 // slot inside their own operation, without calling back into the service.
@@ -795,7 +806,7 @@ fs_path_child(struct inode *ip, char *name)
   if(!namecmp(name, ".") || !namecmp(name, ".."))
     return vfs_lookup(ip, name);
   if(ip->fstype == FS_XV6){
-    uint64 ino = fs_lookup_component(SVC_FS_LOOKUP_XV6, ip->inum, ip->size, ip->dev, name);
+    uint64 ino = fs_directory_query(SVC_FS_LOOKUP_XV6, ip->inum, ip->size, ip->dev, name);
     return ino && ino < sb.ninodes ? iget(ip->dev, ino) : 0;
   }
   if(ip->fstype == FS_EXT2)

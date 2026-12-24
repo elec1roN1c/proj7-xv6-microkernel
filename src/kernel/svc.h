@@ -49,5 +49,8 @@
 // Parent inode (FAT first cluster), byte offset, size, device. Root reads
 // return raw bytes. Mounted volumes return one xv6 dirent, all zero at EOF.
 #define SVC_FS_READ_DIR 9
+// Directory identity, version/size, device, zero. Reply word 3 must be 1
+// to allow unlink. The service never caches an emptiness result.
+#define SVC_FS_EMPTY 10
 
 #endif

@@ -86,7 +86,7 @@ lookup_name(struct ipc_msg *request, uint dev, char *name)
 }
 
 static int
-lookup_root(struct ipc_msg *request, char *name)
+scan_root(struct ipc_msg *request, char *name)
 {
   uint addrs[NDIRECT + 1];
   uint64 size = request->args[1];
@@ -103,6 +103,12 @@ lookup_root(struct ipc_msg *request, char *name)
     struct dirent *de = &block.entries[off % BSIZE / sizeof(struct dirent)];
     if(!de->inum)
       continue;
+    if(!name){
+      if(de->name[0] == '.' && (!de->name[1] ||
+         (de->name[1] == '.' && !de->name[2])))
+        continue;
+      return 1;
+    }
     uint n = 0;
     while(n < DIRSIZ && de->name[n] == name[n]){
       if(!name[n])
@@ -290,6 +296,7 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
   uint blocks, bitmap, refs[NDIRECT + 2];
   if(!request->args[0])
     return -1;
+  int empty = request->op == SVC_FS_EMPTY;
   uint len = 0, seen = 0;
   while(name && len < DIRSIZ && name[len])
     len++;
@@ -297,7 +304,7 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
   if(base < 0)
     return -1;
   uint size = disk_u32(base + 4);
-  if((name && size != request->args[1]) || size % BSIZE || size / BSIZE > blocks)
+  if(((name || empty) && size != request->args[1]) || size % BSIZE || size / BSIZE > blocks)
     return -1;
   for(uint i = 0; i < NDIRECT + 2; i++)
     refs[i] = disk_u32(base + 40 + 4 * i);
@@ -305,9 +312,9 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
   uint alias = 0;
   for(uint i = 0; i < size / BSIZE; i++){
     int b = ext2_resolve(refs[ext2_slot(i)], i, blocks);
-    if(!b)
+    if(!b && !empty)
       continue;
-    if(b < 0 || fs_read_block(b, block.data, EXT2DEV) < 0)
+    if(b <= 0 || fs_read_block(b, block.data, EXT2DEV) < 0)
       return -1;
     for(uint pos = 0; pos < BSIZE; ){
       if(BSIZE - pos < 8)
@@ -315,7 +322,11 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
       uint ino = disk_u32(pos), span = disk_u16(pos + 4), n = block.data[pos + 6];
       if(span < 8 || span % 4 || span > BSIZE - pos || n > span - 8)
         return -1;
-      if(ino && out){
+      if(ino && empty){
+        uchar *p = block.data + pos + 8;
+        if(!((n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.')))
+          return 1;
+      } else if(ino && out){
         if(seen++ == request->args[1] / sizeof(*out)){
           if(!n || !block.data[pos + 8])
             return -1;
@@ -515,6 +526,11 @@ scan_fat32(struct ipc_msg *request, char *name, struct dirent *out)
           fat32_lfn_reset(&st);
           continue;
         }
+        if(request->op == SVC_FS_EMPTY){
+          if(memcmp(de->name, ".          ", 11) && memcmp(de->name, "..         ", 11))
+            return 1;
+          continue;
+        }
         if(out){
           int longname = fat32_lfn_take(&st, de, lname, &llen);
           if(seen++ != request->args[1] / sizeof(*out))
@@ -554,6 +570,25 @@ scan_fat32(struct ipc_msg *request, char *name, struct dirent *out)
       return -1;
   }
   return -1;
+}
+
+// The scanners return early on a live non-dot entry. An unreadable or
+// malformed directory cannot authorize removal.
+static int
+empty_directory(struct ipc_msg *m)
+{
+  uint64 dev = m->args[2], stamp = m->args[1];
+  if(m->args[3])
+    return -1;
+  m->args[1] = (uint)stamp;
+  int rc = dev == ROOTDEV ? scan_root(m, 0) :
+           dev == EXT2DEV ? scan_ext2(m, 0, 0) :
+           dev == FAT32DEV && !m->args[1] ? scan_fat32(m, 0, 0) : -1;
+  m->args[1] = stamp;
+  if(rc < 0)
+    return -1;
+  m->args[3] = rc == 0;
+  return 0;
 }
 
 static int
@@ -620,7 +655,7 @@ lookup_request(struct ipc_msg *m, uint dev)
   }
 
   m->args[1] = (uint)stamp;
-  int rc = dev == ROOTDEV ? lookup_root(m, name) :
+  int rc = dev == ROOTDEV ? scan_root(m, name) :
            dev == EXT2DEV ? scan_ext2(m, name, 0) : scan_fat32(m, name, 0);
   m->args[1] = stamp;
   if(rc == 0 && (stamp >> 32) && m->args[3])
@@ -674,6 +709,9 @@ main(void)
       request.op = IPC_OP_ERROR;
     else if(request.op == SVC_FS_READ_INODE){
       if(read_request(&request) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_EMPTY){
+      if(empty_directory(&request) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_READ_DIR){
       if(read_directory(&request) < 0)
