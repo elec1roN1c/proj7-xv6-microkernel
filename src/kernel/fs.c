@@ -743,22 +743,18 @@ xv6_unlink_target(struct inode *dp, char *name, uint *off)
 int
 dirlink(struct inode *dp, char *name, uint inum)
 {
-  int off;
   struct dirent de;
-  struct inode *ip;
-
-  // Check that name is not present.
-  if((ip = dirlookup(dp, name)) != 0){
-    iput(ip);
-    return -1;
-  }
-
-  // Look for an empty dirent.
-  for(off = 0; off < dp->size; off += sizeof(de)){
-    if(readi(dp, 0, (uint64)&de, off, sizeof(de)) != sizeof(de))
-      panic("dirlink read");
-    if(de.inum == 0)
-      break;
+  uint off = dp->size;
+  // A hole can precede a live duplicate. Check the name and remember the
+  // first usable slot in the same pass, while the parent stays locked.
+  for(uint pos = 0; pos < dp->size; pos += sizeof(de)){
+    if(readi(dp, 0, (uint64)&de, pos, sizeof(de)) != sizeof(de))
+      return -1;
+    if(!de.inum){
+      if(off == dp->size)
+        off = pos;
+    } else if(namecmp(name, de.name) == 0)
+      return -1;
   }
 
   strncpy(de.name, name, DIRSIZ);

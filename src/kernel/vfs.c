@@ -52,7 +52,6 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
 }
 
 static struct inode_ops xv6_inode_ops = {
-  .stat = stati,
   .trunc = itrunc,
   .lookup = xv6_lookup,
   .create = 0,
@@ -474,14 +473,6 @@ vfs_link(struct inode *ip, struct inode *dp, char *name)
   if(ip->fstype != dp->fstype || ip->dev != dp->dev)
     return -1;
   return ip->ops->link(ip, dp, name);
-}
-
-void
-vfs_stati(struct inode *ip, struct stat *st)
-{
-  if(ip == 0 || ip->ops == 0 || ip->ops->stat == 0)
-    return;
-  ip->ops->stat(ip, st);
 }
 
 void

@@ -931,16 +931,6 @@ ext2_file_read_block(struct inode *ip, uint off, uint *block)
   return 0;
 }
 
-static void
-ext2_stati(struct inode *ip, struct stat *st)
-{
-  st->dev = ip->dev;
-  st->ino = ip->inum;
-  st->type = ip->type;
-  st->nlink = ip->nlink;
-  st->size = ip->size;
-}
-
 // A mapped overwrite must name the existing block and no new tables.
 int
 ext2_commit_span(struct inode *ip, uint off, uint64 target, char *bytes, uint count)
@@ -1094,7 +1084,6 @@ ext2_unmount(struct mount *mnt)
 }
 
 static struct inode_ops ext2_inode_ops = {
-  .stat = ext2_stati,
   .trunc = ext2_itrunc,
   .lookup = ext2_lookup,
   .create = ext2_create,

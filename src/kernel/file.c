@@ -183,11 +183,11 @@ int
 filestat(struct file *f, uint64 addr)
 {
   struct proc *p = myproc();
-  struct stat st;
-  
+  struct stat st = {0};
+
   if(f->type == FD_INODE || f->type == FD_DEVICE){
     ilock(f->ip);
-    vfs_stati(f->ip, &st);
+    stati(f->ip, &st);
     iunlock(f->ip);
     if(copyout(p->pagetable, addr, (char *)&st, sizeof(st)) < 0)
       return -1;

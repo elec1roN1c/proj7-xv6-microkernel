@@ -142,7 +142,6 @@ struct inode*   vfs_lookup(struct inode*, char*);
 struct inode*   vfs_create(struct inode*, char*, short, uint);
 int             vfs_unlink(struct inode*, char*);
 int             vfs_link(struct inode*, struct inode*, char*);
-void            vfs_stati(struct inode*, struct stat*);
 void            vfs_itrunc(struct inode*);
 
 // ext2.c

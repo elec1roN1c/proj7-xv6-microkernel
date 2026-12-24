@@ -6,7 +6,6 @@
 
 struct inode;
 struct mount;
-struct stat;
 
 // Internal-only. The selected data block or cluster was occupied under the volume
 // lock and no state was changed. Never infer this result from a reply.
@@ -30,7 +29,6 @@ enum mount_state {
 
 // Per-inode operations. Each filesystem backend provides its own table.
 struct inode_ops {
-  void (*stat)(struct inode *ip, struct stat *st);
   void (*trunc)(struct inode *ip);
   struct inode *(*lookup)(struct inode *dp, char *name);
   struct inode *(*create)(struct inode *dp, char *name, short type, uint target);

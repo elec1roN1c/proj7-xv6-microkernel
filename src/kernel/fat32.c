@@ -698,16 +698,6 @@ fat32_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint cou
 }
 
 static void
-fat32_stati(struct inode *ip, struct stat *st)
-{
-  st->dev = ip->dev;
-  st->ino = ip->inum;
-  st->type = ip->type;
-  st->nlink = ip->nlink;
-  st->size = ip->size;
-}
-
-static void
 fat32_itrunc(struct inode *ip)
 {
   struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
@@ -792,8 +782,6 @@ fat32_create(struct inode *dp, char *name, short type, uint clus)
   if(type != T_FILE && type != T_DIR)
     return 0;
   if(fat32_name83(name, name83) < 0)
-    return 0;
-  if(fat32_find_entry(dp, name83, 0, 0) == 0)
     return 0;
 
   if(clus < 2 || clus - 2 >= fs->nclus || fat32_claim_cluster(fs, clus, 0, 0, 0) != clus)
@@ -900,7 +888,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
 }
 
 static struct inode_ops fat32_inode_ops = {
-  .stat = fat32_stati,
   .trunc = fat32_itrunc,
   .lookup = fat32_lookup,
   .create = fat32_create,
