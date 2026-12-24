@@ -322,14 +322,16 @@ delivered(struct ipc_msg *msg, struct proc *p)
 // Bind a privileged operation to the exact kernel request delivered to
 // this endpoint. For a write, use the caller's original snapshot.
 int
-kipc_accept_request(struct ipc_msg *msg, void *data, int size)
+kipc_accept_request(struct ipc_msg *msg, void *data, int size, int inspected)
 {
   int result = -1;
   acquire(&ipclock);
   struct endpoint *e = delivered(msg, myproc());
   if(e && (msg->token & IPC_TOKEN_KERNEL) && e->msg.op == msg->op &&
      memcmp(e->msg.args, msg->args, sizeof(msg->args)) == 0 &&
-     e->size == size && (!size || (e->direction == IPC_TO_SERVER && !e->transferred))){
+     e->size == size && (!size || (e->direction == IPC_TO_SERVER && e->transferred == inspected))){
+    // A service that inspected the attachment cannot replace the original
+    // bytes. Copy from the endpoint, never from the service's private copy.
     if(size){
       memmove(data, e->data, size);
       e->transferred = 1;

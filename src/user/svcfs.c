@@ -122,11 +122,12 @@ static int
 scan_root(struct ipc_msg *request, char *name)
 {
   uint addrs[NDIRECT + 1];
-  uint64 size = request->args[1];
-  if(size > MAXFILE * BSIZE || size % sizeof(struct dirent))
-    return -1;
   struct dinode *inode = root_inode(request->args[0]);
-  if(!inode || inode->type != T_DIR || inode->size != size)
+  if(!inode || inode->type != T_DIR)
+    return -1;
+  uint size = inode->size;
+  if((request->op != SVC_FS_CREATE && size != request->args[1]) ||
+     size > MAXFILE * BSIZE || size % sizeof(struct dirent))
     return -1;
   for(uint i = 0; i <= NDIRECT; i++)
     addrs[i] = inode->addrs[i];
@@ -362,7 +363,8 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
   if(base < 0)
     return -1;
   uint size = disk_u32(base + 4);
-  if(((name || empty) && size != request->args[1]) || size % BSIZE || size / BSIZE > blocks)
+  if(((name || empty) && request->op != SVC_FS_CREATE && size != request->args[1]) ||
+     size % BSIZE || size / BSIZE > blocks)
     return -1;
   for(uint i = 0; i < NDIRECT + 2; i++)
     refs[i] = disk_u32(base + 40 + 4 * i);
@@ -760,6 +762,28 @@ lookup_request(struct ipc_msg *m, uint dev)
   return rc;
 }
 
+// Resolve the actual name, including long-name aliases, before consulting
+// the free map. A full volume can still reopen an existing object.
+static int
+create_file(struct ipc_msg *m)
+{
+  uint64 dev = m->args[0];
+  char name[DIRSIZ];
+  if(!m->args[1] || m->args[2] != sizeof(name) || m->args[3] ||
+     ipc_data(m, name, sizeof(name)) < 0 || !name[0])
+    return -1;
+  struct ipc_msg query = { .op = SVC_FS_CREATE, .args = {m->args[1]} };
+  int rc = dev == ROOTDEV ? scan_root(&query, name) :
+           dev == EXT2DEV ? scan_ext2(&query, name, 0) :
+           dev == FAT32DEV ? scan_fat32(&query, name, 0) : -1;
+  if(rc < 0)
+    return -1;
+  uint id = dev == FAT32DEV ? query.args[3] >> 32 : query.args[3];
+  m->args[3] = id ? SVC_FS_REOPEN | id : new_object(dev);
+  m->args[3] = (long)fs_write_request(m);
+  return 0;
+}
+
 static int
 place_data(struct ipc_msg *m)
 {
@@ -837,14 +861,8 @@ main(void)
     } else if(request.op == SVC_FS_ALLOC){
       request.args[3] = new_object(request.args[2]);
     } else if(request.op == SVC_FS_CREATE){
-      uint64 dev = request.args[0];
-      if((dev != ROOTDEV && dev != EXT2DEV && dev != FAT32DEV) ||
-         !request.args[1] || request.args[2] != DIRSIZ || request.args[3])
+      if(create_file(&request) < 0)
         request.op = IPC_OP_ERROR;
-      else {
-        request.args[3] = new_object(dev);
-        request.args[3] = (long)fs_write_request(&request);
-      }
     } else if(request.op == SVC_FS_FIRST_WRITE || request.op == SVC_FS_GROW_EXT2 ||
               request.op == SVC_FS_GROW_FAT32){
       if(place_data(&request) < 0)

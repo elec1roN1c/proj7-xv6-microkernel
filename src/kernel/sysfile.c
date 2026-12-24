@@ -16,6 +16,7 @@
 #include "file.h"
 #include "fcntl.h"
 #include "svc.h"
+#include "svcproxy.h"
 
 // Serialize selection through claim, including local mkdir and mknod.
 struct sleeplock fs_creation;
@@ -278,21 +279,24 @@ create_at(struct inode *dp, char *name, short type, short major, short minor, ui
   struct inode *ip;
   ilock(dp);
   // A cwd can stay referenced after unlink. Do not populate an orphan.
-  if(!dp->nlink){
+  if(!dp->nlink || !target || target > 0xffffffffU){
     iunlockput(dp);
     return 0;
   }
 
+  // Neither a stale miss nor an unrelated positive ID may authorize
+  // O_TRUNC. Recheck the original name while holding the parent lock.
   if((ip = vfs_lookup(dp, name)) != 0){
     iunlockput(dp);
     ilock(ip);
-    if(type == T_FILE && (ip->type == T_FILE || ip->type == T_DEVICE))
+    if(type == T_FILE && target == (SVC_FS_REOPEN | ip->inum) &&
+       (ip->type == T_FILE || ip->type == T_DEVICE))
       return ip;
     iunlockput(ip);
     return 0;
   }
 
-  if(!target || target > 0xffffffffU){
+  if(target & SVC_FS_REOPEN){
     iunlockput(dp);
     return 0;
   }

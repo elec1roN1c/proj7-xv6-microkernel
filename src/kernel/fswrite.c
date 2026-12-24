@@ -264,7 +264,7 @@ accept_mutation(struct ipc_msg *msg)
      (target >> 32 && (msg->op != SVC_FS_GROW_EXT2 || current.arg1 < NDIRECT*BSIZE)) ||
      (allocate && !target) ||
      (!allocate && !create && target != current.permitted) ||
-     kipc_accept_request(msg, snapshot, current.count) < 0){
+     kipc_accept_request(msg, snapshot, current.count, create) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
   }
@@ -345,7 +345,7 @@ sys_fs_write_request(void)
     target = msg.args[3];
     msg.args[3] = request->file->ip->inum;
   }
-  if(kipc_accept_request(&msg, snapshot, size) < 0){
+  if(kipc_accept_request(&msg, snapshot, size, 0) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
   }
@@ -674,7 +674,8 @@ dispatch_mutation(struct inode *ip, int op, uint a, uint b, char *data, uint cou
 struct inode*
 fs_create_request(struct inode *dp, char *name)
 {
-  if(dispatch_mutation(dp, SVC_FS_CREATE, dp->dev, dp->inum, name, DIRSIZ, 0) < 0)
+  uint parent = dp->fstype == FS_FAT32 ? dp->addrs[0] : dp->inum;
+  if(dispatch_mutation(dp, SVC_FS_CREATE, dp->dev, parent, name, DIRSIZ, 0) < 0)
     return 0;
   return current.created;
 }

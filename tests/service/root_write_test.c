@@ -102,7 +102,7 @@ copyin(pagetable_t table, char *dst, uint64 src, uint64 size)
 void argaddr(int index, uint64 *addr) { *addr = (uint64)delivered; }
 
 int
-kipc_accept_request(struct ipc_msg *msg, void *data, int size)
+kipc_accept_request(struct ipc_msg *msg, void *data, int size, int inspected)
 {
   if(size)
     memmove(data, payload, size);

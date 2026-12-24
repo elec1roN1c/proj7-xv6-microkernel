@@ -166,7 +166,7 @@ void            ipcopen(struct proc*);
 void            ipcclose(struct proc*);
 int             kipc_call(int, struct ipc_msg*);
 int             kipc_call_buf(int, struct ipc_msg*, void*, int, int);
-int             kipc_accept_request(struct ipc_msg*, void*, int);
+int             kipc_accept_request(struct ipc_msg*, void*, int, int);
 int             kipc_guarded(int, struct ipc_msg*, void*, int, int, int*);
 int             ipc_alive(int);
 void            ipc_cancel_call(int, int);
