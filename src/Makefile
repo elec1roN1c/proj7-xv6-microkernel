@@ -43,8 +43,7 @@ ARCH_OBJS = \
   $K/trap.o \
   $K/kernelvec.o \
   $K/hal.o \
-  $K/plic.o \
-  $K/virtio_disk.o
+  $K/plic.o
 KERNEL_LD = $K/kernel.ld
 USER_LD = $U/user.ld
 ARCH_CFLAGS = -DARCH_RISCV -DUSER_BLOCK -mcmodel=medany
@@ -65,8 +64,7 @@ ARCH_OBJS = \
   $K/arch/loongarch/hal.o \
   $K/arch/loongarch/apic.o \
   $K/arch/loongarch/extioi.o \
-  $K/arch/loongarch/virtio_pci.o \
-  $K/virtio_disk.o
+  $K/arch/loongarch/virtio_pci.o
 KERNEL_LD = $K/arch/loongarch/kernel.ld
 USER_LD = $K/arch/loongarch/user.ld
 ARCH_CFLAGS = -DARCH_LOONGARCH -DUSER_BLOCK -I$K -I$K/arch/loongarch -march=loongarch64 -mabi=lp64s
