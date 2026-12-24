@@ -8,7 +8,7 @@
 # ./test-xv6.py crash  (runs the crash tests)
 # ./test-xv6.py log (runs the log crash test)
 
-import argparse, os, inspect, re, signal, subprocess, sys, time
+import argparse, os, inspect, re, selectors, signal, subprocess, sys, time
 from subprocess import run
 
 parser = argparse.ArgumentParser()
@@ -25,7 +25,7 @@ class QEMU(object):
         q = ["make", "qemu"]
         self.proc = subprocess.Popen(q, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT)
+                                      stderr=subprocess.STDOUT, start_new_session=True)
         self.output = ""
         self.outbytes = bytearray()       
         time.sleep(5)
@@ -45,9 +45,8 @@ class QEMU(object):
 
     def save_output(self):
       try:
-        with open("test-xv6.out", "w") as f:
-            f.write(self.out)
-            f.close()
+        with open("test-xv6.out", "wb") as f:
+            f.write(self.outbytes)
       except OSError as e:
         print("Provided a bad results path. Error:", e)     
         
@@ -67,7 +66,14 @@ class QEMU(object):
         os.kill(kids[0], signal.SIGKILL)
 
     def stop(self):
-        self.proc.terminate()
+        # Only stop this make/qemu group. Other suites may be in flight.
+        if self.proc.poll() is None:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+            try:
+                self.proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+                self.proc.wait()
 
     def read(self):
         buf = os.read(self.proc.stdout.fileno(), 4096)
@@ -77,8 +83,8 @@ class QEMU(object):
     def lines(self):
         return self.output.splitlines()
 
-    def error(self):
-        print("FAIL: match failed", regexps)
+    def error(self, reason):
+        print("FAIL:", reason, flush=True)
         self.save_output()
         self.stop()
         sys.exit(1)
@@ -91,26 +97,34 @@ class QEMU(object):
                 print(line)
                 last = i
         if last == -1 and exit:
-            self.error()
+            self.error(f"missing {regexps}")
         l = ""
         if last >= 0:
             l = lines[last]
         return last >= 0, l
 
-    def monitor(self, *regexps, progress="", timeout):
-        deadline = time.time() + timeout
-        while True:
-            time.sleep(1)
-            timeleft = deadline - time.time()
-            if timeleft < 0:
-                self.error()
-            self.read()
-            ok, _ = self.match(*regexps, exit=False)
-            if ok:
-                return
-            ok, line = self.match(progress, exit=False)
-            if ok:
-                print(line)
+    def monitor(self, verdict, timeout):
+        # Keep raw serial output in order. A quiet guest must not block
+        # the deadline, and a partial final line is not a verdict.
+        deadline = time.monotonic() + timeout
+        pending = b""
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.proc.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    self.error("guest timed out")
+                chunk = os.read(self.proc.stdout.fileno(), 4096)
+                if not chunk:
+                    self.error("guest exited without a verdict")
+                self.outbytes.extend(chunk)
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
+                *lines, pending = (pending + chunk).split(b'\n')
+                if b'panic:' in self.outbytes or b'SOME TESTS FAILED' in self.outbytes:
+                    self.error("guest reported failure")
+                if any(line.rstrip(b'\r') == verdict for line in lines):
+                    return
 
 def crash_log():
     q = QEMU(True)
@@ -196,11 +210,11 @@ def test_usertests(test=""):
         opt += " " + test
     q = QEMU(True)
     q.cmd("usertests" + opt + "\n")
-    q.monitor('^ALL TESTS PASSED', progress='test', timeout=timeout)
+    q.monitor(b"ALL TESTS PASSED", timeout=timeout)
     q.stop()
 
 def main():
-    print(args)
+    print(args, flush=True)
     rex = r'%s' % args.testrex
     funcs = [(obj,name) for name,obj in inspect.getmembers(sys.modules[__name__]) 
                      if (inspect.isfunction(obj) and 
@@ -213,4 +227,5 @@ def main():
     if none:
         test_usertests(test=args.testrex)
 
-main()
+if __name__ == "__main__":
+    main()

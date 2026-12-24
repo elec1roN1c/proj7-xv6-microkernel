@@ -26,8 +26,7 @@ fi
 echo "[test_baseline] running usertests -q on $TEST_ARCH"
 (
   cd "$XV6_DIR" || exit 1
-  # Hard time limit: if the guest panics, test-xv6.py blocks forever on
-  # an empty output pipe; turn that into a visible FAIL instead.
+  # Outer limit also covers rebuilding and booting the guest.
   timeout 420 python3 test-xv6.py usertests -q
 ) 2>&1 | tee "$TEST_LOG"
 test_status=$?
