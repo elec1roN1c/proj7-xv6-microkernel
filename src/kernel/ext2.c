@@ -356,64 +356,64 @@ ext2_clear_bit(uchar *buf, uint bit)
   buf[bit / 8] &= ~(1 << (bit % 8));
 }
 
+// svcfs supplies the complete data/index plan. Directory edits pick their
+// own blocks here. In either case check the whole set before touching disk.
 static int
-ext2_claim_block(struct ext2_fs *fs, uint wanted, char *initial, uint start_byte, uint count)
+ext2_reserve(struct ext2_fs *fs, uint *blocks, int need, uint64 plan)
 {
-  struct buf *bp, *dbp;
-  uchar *bitmap;
-  uint i, blockno, start, nblocks;
+  uint start = fs->sb.s_first_data_block;
+  uint limit = ext2_min(fs->sb.s_blocks_count, EXT2SIZE);
+  uint64 first = fs->gd.bg_inode_table +
+                 ((uint64)fs->sb.s_inodes_count * fs->inode_size + BSIZE - 1) / BSIZE;
+  uint proposed[3] = {(uint)plan, (ushort)(plan >> 32), plan >> 48};
+  int rc = -1;
 
   acquiresleep(&fs->lock);
-  bp = bread(fs->dev, fs->gd.bg_block_bitmap);
-  bitmap = (uchar*)bp->data;
-
-  // Never allocate beyond the last block that exists in the image.
-  start = fs->sb.s_first_data_block;
-  nblocks = ext2_min(fs->sb.s_blocks_per_group,
-                     fs->sb.s_blocks_count - start);
-  // For service-selected data blocks, inspect only the supplied bit.
-  // An occupied candidate must not silently turn into another allocation.
-  i = wanted ? wanted - start : 0;
-  if(wanted && i < nblocks){
-    if(ext2_test_bit(bitmap, i)){
-      brelse(bp);
-      releasesleep(&fs->lock);
-      return FS_RESELECT;
+  struct buf *bp = bread(fs->dev, fs->gd.bg_block_bitmap);
+  if(plan){
+    for(int i = 0; i < 3; i++){
+      uint b = proposed[i];
+      if(i >= need){
+        if(b)
+          goto out;
+        continue;
+      }
+      if(b < first || b < start || b >= limit ||
+         b == fs->gd.bg_block_bitmap || b == fs->gd.bg_inode_bitmap)
+        goto out;
+      for(int j = 0; j < i; j++)
+        if(proposed[j] == b)
+          goto out;
+      if(ext2_test_bit(bp->data, b - start)){
+        rc = FS_RESELECT;
+        goto out;
+      }
+      blocks[i] = b;
     }
-    nblocks = i + 1;
+  } else {
+    int found = 0;
+    for(uint b = start; b < limit && found < need; b++)
+      if(!ext2_test_bit(bp->data, b - start))
+        blocks[found++] = b;
+    if(found != need)
+      goto out;
   }
-  for(; i < nblocks; i++){
-    if(!ext2_test_bit(bitmap, i)){
-      ext2_set_bit(bitmap, i);
-      blockno = start + i;
-      bwrite(bp);
-      brelse(bp);
-      if(fs->sb.s_free_blocks_count)
-        fs->sb.s_free_blocks_count--;
-      if(fs->gd.bg_free_blocks_count)
-        fs->gd.bg_free_blocks_count--;
-      ext2_write_super(fs);
-      ext2_write_group(fs);
-      dbp = bread(fs->dev, blockno);
-      memset(dbp->data, 0, BSIZE);
-      if(initial)
-        memmove(dbp->data + start_byte, initial, count);
-      bwrite(dbp);
-      brelse(dbp);
-      releasesleep(&fs->lock);
-      return blockno;
-    }
-  }
-
+  if(fs->sb.s_free_blocks_count < need || fs->gd.bg_free_blocks_count < need)
+    goto out;
+  for(int i = 0; i < need; i++)
+    ext2_set_bit(bp->data, blocks[i] - start);
+  bwrite(bp);
+  fs->sb.s_free_blocks_count -= need;
+  fs->gd.bg_free_blocks_count -= need;
+  rc = 0;
+out:
   brelse(bp);
+  if(rc == 0){
+    ext2_write_super(fs);
+    ext2_write_group(fs);
+  }
   releasesleep(&fs->lock);
-  return 0;
-}
-
-static uint
-ext2_alloc_block(struct ext2_fs *fs)
-{
-  return ext2_claim_block(fs, 0, 0, 0, 0);
+  return rc;
 }
 
 static void
@@ -501,104 +501,77 @@ ext2_free_inode(struct ext2_fs *fs, uint inum, short type)
   releasesleep(&fs->lock);
 }
 
-// Zero observes. Nonzero is an already claimed data block. Only index
-// blocks are allocated here, after the caller has reserved the data.
+// Level 0 is the data block. Higher levels hold its index blocks.
+// slot[i] names the pointer in the parent, or in the inode at the top.
+struct ext2_path {
+  uint block[3], slot[3];
+  int level;
+};
 
-// Double-indirect branch of ext2_bmap: outer table in
-// addrs[NDIRECT+1], up to (block_size/4) inner single-indirect tables.
-static uint
-ext2_bmap_double(struct inode *ip, uint bn, uint alloc)
+static struct ext2_path
+ext2_walk(struct inode *ip, uint bn)
 {
-  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
-  struct buf *bp;
-  uint *indirect;
-  uint nind, inner, blockno;
-
-  nind = fs->block_size / sizeof(uint);
-  if(bn >= nind * nind)
-    return 0;
-
-  int fresh = !ip->addrs[NDIRECT+1];
-  if(fresh){
-    if(!alloc)
-      return 0;
-    ip->addrs[NDIRECT+1] = ext2_alloc_block(fs);
-    if(ip->addrs[NDIRECT+1] == 0)
-      return 0;
-  }
-
-  bp = bread(fs->dev, ip->addrs[NDIRECT+1]);
-  indirect = (uint*)bp->data;
-  inner = indirect[bn / nind];
-  if(inner == 0){
-    if(!alloc){
-      brelse(bp);
-      return 0;
+  struct ext2_path p = {0};
+  if(bn < NDIRECT)
+    p.slot[0] = bn;
+  else if(bn < NDIRECT + NINDIRECT){
+    p.level = 1;
+    p.slot[1] = NDIRECT;
+    p.slot[0] = bn - NDIRECT;
+  } else {
+    bn -= NDIRECT + NINDIRECT;
+    if(bn >= NINDIRECT * NINDIRECT){
+      p.level = -1;
+      return p;
     }
-    inner = ext2_alloc_block(fs);
-    if(inner == 0){
-      brelse(bp);
-      if(fresh){
-        ext2_free_block(fs, ip->addrs[NDIRECT+1]);
-        ip->addrs[NDIRECT+1] = 0;
-      }
-      return 0;
-    }
-    indirect[bn / nind] = inner;
-    bwrite(bp);
+    p.level = 2;
+    p.slot[2] = NDIRECT + 1;
+    p.slot[1] = bn / NINDIRECT;
+    p.slot[0] = bn % NINDIRECT;
   }
-  brelse(bp);
-
-  bp = bread(fs->dev, inner);
-  indirect = (uint*)bp->data;
-  blockno = indirect[bn % nind];
-  if(blockno == 0 && alloc){
-    blockno = alloc;
-    indirect[bn % nind] = blockno;
-    bwrite(bp);
+  p.block[p.level] = ip->addrs[p.slot[p.level]];
+  for(int i = p.level; i > 0 && p.block[i]; i--){
+    struct buf *bp = bread(ip->dev, p.block[i]);
+    p.block[i-1] = ((uint*)bp->data)[p.slot[i-1]];
+    brelse(bp);
   }
-  brelse(bp);
-  return blockno;
+  return p;
 }
 
-static uint
-ext2_bmap(struct inode *ip, uint bn, uint alloc)
+// Called under the inode lock. Publish the new branch bottom up. A caller
+// creating a directory entry initializes its entire block before unlock.
+static int
+ext2_install(struct inode *ip, struct ext2_path *p, uint64 plan,
+             char *src, uint off, uint count)
 {
-  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
-  struct buf *bp;
-  uint *indirect;
-  uint blockno;
-
-  if(bn < NDIRECT){
-    if(ip->addrs[bn] == 0 && alloc)
-      ip->addrs[bn] = alloc;
-    return ip->addrs[bn];
-  }
-
-  bn -= NDIRECT;
-  if(bn >= fs->block_size / sizeof(uint))
-    return ext2_bmap_double(ip, bn - fs->block_size / sizeof(uint), alloc);
-
-  if(ip->addrs[NDIRECT] == 0){
-    if(!alloc)
-      return 0;
-    ip->addrs[NDIRECT] = ext2_alloc_block(fs);
-    if(ip->addrs[NDIRECT] == 0)
-      return 0;
-  }
-
-  bp = bread(fs->dev, ip->addrs[NDIRECT]);
-
-  indirect = (uint*)bp->data;
-  blockno = indirect[bn];
-  if(blockno == 0 && alloc){
-    blockno = alloc;
-    indirect[bn] = blockno;
+  if(p->level < 0 || p->block[0])
+    return -1;
+  int need = 1;
+  while(need <= p->level && !p->block[need])
+    need++;
+  int rc = ext2_reserve(ip->mnt->fs_private, p->block, need, plan);
+  if(rc < 0)
+    return rc;
+  if(src){
+    struct buf *bp = bread(ip->dev, p->block[0]);
+    memset(bp->data, 0, BSIZE);
+    memmove(bp->data + off, src, count);
     bwrite(bp);
+    brelse(bp);
   }
-
-  brelse(bp);
-  return blockno;
+  for(int i = 0; i < need; i++){
+    if(i == p->level){
+      ip->addrs[p->slot[i]] = p->block[i];
+      break;
+    }
+    struct buf *bp = bread(ip->dev, p->block[i+1]);
+    if(i + 1 < need)
+      memset(bp->data, 0, BSIZE);
+    ((uint*)bp->data)[p->slot[i]] = p->block[i];
+    bwrite(bp);
+    brelse(bp);
+  }
+  return 0;
 }
 
 struct inode*
@@ -628,7 +601,7 @@ ext2_lookup(struct inode *dp, char *name)
   // an exact short match always wins.
   alias = 0;
   for(off = 0; off < dp->size; off += fs->block_size){
-    bno = ext2_bmap(dp, off / fs->block_size, 0);
+    bno = ext2_walk(dp, off / fs->block_size).block[0];
     if(bno == 0)
       continue;
     if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
@@ -667,7 +640,7 @@ ext2_unlink_target(struct inode *dp, char *name, uint *entry_off)
   uint ino = slot >> 32, off = slot;
   if(!ino || ino > fs->sb.s_inodes_count || off >= dp->size || off % 4)
     return 0;
-  uint bno = ext2_bmap(dp, off / BSIZE, 0);
+  uint bno = ext2_walk(dp, off / BSIZE).block[0];
   if(!bno)
     return 0;
   struct buf *bp = bread(fs->dev, bno);
@@ -715,7 +688,7 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
   need = ext2_align4(8 + namelen);
 
   for(off = 0; off < dp->size; off += fs->block_size){
-    bno = ext2_bmap(dp, off / fs->block_size, 0);
+    bno = ext2_walk(dp, off / fs->block_size).block[0];
     if(bno == 0)
       continue;
     bp = bread(fs->dev, bno);
@@ -759,13 +732,10 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
       return -1;
   }
 
-  bno = ext2_alloc_block(fs);
-  if(!bno)
+  struct ext2_path path = ext2_walk(dp, dp->size / fs->block_size);
+  if(ext2_install(dp, &path, 0, 0, 0, 0) < 0)
     return -1;
-  if(ext2_bmap(dp, dp->size / fs->block_size, bno) != bno){
-    ext2_free_block(fs, bno);
-    return -1;
-  }
+  bno = path.block[0];
   bp = bread(fs->dev, bno);
   memset(bp->data, 0, BSIZE);
   de = (struct ext2_dirent*)bp->data;
@@ -829,8 +799,7 @@ ext2_create(struct inode *dp, char *name, short type, uint inum)
   di.i_links_count = type == T_DIR ? 2 : 1;
 
   if(type == T_DIR){
-    bno = ext2_alloc_block(fs);
-    if(bno == 0){
+    if(ext2_reserve(fs, &bno, 1, 0) < 0){
       ext2_free_inode(fs, inum, type);
       return 0;
     }
@@ -955,7 +924,7 @@ int
 ext2_file_read_block(struct inode *ip, uint off, uint *block)
 {
   struct ext2_fs *fs = ip->mnt->fs_private;
-  uint bno = ext2_bmap(ip, off / fs->block_size, 0);
+  uint bno = ext2_walk(ip, off / fs->block_size).block[0];
   if(bno != 0 && (bno >= fs->sb.s_blocks_count || bno >= EXT2SIZE))
     return -1;
   *block = bno;
@@ -972,35 +941,23 @@ ext2_stati(struct inode *ip, struct stat *st)
   st->size = ip->size;
 }
 
-// Validate an existing mapping or claim the exact proposed bit. A new
-// data block is zero-padded and populated before publishing the pointer.
+// A mapped overwrite must name the existing block and no new tables.
 int
-ext2_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint count)
+ext2_commit_span(struct inode *ip, uint off, uint64 target, char *bytes, uint count)
 {
-  struct ext2_fs *fs = ip->mnt->fs_private;
-  uint64 end = fs->gd.bg_inode_table +
-               ((uint64)fs->sb.s_inodes_count * fs->inode_size + BSIZE - 1) / BSIZE;
-  uint index = off / BSIZE;
-  if(!count || count > BSIZE - off % BSIZE || target < end ||
-     index >= NDIRECT + NINDIRECT + NINDIRECT * NINDIRECT ||
-     target >= fs->sb.s_blocks_count || target >= EXT2SIZE ||
-     target == fs->gd.bg_block_bitmap || target == fs->gd.bg_inode_bitmap)
+  if(!target || !count || count > BSIZE - off % BSIZE)
     return -1;
-  uint old = ext2_bmap(ip, index, 0);
+  uint index = off / BSIZE;
+  struct ext2_path path = ext2_walk(ip, index);
+  uint old = path.block[0];
   if(old){
-    if(old != target || block_write_bytes(ip->dev, target * BSIZE + off % BSIZE,
-                                         (uchar*)bytes, count) != count)
+    if(old != target || block_write_bytes(ip->dev, old * BSIZE + off % BSIZE,
+                                        (uchar*)bytes, count) != count)
       return -1;
   } else {
-    int claimed = ext2_claim_block(fs, target, bytes, off % BSIZE, count);
-    if(claimed == FS_RESELECT)
-      return FS_RESELECT;
-    if(claimed != target)
-      return -1;
-    if(ext2_bmap(ip, index, target) != target){
-      ext2_free_block(fs, target);
-      return -1;
-    }
+    int rc = ext2_install(ip, &path, target, bytes, off % BSIZE, count);
+    if(rc < 0)
+      return rc;
   }
   uint size = ip->size;
   if(off + count > size)
@@ -1009,7 +966,7 @@ ext2_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint coun
     ip->size = size;
     if(!old && index < NDIRECT){
       ip->addrs[index] = 0;
-      ext2_free_block(fs, target);
+      ext2_free_block(ip->mnt->fs_private, path.block[0]);
     }
     return -1;
   }

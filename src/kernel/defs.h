@@ -152,7 +152,7 @@ int             fs_dir_empty(struct inode*);
 uint64          fs_directory_query(int, uint, uint, uint, char*);
 struct inode*   fat32_lookup_readonly(struct inode*, char*);
 struct inode*   ext2_lookup_readonly(struct inode*, char*);
-int             ext2_commit_span(struct inode*, uint, uint, char*, uint);
+int             ext2_commit_span(struct inode*, uint, uint64, char*, uint);
 int             fat32_commit_span(struct inode*, uint, uint, char*, uint);
 struct fs_ops*  ext2_get_fs_ops(void);
 

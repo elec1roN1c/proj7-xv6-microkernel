@@ -222,7 +222,7 @@ ack_write(struct root_write *request, long expected)
 }
 
 static int
-commit_span(int op, uint target)
+commit_span(int op, uint64 target)
 {
   struct inode *ip = current.ip;
   int first = op == SVC_FS_FIRST_WRITE;
@@ -261,7 +261,8 @@ accept_mutation(struct ipc_msg *msg)
      current.active || current.result != SVC_NOT_COMMITTED ||
      current.arg0 != msg->args[0] || current.arg1 != msg->args[1] ||
      current.count != msg->args[2] ||
-     target > 0xffffffffU || (allocate && !target) ||
+     (target >> 32 && (msg->op != SVC_FS_GROW_EXT2 || current.arg1 < NDIRECT*BSIZE)) ||
+     (allocate && !target) ||
      (!allocate && !create && target != current.permitted) ||
      kipc_accept_request(msg, snapshot, current.count) < 0){
     release(&request_lock);

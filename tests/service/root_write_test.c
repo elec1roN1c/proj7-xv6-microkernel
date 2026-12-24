@@ -61,7 +61,7 @@ fs_create_file(struct inode *dp, char *name, uint target)
 }
 
 int
-ext2_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint count)
+ext2_commit_span(struct inode *ip, uint off, uint64 target, char *bytes, uint count)
 {
   check(0, "unexpected ext2 allocation during root recovery");
   return -1;

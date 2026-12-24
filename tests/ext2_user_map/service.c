@@ -249,7 +249,7 @@ allocation_checks(uchar *di)
   // The fixture starts data numbering at 1 and ends at 63. The unused
   // final bit must not be offered on a full disk.
   put32(di + 4, 0);
-  put32(di + 40, 0);
+  memset(di + 40, 0, 15 * sizeof(uint));
   put32(disk[2], 3);
   put32(disk[2] + 4, 4);
   memset(disk[4], 0xff, 2);
@@ -268,6 +268,10 @@ allocation_checks(uchar *di)
   assert(ext2_write_target(10, 0, 1) == 63);
   disk[3][2] = 0xfb;
   assert(ext2_write_target(10, 0, 1) == 19);
+  assert(ext2_write_target(10, 12*BSIZE, 0) == (63UL << 32 | 19));
+  assert(!ext2_write_target(10, 268*BSIZE, 0));
+  disk[3][3] = 0xfe;
+  assert(ext2_write_target(10, 268*BSIZE, 0) == (63UL << 48 | 25UL << 32 | 19));
   fail_block = 3;
   assert(ext2_write_target(10, 0, 1) == 0);
   fail_block = 0;

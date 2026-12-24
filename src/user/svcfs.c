@@ -263,12 +263,14 @@ ext2_slot(uint index)
 }
 
 static int
-ext2_resolve(uint number, uint index, uint blocks)
+ext2_resolve(uint number, uint index, uint blocks, uint *needed)
 {
   uint slot = ext2_slot(index);
   if(slot >= NDIRECT)
     index -= NDIRECT;
   // A missing pointer at any level denotes a sparse range.
+  if(slot == NDIRECT + 1 && !number && needed)
+    (*needed)++;
   if(slot == NDIRECT + 1 && number){
     index -= NINDIRECT;
     if(number >= blocks || fs_read_block(number, block.data, EXT2DEV) < 0)
@@ -276,6 +278,8 @@ ext2_resolve(uint number, uint index, uint blocks)
     number = disk_u32(4 * (index / NINDIRECT));
     index %= NINDIRECT;
   }
+  if(slot >= NDIRECT && !number && needed)
+    (*needed)++;
   if(slot >= NDIRECT && number){
     if(number >= blocks || fs_read_block(number, block.data, EXT2DEV) < 0)
       return -1;
@@ -286,9 +290,8 @@ ext2_resolve(uint number, uint index, uint blocks)
   return number;
 }
 
-// Read the mapping before selecting a free bit. The kernel can accept
-// this exact data block or report a collision, never silently substitute.
-static uint
+// Propose all missing blocks together, from data up to the outer table.
+static uint64
 ext2_write_target(uint64 inum, uint64 offset, int first)
 {
   uint blocks, bitmap;
@@ -298,15 +301,22 @@ ext2_write_target(uint64 inum, uint64 offset, int first)
   if(base < 0 || (first && disk_u32(base + 4)))
     return 0;
   uint index = offset / BSIZE;
-  int existing = ext2_resolve(disk_u32(base + 40 + 4 * ext2_slot(index)), index, blocks);
+  uint needed = 1;
+  int existing = ext2_resolve(disk_u32(base + 40 + 4 * ext2_slot(index)), index, blocks, &needed);
   if(existing)
     return existing > 0 ? existing : 0;
   if(bitmap <= 2 || bitmap >= blocks || fs_read_block(bitmap, block.data, EXT2DEV) < 0)
     return 0;
   // Bit zero represents s_first_data_block (1 on this volume).
-  for(uint i = 0; i < blocks - 1; i++)
-    if(!(block.data[i / 8] & (1 << (i % 8))))
-      return i + 1;
+  uint64 plan = 0;
+  uint found = 0;
+  for(uint i = 0; i < blocks - 1; i++){
+    if(block.data[i/8] & (1 << (i%8)))
+      continue;
+    plan |= (uint64)(i + 1) << (found == 0 ? 0 : found == 1 ? 32 : 48);
+    if(++found == needed)
+      return plan;
+  }
   return 0;
 }
 
@@ -329,7 +339,7 @@ map_ext2(struct ipc_msg *request, uint *position)
     return -1;
 
   uint index = offset / BSIZE;
-  int number = ext2_resolve(disk_u32(base + 40 + 4 * ext2_slot(index)), index, blocks);
+  int number = ext2_resolve(disk_u32(base + 40 + 4 * ext2_slot(index)), index, blocks, 0);
   if(number < 0)
     return -1;
   *position = number * BSIZE + offset % BSIZE;
@@ -359,7 +369,7 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
 
   uint alias = 0;
   for(uint i = 0; i < size / BSIZE; i++){
-    int b = ext2_resolve(refs[ext2_slot(i)], i, blocks);
+    int b = ext2_resolve(refs[ext2_slot(i)], i, blocks, 0);
     if(!b && !empty)
       continue;
     if(b <= 0 || fs_read_block(b, block.data, EXT2DEV) < 0)
@@ -760,9 +770,9 @@ place_data(struct ipc_msg *m)
   uint unit = dev == FAT32DEV ? 512 : BSIZE;
   if(!inode || !m->args[2] || m->args[2] > unit - off % unit || m->args[3])
     return -1;
-  uint target = dev == ROOTDEV ? root_target(inode, off) :
-                dev == EXT2DEV ? ext2_write_target(inode, off, first) :
-                dev == FAT32DEV ? fat_write_target(inode, off) : 0;
+  uint64 target = dev == ROOTDEV ? root_target(inode, off) :
+                  dev == EXT2DEV ? ext2_write_target(inode, off, first) :
+                  dev == FAT32DEV ? fat_write_target(inode, off) : 0;
   if(!target)
     return -1;
   m->args[3] = target;
