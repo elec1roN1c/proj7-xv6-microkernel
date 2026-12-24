@@ -88,9 +88,35 @@ fat(int fault)
   printf("fatlookup PASS\n");
 }
 
+static void
+walk(void)
+{
+  char *files[] = {"/lookdir/w", "/mnt/sub/w", "/fat/sub/w"};
+  int modes[] = {O_RDWR, O_WRONLY, O_WRONLY | O_TRUNC};
+  for(int i = 0; i < 3; i++){
+    seed(files[i], 'w');
+    for(int j = 0; j < 3; j++){
+      int fd = open(files[i], modes[j]);
+      struct stat st;
+      check(fd >= 0 && fstat(fd, &st) == 0 && st.size == (j < 2), files[i]);
+      check(close(fd) == 0, "close");
+    }
+    check(unlink(files[i]) == 0, "unlink");
+  }
+  check(mkdir("/lookdir/sub") == 0, "mkdir");
+  check(chdir("/lookdir/sub") == 0, "chdir");
+  check(link("/lookdir/a", "/lookdir/sub/b") == 0, "link");
+  check(mknod("/lookdir/sub/tty", 1, 0) == 0, "mknod");
+  char *args[] = {"echo", "walk", "PASS", 0};
+  exec("/echo", args);
+  check(0, "exec");
+}
+
 int
 main(int argc, char **argv)
 {
+  if(argc == 2 && strcmp(argv[1], "walk") == 0)
+    walk();
   if(argc == 2 && strcmp(argv[1], "invalidate") == 0){
     char *keys[] = {"/key", "/mnt/key", "/fat/key"};
     char *other[] = {"/other", "/mnt/other", "/fat/other"};

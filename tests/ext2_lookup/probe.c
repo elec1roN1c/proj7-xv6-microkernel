@@ -1,4 +1,4 @@
-// Test image only. Deny kernel lookup on ordinary read-only opens.
+// Test image only. Deny kernel selection of ordinary paths.
 #include "kernel/types.h"
 #include "kernel/param.h"
 #include "kernel/riscv.h"
@@ -36,16 +36,37 @@ __wrap_sys_ipc_data(void)
 struct inode *
 __wrap_vfs_lookup(struct inode *dp, char *name)
 {
-  int mode;
-  if(myproc()->trapframe->a7 == SYS_open &&
+  int call = myproc()->trapframe->a7;
+  if((call == SYS_open || call == SYS_exec || call == SYS_chdir ||
+      call == SYS_mount || call == SYS_umount || call == SYS_link) &&
      namecmp(name, ".") && namecmp(name, "..")){
-    argint(1, &mode);
-    if(mode == O_RDONLY){
-      printf("lookup denied %u\n", dp->inum);
-      return 0;
-    }
+    printf("lookup denied %u\n", dp->inum);
+    return 0;
   }
   return __real_vfs_lookup(dp, name);
+}
+
+// One guest issues the checks serially. Inject faults only for its read-only
+// opens, so boot, exec, chdir and the mount path cannot consume a cut.
+static int reader;
+extern int __real_kipc_call(int, struct ipc_msg *);
+
+int
+__wrap_kipc_call(int pid, struct ipc_msg *msg)
+{
+  struct proc *p = myproc();
+  if(msg->op < 6 || msg->op > 8 || strncmp(p->name, "lookup", sizeof(p->name)))
+    return __real_kipc_call(pid, msg);
+  int call = p->trapframe->a7, mode = -1, op = msg->op;
+  if(call == SYS_open)
+    argint(1, &mode);
+  if(mode == O_RDONLY)
+    __atomic_store_n(&reader, p->pid, __ATOMIC_RELEASE);
+  int rc = __real_kipc_call(pid, msg);
+  __atomic_store_n(&reader, 0, __ATOMIC_RELEASE);
+  if(mode != O_RDONLY && rc == 0 && msg->sender == pid)
+    printf("walk reply %d %d %d %d %d\n", call, mode, op, p->pid, pid);
+  return rc;
 }
 
 static int reads;
@@ -71,7 +92,7 @@ __wrap_sys_ipc_reply(void)
   int count = reads;
   reads = 0;
   if(copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0 ||
-     (msg.op < 6 || msg.op > 8))
+     msg.sender != __atomic_load_n(&reader, __ATOMIC_ACQUIRE) || msg.op < 6 || msg.op > 8)
     return __real_sys_ipc_reply();
   int n = ++step[msg.op - 6];
   char *label = msg.op == 6 ? "lookup" : msg.op == 7 ? "fatlookup" : "rootlookup";

@@ -41,7 +41,9 @@ for dev, backend in enumerate(("xv6", "ext2", "fat32"), 1):
     for phase, op, size in [("create", 0x4607, 14), ("first-write", 0x4608, 8)]:
         label = f"{backend} {phase}"
         row, = [r for r in rows if (r["backend"], r["boot"], r["phase"]) == (backend, "new", phase)]
-        require(row["fs_received"] == str(op), f"{label} missing SVC_FS delivery")
+        parent = phase == "create" and dev != 1
+        expected = ("8+" if parent else "") + str(op)
+        require(row["fs_received"] == expected, f"{label} missing SVC_FS delivery")
         body, end = main.split(f"route begin {phase}\n")[1].split("route end ", 1)
         rc = end.splitlines()[0]
         require([row[k] for k in ("app_pid", "fs_pid", "blk_pid")] == actors and
@@ -51,7 +53,14 @@ for dev, backend in enumerate(("xv6", "ext2", "fat32"), 1):
         token, = [line for line in lines if line.startswith("route token ")]
         require(int(token.split()[2]) >= 1 << 63 and token not in tokens, f"{label} bad token")
         tokens.add(token)
-        req, = [line for line in lines if line.startswith("route fs ")]
+        requests = [line for line in lines if line.startswith("route fs ")]
+        if parent:
+            prefix = requests.pop(0).split()
+            volume = int.from_bytes(b"\x01\x00rtmnt", "little")
+            require(prefix[:6] == ["route", "fs", fs, app, "8", "1"] and len(prefix) == 8
+                    and int(prefix[6]) >> 32 and int(prefix[7]) == volume,
+                    f"{label} incorrect parent lookup")
+        req, = requests
         index = lines.index(req)
         number = req.split()[6]
         require(index > 0 and lines[index-1] == token and

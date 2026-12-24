@@ -83,6 +83,8 @@ def inspect(raw, backend, dev, boot, traced):
         lookup = {"xv6": "8", "ext2": "8+6", "fat32": "8+7"}[backend]
         if by_phase["reopen"][7] != lookup:
             raise ValueError(f"missing {backend} directory lookup")
+        if boot == "new" and by_phase["open-overwrite"][7] != lookup:
+            raise ValueError(f"missing {backend} writable open lookup")
         if backend == "xv6" and "READ" not in by_phase["read"][7].split("+"):
             raise ValueError("missing positive FS delivery control")
     return rows
@@ -112,10 +114,27 @@ def check_create_exits(lines, dev, log, disk=None):
     # FIRST_WRITE exit it must find the new file via the replacement.
     # Archived v1 traces have no lookup records. New fixtures always pass a disk.
     count = (1 if dev == 1 else 2) if disk is not None else 0
-    if len(events) != 17 + 2 * count:
+    parents = int(count == 2)  # /rtmnt for each mounted CREATE
+    if len(events) != 17 + 2 * (count + parents):
         raise ValueError(f"unexpected mutation or directory request count: {log}")
+
+    def lookup(queries):
+        for q in queries:
+            parts = events.pop(0).split()
+            if len(parts) != 8:
+                raise ValueError(f"missing lookup at {q}: {log}")
+            epoch, size = divmod(int(parts[6]), 1 << 32)
+            parts[6] = str(size)
+            if not 0 < epoch < 1 << 32 or " ".join(parts) != f"route fs {fs} {app} {q}":
+                raise ValueError(f"wrong lookup or generation at {q}: {log}")
+        return epoch
+
+    root = lookup_word(1, b"rt.bin" if dev == 1 else b"rtmnt")
+    root_query = f"8 1 1024 {root}"
     tokens = set()
     for i, (op, result) in enumerate(((0x4607, -1), (0x4607, 0), (0x4608, -1), (0x4608, 8))):
+        if parents and i < 2:
+            lookup([root_query])
         token_line, request, cut, handoff = events[:4]
         del events[:4]
         token = int(token_line.split()[-1])
@@ -138,26 +157,15 @@ def check_create_exits(lines, dev, log, disk=None):
         active.add(new)
         fs = new
         if count and i in (0, 3):
-            root = lookup_word(1, b"rt.bin" if dev == 1 else b"rtmnt")
-            queries = [f"8 1 1024 {root}"]
+            queries = [root_query]
             if dev != 1:
                 file = lookup_word(dev, b"rt.bin")
                 queries.append(f"6 {parent} 1024 {file}" if dev == 2 else f"7 {parent} 0 {file}")
-            normalized = []
-            for event in events[:count]:
-                parts = event.split()
-                epoch, size = divmod(int(parts[6]), 1 << 32)
-                if not 0 < epoch < 1 << 32:
-                    raise ValueError(f"missing directory generation: {log}")
-                parts[6] = str(size)
-                normalized.append(" ".join(parts))
+            epoch = lookup(queries)
             if i == 0:
                 prior_epoch = epoch
             elif epoch <= prior_epoch:
                 raise ValueError(f"stale generation after CREATE: {log}")
-            if normalized != [f"route fs {fs} {app} {q}" for q in queries]:
-                raise ValueError(f"wrong lookup at replacement {i}: {log}")
-            del events[:count]
     if dev in (2, 3) and disk is not None:
         opcode = 4 if dev == 2 else 5
         if dev == 2:

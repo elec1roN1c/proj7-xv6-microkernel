@@ -25,6 +25,27 @@ def fixture(src):
                    input="\n".join(commands) + "\n", text=True, stdout=subprocess.DEVNULL)
 
 
+def audit_walk(lines):
+    if "walk PASS" not in lines or any("lookup denied" in line for line in lines):
+        raise ValueError("path walk failed")
+    replies = [tuple(map(int, line.split()[2:])) for line in lines if line.startswith("walk reply ")]
+    expected = []
+    for path in ([8, 8], [8, 6, 6], [8, 7, 7]):
+        expected.extend((15, 513, op) for op in path[:-1])  # create parent
+        for mode in (2, 1, 1025):  # read-write, write-only, truncate
+            expected.extend((15, mode, op) for op in path)
+        expected.extend((18, -1, op) for op in path[:-1])  # unlink parent
+    # mkdir, chdir, link (source and destination), mknod, exec.
+    for call, count in [(20, 1), (9, 2), (19, 4), (17, 2), (7, 1)]:
+        expected.extend([(call, -1, 8)] * count)
+    if [r[:3] for r in replies] != expected or len({r[3:] for r in replies}) != 1:
+        raise ValueError(f"wrong path or actor sequence: {replies}")
+    app, service = replies[0][3:]
+    if min(app, service) <= 0 or app == service:
+        raise ValueError("invalid path actors")
+    print(f"walk PASS: {len(replies)} replies, PID {app} -> {service}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=["riscv", "loongarch"])
@@ -86,6 +107,7 @@ def main():
                                   if l.startswith(label + " fetch ")]
                         if len(counts) != 6 or min(counts[:2]) <= 0 or any(counts[2:]):
                             raise ValueError(f"expected cold restart then four hits: {label} {counts}")
+                    audit_walk(g.shell("lookup walk").decode().splitlines())
                 print(args.arch, name, "xv6+ext2+fat32 lookup PASS", flush=True)
             if name == "kernel":
                 with (src / "fs.img").open("rb") as image:
