@@ -74,6 +74,12 @@ check(struct ipc_msg m, const char *want)
 }
 
 static void
+listing(uint dev, uint ino, uint off, uint n, const void *want)
+{
+  check((struct ipc_msg){IPC_TOKEN_KERNEL | 7, 37, SVC_FS_READ_DIR, {ino, off, n, dev}}, want);
+}
+
+static void
 check_directory(int op, uint parent, uint64 size, uint dev, const char *query, long result)
 {
   sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 7, 37, op, {parent, size, dev, 0}};
@@ -109,6 +115,12 @@ directory_checks(uchar *di)
   put32(de + 24, 12);
   put32(de + 28, 1000 | (14 << 16));
   memmove(de + 32, "abcdefghijklmn", 14);
+  listing(EXT2DEV, 10, 0, 16, &(struct dirent){11, "abcdefghijklmn"});
+  listing(EXT2DEV, 10, 16, 16, &(struct dirent){12, "abcdefghijklmn"});
+  listing(EXT2DEV, 10, 32, 16, &(struct dirent){0});
+  listing(EXT2DEV, 10, 1, 16, 0);
+  listing(EXT2DEV, 10, 0, 17, 0);
+  listing(4, 10, 0, 16, 0);
   uint64 stamp = (1UL << 32) | 1024;
   check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmn", 12);
   assert(reads);
@@ -135,6 +147,7 @@ directory_checks(uchar *di)
   for(int i = 0; i < 5; i++){
     put32(de + 4, (uint[]){0, 4, 23, 1028, 24 | (17 << 16)}[i]);
     check_lookup(-1);
+    listing(EXT2DEV, 10, 0, 16, 0);
   }
   put32(di + 40, 64);
   check_lookup(-1);
@@ -197,6 +210,9 @@ root_directory_checks(void)
   disk[21][0] = 15;
   memmove(disk[21] + 2, "abcdefghijklmn", 14);
   check_root_lookup(15);
+  listing(ROOTDEV, 1, 12 * BSIZE, 16, disk[21]);
+  listing(ROOTDEV, 1, 12 * BSIZE + 7, 9, disk[21] + 7);
+  listing(ROOTDEV, 1, 12 * BSIZE + 7, 10, 0);
   check_directory(SVC_FS_LOOKUP_XV6, 1, 12 * BSIZE + 16, EXT2DEV, "abcdefghijklmn", -1);
   check_directory(SVC_FS_LOOKUP_XV6, 1, 12 * BSIZE + 16, ROOTDEV, "abcdefghijklmo", 0);
   check_directory(SVC_FS_LOOKUP_XV6, 1, 12 * BSIZE + 16, ROOTDEV, "abcdefghijklmn", 15);
@@ -241,7 +257,10 @@ fat_directory_checks(void)
   check_fat_lookup((10L << 32) | 4640); // exact short name wins
   entry[32] = 0xe5;
   check_fat_lookup((9L << 32) | 4608);
+  listing(FAT32DEV, 2, 0, 16, &(struct dirent){9, "Ab"});
+  listing(FAT32DEV, 2, 16, 16, &(struct dirent){0});
   lfn[13]++;
+  listing(FAT32DEV, 2, 0, 16, &(struct dirent){9, "other"});
   check_fat_lookup(0);
   lfn[13]--;
   for(int i = 0; i < 5; i++){

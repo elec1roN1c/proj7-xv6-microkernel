@@ -27,6 +27,10 @@ def audit(out):
                                      (child, target), (child, target), (root, exact)]
     verify(out, "lookup", expected)
     print(f"ext2 root={root} exact={exact} alias={alias} child={child} target={target}")
+    listing = subprocess.check_output(["debugfs", "-R", "ls -p /", volume], text=True,
+                                      stderr=subprocess.DEVNULL)
+    return [(int(row[1]), row[5][:14]) for line in listing.splitlines() if line.startswith("/")
+            for row in [line.split("/")] if int(row[1])]
 
 
 def audit_fat(out):
@@ -57,6 +61,11 @@ def audit_fat(out):
                                     (child, last), (root, sub), (child, first)]
     verify(out, "fatlookup", expected)
     print(f"fat32 root={root} sub={child} recreated={last >> 32}")
+    names = [(long >> 32, "longfilename.t"), (short >> 32, "ShortLong.txt"), (child, "sub")]
+    nested = [(child, "."), (root, "..")]
+    for i, letter in enumerate("ABCDEFGHIJKLMNO", 2):
+        nested.append((entry(child, i, letter.encode()) >> 32, letter.lower()))
+    return names, nested
 
 
 def audit_root(out):
@@ -94,10 +103,15 @@ def audit_root(out):
                                    (child, 0), (1, readme)]
     verify(out, "rootlookup", expected)
     print(f"xv6 root=1 sub={child} exact={exact} offset={offset}")
+    listing = [(0, "-")] * (offset // 16 + 1)
+    for name, (ino, pos) in entries.items():
+        listing[pos // 16] = (ino, name.decode())
+    return listing
 
 
 def verify(out, label, expected):
     serial = (out / "kernel-lookup.log").read_text()
+    serial = serial.partition("listing begin")[0]
     # Later mount paths also traverse the xv6 root, after further service restarts.
     if label == "rootlookup":
         before, verdict, _ = serial.partition("rootlookup PASS")
@@ -141,7 +155,43 @@ def verify(out, label, expected):
     print(f"{label} PASS: {len(replies)} replies, {len(mutations)} mutations rejected")
 
 
+def audit_listing(out, directories):
+    expected = []
+    for i, entries in enumerate(directories):
+        expected.extend(f"slot {i} {j} {ino} {name}" for j, (ino, name) in enumerate(entries))
+        expected.append(f"slots {i} {len(entries)}")
+    for kernel in ("kernel", "kernel-lookup"):
+        serial = (out / f"{kernel}.log").read_text().splitlines()
+        if [l for l in serial if l.startswith(("slot ", "slots "))] != expected or \
+           serial.count("listing PASS") != 1:
+            raise ValueError(f"{kernel}: directory bytes disagree with disks")
+    rows = [tuple(map(int, l.split()[2:])) for l in serial if l.startswith("list reply ")]
+    if len({r[2] for r in rows}) != 1 or len({r[4] for r in rows}) != len(rows):
+        raise ValueError("wrong app or reused token")
+    prior = None
+    for dev in (1, 2, 3):
+        # The first attempt loses the reply, the second corrupts the device.
+        spans = [(0, 16)] * 2
+        for i in ([dev - 1] if dev < 3 else [2, 3]):
+            n = len(directories[i])
+            if dev == 1:
+                spans += [(0, 7), (7, 9)] + [(j * 16, 16) for j in range(1, n)]
+            else:
+                spans += [(j * 16, 16) for j in range(n)] + [(n * 16, 16)] * 2
+        batch, rows = rows[:len(spans)], rows[len(spans):]
+        if len(batch) != len(spans) or batch[0][3] == batch[1][3] or \
+           (prior is not None and batch[0][3] != prior):
+            raise ValueError(f"missing directory service replacement for {dev}")
+        prior = batch[1][3]
+        for j, ((volume, seq, app, fs, token, off, size), span) in enumerate(zip(batch, spans), 1):
+            if (volume, seq, off, size) != (dev, j, *span) or app == fs or min(app, fs) <= 0 or \
+               not 1 << 63 <= token < 1 << 64 or (j > 1 and fs != prior):
+                raise ValueError(f"invalid directory reply {dev}/{j}")
+    if rows:
+        raise ValueError("unexpected trailing directory replies")
+    print(f"listing PASS: {sum(map(len, directories))} entries, three replacements, identical reads")
+
+
 if __name__ == "__main__":
-    audit_root(Path(sys.argv[1]))
-    audit(Path(sys.argv[1]))
-    audit_fat(Path(sys.argv[1]))
+    out = Path(sys.argv[1])
+    audit_listing(out, [audit_root(out), audit(out), *audit_fat(out)])

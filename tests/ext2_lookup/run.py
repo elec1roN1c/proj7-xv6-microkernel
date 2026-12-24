@@ -107,6 +107,10 @@ def main():
                                   if l.startswith(label + " fetch ")]
                         if len(counts) != 6 or min(counts[:2]) <= 0 or any(counts[2:]):
                             raise ValueError(f"expected cold restart then four hits: {label} {counts}")
+                listing = g.shell("lookup listing" if name == "kernel" else "lookup listing fault")
+                if b"listing PASS" not in listing:
+                    raise ValueError(f"directory enumeration failed: {log}")
+                if name == "kernel-lookup":
                     audit_walk(g.shell("lookup walk").decode().splitlines())
                 print(args.arch, name, "xv6+ext2+fat32 lookup PASS", flush=True)
             if name == "kernel":

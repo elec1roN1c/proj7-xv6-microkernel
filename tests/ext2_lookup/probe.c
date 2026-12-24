@@ -91,8 +91,28 @@ __wrap_sys_ipc_reply(void)
     return __real_sys_ipc_reply();
   int count = reads;
   reads = 0;
-  if(copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0 ||
-     msg.sender != __atomic_load_n(&reader, __ATOMIC_ACQUIRE) || msg.op < 6 || msg.op > 8)
+  if(copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0)
+    return -1;
+  if(msg.op == SVC_FS_READ_DIR){
+    static int seq[4];
+    uint64 dev = msg.args[3];
+    if(dev < 1 || dev > 3)
+      panic("listing device");
+    int n = ++seq[dev];
+    printf("list reply %lu %d %d %d %lu %lu %lu\n", dev, n, msg.sender, p->pid,
+           msg.token, msg.args[1], msg.args[2]);
+    if(n == 1){
+      setkilled(p); // attachment transferred, no reply
+      return -1;
+    }
+    if(n == 2){
+      msg.args[3] ^= 4;
+      if(copyout(p->pagetable, addr, (char *)&msg, sizeof(msg)) < 0)
+        panic("listing test reply");
+    }
+    return __real_sys_ipc_reply();
+  }
+  if(msg.sender != __atomic_load_n(&reader, __ATOMIC_ACQUIRE) || msg.op < 6 || msg.op > 8)
     return __real_sys_ipc_reply();
   int n = ++step[msg.op - 6];
   char *label = msg.op == 6 ? "lookup" : msg.op == 7 ? "fatlookup" : "rootlookup";

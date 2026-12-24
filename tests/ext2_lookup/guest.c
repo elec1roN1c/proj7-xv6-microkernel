@@ -1,6 +1,7 @@
 #include "kernel/types.h"
 #include "kernel/fcntl.h"
 #include "kernel/stat.h"
+#include "kernel/fs.h"
 #include "kernel/svc.h"
 #include "user/user.h"
 
@@ -89,6 +90,47 @@ fat(int fault)
 }
 
 static void
+listing(int fault)
+{
+  char *dirs[] = {"/lookdir", "/mnt", "/fat", "/fat/sub"};
+  printf("listing begin\n");
+  for(int i = 0; i < 4; i++){
+    int fd = open(dirs[i], O_RDONLY), other = dup(fd);
+    struct dirent de[2];
+    int len = sizeof(*de), old = svc_lookup(SVC_FS);
+    check(fd >= 0 && other >= 0, dirs[i]);
+    if(i)
+      check(read(fd, de, len - 1) == 0, "short translated read");
+    if(fault && i < 3){
+      memset(de, '!', len);
+      check(read(fd, de, len) < 0 && svc_lookup(SVC_FS) != old, "restart and reject");
+      for(int j = 0; j < len; j++)
+        check(((char *)de)[j] == '!', "no copy on failure");
+    }
+    for(int j = 0;; j++){
+      int n;
+      if(!i && !j){
+        check(read(other, de, 7) == 7 && read(fd, (char*)de + 7, len - 7) == len - 7,
+              "raw split read");
+        n = len;
+      } else
+        n = read(j % 2 ? fd : other, de, i ? 2 * len : len);
+      if(n == 0){
+        check(read(other, de, len) == 0, "repeat EOF");
+        printf("slots %d %d\n", i, j);
+        break;
+      }
+      check(n == len && j < 200, "dirent");
+      char name[DIRSIZ+1] = {0};
+      memmove(name, de->name, DIRSIZ);
+      printf("slot %d %d %d %s\n", i, j, de->inum, name[0] ? name : "-");
+    }
+    check(close(fd) == 0 && close(other) == 0, "close dir");
+  }
+  printf("listing PASS\n");
+}
+
+static void
 walk(void)
 {
   char *files[] = {"/lookdir/w", "/mnt/sub/w", "/fat/sub/w"};
@@ -115,6 +157,10 @@ walk(void)
 int
 main(int argc, char **argv)
 {
+  if(argc >= 2 && strcmp(argv[1], "listing") == 0){
+    listing(argc == 3);
+    exit(0);
+  }
   if(argc == 2 && strcmp(argv[1], "walk") == 0)
     walk();
   if(argc == 2 && strcmp(argv[1], "invalidate") == 0){
