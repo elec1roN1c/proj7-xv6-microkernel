@@ -2,7 +2,9 @@
 #define XV6_SVCPROXY_H
 
 // args: stable request ID, starting byte offset, length, signed result.
-// On a paired WRITE, input args[3] binds the second staged request ID.
+// Root WRITE receives the inode in args[3]. At admission svcfs substitutes
+// the data block (low word) and any new indirect block (high word).
+// Paired overwrites instead echo a second staged ID with a nonzero key.
 // High 32 bits identify the open description for the kernel's lifetime.
 #define SVC_FILE_KEY(id) ((id) >> 32)
 #define SVC_FILE_READ   0x4601

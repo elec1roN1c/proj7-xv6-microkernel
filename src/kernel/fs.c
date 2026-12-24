@@ -622,6 +622,73 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
   return tot;
 }
 
+// svcfs resolves a single regular-file span. Validate both allocations
+// before modifying either bit. The competition root fits one bitmap block.
+int
+xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint n)
+{
+  uint data = target, index = target >> 32, bn = off / BSIZE;
+  uint first = sb.size - sb.nblocks;
+  if(!fs_write_eligible(ip, off, n) || sb.size > BPB ||
+     data < first || data >= sb.size ||
+     (index && (index < first || index >= sb.size || index == data)))
+    return -1;
+
+  int fresh = off == ip->size && off % BSIZE == 0;
+  uint ind = ip->addrs[NDIRECT];
+  if((index != 0) != (bn == NDIRECT && !ind && fresh))
+    return -1;
+  struct buf *bp;
+  uint old = 0;
+  if(bn < NDIRECT)
+    old = ip->addrs[bn];
+  else if(ind){
+    bp = bread(ip->dev, ind);
+    old = ((uint*)bp->data)[bn - NDIRECT];
+    brelse(bp);
+  } else if(!index)
+    return -1;
+  if(old != (fresh ? 0 : data))
+    return -1;
+
+  if(fresh){
+    bp = bread(ip->dev, sb.bmapstart);
+    if((bp->data[data/8] & (1 << (data%8))) ||
+       (index && (bp->data[index/8] & (1 << (index%8))))){
+      brelse(bp);
+      return FS_RESELECT;
+    }
+    bp->data[data/8] |= 1 << (data%8);
+    if(index)
+      bp->data[index/8] |= 1 << (index%8);
+    log_write(bp);
+    brelse(bp);
+    if(bn < NDIRECT)
+      ip->addrs[bn] = data;
+    else {
+      if(index)
+        ip->addrs[NDIRECT] = index;
+      bp = bread(ip->dev, ip->addrs[NDIRECT]);
+      if(index)
+        memset(bp->data, 0, BSIZE);
+      ((uint*)bp->data)[bn - NDIRECT] = data;
+      log_write(bp);
+      brelse(bp);
+    }
+  }
+  bp = bread(ip->dev, data);
+  memmove(bp->data + off % BSIZE, src, n);
+  if(fresh && n < BSIZE)
+    memset(bp->data + n, 0, BSIZE - n);
+  log_write(bp);
+  brelse(bp);
+  if(off + n > ip->size){
+    ip->size = off + n;
+    iupdate(ip);
+  }
+  return n;
+}
+
 // Directories
 
 int

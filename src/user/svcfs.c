@@ -55,19 +55,52 @@ root_inode(uint64 inum)
 
 // The address array may alias block. Read the selected pointer before I/O.
 static int
-root_fetch(uint *addrs, uint index)
+root_number(uint *addrs, uint index)
 {
-  uint number;
-  if(index < NDIRECT){
-    number = addrs[index];
-  } else {
-    number = addrs[NDIRECT];
+  if(index >= MAXFILE)
+    return -1;
+  uint number = addrs[index < NDIRECT ? index : NDIRECT];
+  if(index >= NDIRECT && number){
     if(!valid_data_block(number) || fs_read_block(number, block.data, ROOTDEV) < 0)
       return -1;
     number = block.indirect[index - NDIRECT];
   }
-  if(!valid_data_block(number) || fs_read_block(number, block.data, ROOTDEV) < 0)
-    return -1;
+  return !number || valid_data_block(number) ? (int)number : -1;
+}
+
+static int
+root_fetch(uint *addrs, uint index)
+{
+  int number = root_number(addrs, index);
+  return number > 0 ? fs_read_block(number, block.data, ROOTDEV) : -1;
+}
+
+// Low word: data block. High word: a new indirect block, only if needed.
+// xv6 files are dense. Never turn a broken mapping below EOF into growth.
+static uint64
+root_target(uint64 inum, uint64 off)
+{
+  struct dinode *ip = root_inode(inum);
+  if(!ip || ip->type != T_FILE || off > ip->size || off >= MAXFILE * BSIZE)
+    return 0;
+  uint size = ip->size;
+  int index = off / BSIZE >= NDIRECT && !ip->addrs[NDIRECT];
+  int number = root_number(ip->addrs, off / BSIZE);
+  if(number > 0)
+    return number;
+  if(number < 0 || off != size || off % BSIZE || root.size > BPB ||
+     fs_read_block(root.bmapstart, block.data, ROOTDEV) < 0)
+    return 0;
+  uint data = 0;
+  for(uint b = root.size - root.nblocks; b < root.size; b++){
+    if(block.data[b / 8] & (1 << (b % 8)))
+      continue;
+    if(!index)
+      return b;
+    if(data)
+      return ((uint64)b << 32) | data;
+    data = b;
+  }
   return 0;
 }
 
@@ -727,13 +760,12 @@ place_data(struct ipc_msg *m)
   uint unit = dev == FAT32DEV ? 512 : BSIZE;
   if(!inode || !m->args[2] || m->args[2] > unit - off % unit || m->args[3])
     return -1;
-  if(dev != ROOTDEV){
-    uint target = dev == EXT2DEV ? ext2_write_target(inode, off, first) :
-                  dev == FAT32DEV ? fat_write_target(inode, off) : 0;
-    if(!target)
-      return -1;
-    m->args[3] = target;
-  }
+  uint target = dev == ROOTDEV ? root_target(inode, off) :
+                dev == EXT2DEV ? ext2_write_target(inode, off, first) :
+                dev == FAT32DEV ? fat_write_target(inode, off) : 0;
+  if(!target)
+    return -1;
+  m->args[3] = target;
   m->args[3] = (long)fs_write_request(m);
   return 0;
 }
@@ -809,6 +841,8 @@ main(void)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FILE_WRITE ||
               request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
+      if(request.op == SVC_FILE_WRITE && !(request.args[3] >> 32))
+        request.args[3] = root_target(request.args[3], request.args[1]);
       int result = request.op == SVC_FILE_STATUS ? write_status(&request) :
                    fs_write_request(&request);
       if(result == SVC_RESULT_UNKNOWN)

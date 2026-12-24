@@ -28,6 +28,9 @@ struct root_write {
   int ack_applied;
   int decision;
   int slot;
+#ifdef PROJ7_PAIR_WRITES
+  uint64 partner;
+#endif
 };
 static struct spinlock request_lock;
 static struct root_write pending[RECEIPT_SLOTS];
@@ -102,10 +105,16 @@ fs_write_eligible(struct inode *ip, uint offset, uint count)
 
 // The caller owns the exclusive transaction and the inode lock.
 static int
-store_write(struct root_write *request, char *bytes)
+store_write(struct root_write *request, char *bytes, uint64 target)
 {
   struct inode *ip = request->file->ip;
-  int written = writei(ip, 0, (uint64)bytes, request->offset, request->count);
+  int written;
+#ifdef PROJ7_PAIR_WRITES
+  if(!target) // Only a prevalidated pair can bypass single-write placement.
+    written = writei(ip, 0, (uint64)bytes, request->offset, request->count);
+  else
+#endif
+    written = xv6_commit_span(ip, request->offset, target, bytes, request->count);
   if(written != request->count)
     return SVC_NOT_COMMITTED;
   struct receipt receipt = {
@@ -132,7 +141,7 @@ overwrite(struct file *file, uint count)
 #endif
 
 static int
-commit_write(struct root_write *request, struct root_write *peer)
+commit_write(struct root_write *request, struct root_write *peer, uint64 target)
 {
   struct inode *ip = request->file->ip;
   int result = SVC_NOT_COMMITTED;
@@ -156,15 +165,15 @@ commit_write(struct root_write *request, struct root_write *peer)
     // Neither write can allocate or fault after both checks. xv6 has no
     // transaction rollback, so never publish an unexpected partial write.
     if(overwrite(request->file, request->count) && overwrite(peer->file, peer->count)){
-      result = store_write(request, snapshot);
-      if(result != request->count || store_write(peer, peer_data) != peer->count)
+      result = store_write(request, snapshot, 0);
+      if(result != request->count || store_write(peer, peer_data, 0) != peer->count)
         panic("short paired overwrite");
     }
     iunlock(other);
   } else
 #endif
-  if(fs_write_eligible(ip, request->offset, request->count))
-    result = store_write(request, snapshot);
+  if(target)
+    result = store_write(request, snapshot, target);
   iunlock(ip);
   end_op();
   return result;
@@ -227,7 +236,7 @@ commit_span(int op, uint target)
     else if(ip->fstype == FS_FAT32)
       result = fat32_commit_span(ip, off, target, snapshot, current.count);
     else if(first && ip->fstype == FS_XV6)
-      result = writei(ip, 0, (uint64)snapshot, 0, current.count);
+      result = xv6_commit_span(ip, 0, target, snapshot, current.count);
   }
   iunlock(ip);
   end_op();
@@ -241,7 +250,7 @@ accept_mutation(struct ipc_msg *msg)
   // Authenticate the original IPC envelope separately from the service output.
   uint64 target = 0;
   int grow = msg->op == SVC_FS_GROW_EXT2 || msg->op == SVC_FS_GROW_FAT32;
-  int allocate = grow || (msg->op == SVC_FS_FIRST_WRITE && msg->args[0] != ROOTDEV);
+  int allocate = grow || msg->op == SVC_FS_FIRST_WRITE;
   int create = msg->op == SVC_FS_CREATE;
   if(allocate || create || msg->op == SVC_FS_WRITE_EXT2 || msg->op == SVC_FS_WRITE_FAT32){
     target = msg->args[3];
@@ -308,9 +317,6 @@ sys_fs_write_request(void)
   } else if(msg.op != SVC_FILE_ACK)
     return SVC_RESULT_UNKNOWN;
 
-  if(kipc_accept_request(&msg, snapshot, size) < 0)
-    return SVC_RESULT_UNKNOWN;
-
   acquire(&request_lock);
   struct root_write *request = 0;
   for(int i = 0; i < RECEIPT_SLOTS; i++)
@@ -324,22 +330,32 @@ sys_fs_write_request(void)
   }
   struct root_write *peer = 0;
 #ifdef PROJ7_PAIR_WRITES
-  if(size && msg.args[3]){
+  if(size && request->partner){
     peer = &pending[1];
     if(request != &pending[0] || !peer->file || peer->id != msg.args[3] ||
        peer->caller != msg.sender || peer->active || peer->started){
       release(&request_lock);
       return SVC_RESULT_UNKNOWN;
     }
-    peer->active = peer->started = 1;
   }
 #endif
+  uint64 target = 0;
+  if(size && !peer){
+    target = msg.args[3];
+    msg.args[3] = request->file->ip->inum;
+  }
+  if(kipc_accept_request(&msg, snapshot, size) < 0){
+    release(&request_lock);
+    return SVC_RESULT_UNKNOWN;
+  }
+  if(peer)
+    peer->active = peer->started = 1;
   request->active = 1;
   if(size)
     request->started = 1;
   release(&request_lock);
 
-  int result = size ? commit_write(request, peer) :
+  int result = size ? commit_write(request, peer, target) :
                      ack_write(request, (long)msg.args[3]);
 
   acquire(&request_lock);
@@ -605,9 +621,9 @@ fs_write_request(struct file *file, uint64 addr, int count)
     return -1;
   uint64 peer = 0;
 #ifdef PROJ7_PAIR_WRITES
-  peer = join_next(request);
+  request->partner = peer = join_next(request);
 #endif
-  int result = exchange(request, SVC_FILE_WRITE, peer, data);
+  int result = exchange(request, SVC_FILE_WRITE, peer ? peer : file->ip->inum, data);
   result = finish_write(request, result);
   return result == SVC_NOT_COMMITTED ? -1 : result;
 }

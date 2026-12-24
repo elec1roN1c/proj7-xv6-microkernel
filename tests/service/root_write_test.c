@@ -82,7 +82,7 @@ block_write_bytes(uint dev, uint off, uchar *src, uint n)
 }
 
 int
-writei(struct inode *ip, int user, uint64 src, uint off, uint size)
+xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint size)
 {
   writes++;
   return size;

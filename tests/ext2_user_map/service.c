@@ -312,6 +312,29 @@ root_directory_checks(void)
   candidate(ROOTDEV, 31);
   put32(disk[4] + 15 * sizeof(struct dinode), T_FILE);
   candidate(ROOTDEV, 0);
+  // One free block suffices for a direct extent, two for a new index.
+  uchar *file = disk[3] + 128;
+  memset(disk[5], 0xff, 8);
+  assert(!root_target(2, 0));
+  disk[5][4] &= ~8;
+  assert(root_target(2, 0) == 35);
+  put32(file + 8, 12 * BSIZE);
+  assert(!root_target(2, 12 * BSIZE));
+  disk[5][6] &= ~1;
+  assert(root_target(2, 12 * BSIZE) == (48UL << 32 | 35));
+  assert(!root_target(2, 12 * BSIZE + 1));
+  assert(!root_target(2, 0)); // Existing hole is not a fresh extent.
+  put32(file + 12, 8);
+  assert(root_target(2, 0) == 8);
+  put32(file + 12 + NDIRECT * 4, 29);
+  assert(root_target(2, 12 * BSIZE) == 35);
+  put32(disk[29], 32);
+  put32(file + 8, 12 * BSIZE + 1);
+  assert(root_target(2, 12 * BSIZE) == 32);
+  fail_block = 29;
+  assert(!root_target(2, 12 * BSIZE));
+  fail_block = 64;
+  assert(!root_target(1, 0));
   check_root_lookup(15);
   check_directory(11, 1, 12 * BSIZE + 16, ROOTDEV, "abcdefghijklmn", (15L << 32) | (12 * BSIZE));
   empty(ROOTDEV, 1, 12 * BSIZE + 16, 0);
