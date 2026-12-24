@@ -749,13 +749,21 @@ fs_dir_changed(uint dev)
     ;
 }
 
+// Zero means uncached. Keep the sign bit clear for syscall returns.
+uint
+fs_volume_epoch(uint dev)
+{
+  uint value = __atomic_load_n(&epoch[dev], __ATOMIC_ACQUIRE);
+  return value >> 31 ? 0 : value;
+}
+
 // The caller holds the shared I/O gate and the parent lock. The service
 // uses raw cache reads only. A missing or invalid reply cannot fall through
 // to the old directory scan.
 uint64
 fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
 {
-  uint64 stamp = (uint64)__atomic_load_n(&epoch[dev], __ATOMIC_ACQUIRE) << 32 | size;
+  uint64 stamp = (uint64)fs_volume_epoch(dev) << 32 | size;
   _Static_assert(SVC_FS_NAME_OFFSET + DIRSIZ == sizeof(((struct ipc_msg *)0)->args),
                  "lookup name must fit in the IPC arguments");
   while(!killed(myproc())){

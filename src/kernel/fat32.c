@@ -702,6 +702,8 @@ fat32_itrunc(struct inode *ip)
 {
   struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
 
+  // A cursor in svcfs must not survive shortening or reusing a chain.
+  fs_dir_changed(ip->dev);
   if(ip->nlink == 0){
     // Called from iput() after the last close of an unlinked file
     // or empty directory: the directory entry is already gone, so

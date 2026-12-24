@@ -30,6 +30,9 @@ sys_fs_read_block(void)
   struct buf *bp = bread(dev, block);
   int result = copyout(myproc()->pagetable, dst, (char *)bp->data, BSIZE);
   brelse(bp);
+  // Reading the FAT32 boot record also versions the service's cursors.
+  if(!result && block == 0)
+    return fs_volume_epoch(dev);
   return result;
 }
 

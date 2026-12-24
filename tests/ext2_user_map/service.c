@@ -8,7 +8,7 @@
 
 static uchar disk[64][1024];
 static uint fail_block;
-static int transfers, reads;
+static int transfers, reads, fat_epoch;
 static struct ipc_msg sent, reply;
 static struct receipt_query query;
 static const char *expected;
@@ -32,7 +32,7 @@ fs_read_block(uint b, void *buf, uint dev)
   if(b == fail_block)
     return -1;
   memmove(buf, disk[b], 1024);
-  return 0;
+  return dev == FAT32DEV && b == 0 ? fat_epoch : 0;
 }
 
 int
@@ -374,6 +374,33 @@ fat32_checks(void)
     check(m, 0);
   }
   put32(disk[1] + 28, 10);
+  // An exact hit saves the FAT fetch. Truncate/remount invalidates it
+  // even when first cluster, offset and file length are unchanged.
+  fat_epoch = 7;
+  check(m, "ghi");
+  assert(reads == 3);
+  check(m, "ghi");
+  assert(reads == 2);
+  put32(disk[1] + 28, 12);
+  memmove(disk[7], "new", 3);
+  fat_epoch++;
+  check(m, "new");
+  assert(reads == 3);
+  // A growth suggestion must never become a cursor before installation.
+  put32(disk[1] + 48, 0x0fffffff);
+  uint proposal = fat_write_target(2, 1536);
+  assert(proposal && proposal != 14);
+  put32(disk[1] + 48, 14);
+  memmove(disk[8], "alt", 3);
+  m.args[1] = 1536;
+  check(m, "alt");
+  m.args[1] = 512;
+  check(m, "def");
+  fat_epoch = 0;
+  put32(disk[1] + 28, 10);
+  m.args[1] = 1024;
+  check(m, "ghi");
+  assert(reads == 3);
   m.args[1] = 511;
   check(m, 0);
   m.args[1] = 512;

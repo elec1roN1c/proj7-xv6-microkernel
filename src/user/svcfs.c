@@ -344,13 +344,14 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
 }
 
 struct fat_layout {
-  uint spc, reserved, data, clusters;
+  uint spc, reserved, data, clusters, epoch;
 };
 
 static int
 fat_layout_load(struct fat_layout *fs)
 {
-  if(fs_read_block(0, block.data, FAT32DEV) < 0)
+  int epoch = fs_read_block(0, block.data, FAT32DEV);
+  if(epoch < 0)
     return -1;
   uint spc = block.data[13], reserved = disk_u16(14), copies = block.data[16];
   uint total = disk_u32(32), sectors = disk_u32(36);
@@ -366,7 +367,7 @@ fat_layout_load(struct fat_layout *fs)
   uint clusters = (total - data) / spc;
   if(!clusters || (uint64)sectors * 512 < (clusters + 2) * 4)
     return -1;
-  *fs = (struct fat_layout){spc, reserved, data, clusters};
+  *fs = (struct fat_layout){spc, reserved, data, clusters, epoch};
   return 0;
 }
 
@@ -412,46 +413,55 @@ fat_candidate(struct fat_layout *fs)
   return 0;
 }
 
+// A cursor remembers a cluster actually read from this chain. Appends
+// preserve that prefix. Truncate, unlink and mount invalidate the epoch.
+// A proposal that may be rejected by the allocator is never cached.
+static uint
+fat_walk(struct fat_layout *fs, uint64 first, uint64 offset, int grow)
+{
+  static struct cursor {
+    uint first, epoch, index, cluster;
+  } cursors[16];
+  if(first < 2 || offset >= (uint64)FAT32_BLOCKS * BSIZE ||
+     fat_layout_load(fs) < 0 || first - 2 >= fs->clusters)
+    return 0;
+  uint index = offset / 512 / fs->spc;
+  if(index >= fs->clusters)
+    return 0;
+  struct cursor *c = &cursors[first % 16];
+  if(!fs->epoch || c->epoch != fs->epoch || c->first != first || c->index > index)
+    *c = (struct cursor){first, fs->epoch, 0, first};
+  uint loaded = FAT32_BLOCKS;
+  while(c->index < index){
+    uint next;
+    int rc = fat_next(fs, c->cluster, &loaded, &next);
+    if(rc < 0 || next == first)
+      return 0;
+    if(rc == 0)
+      return grow ? fat_candidate(fs) : 0;
+    c->cluster = next;
+    c->index++;
+  }
+  return c->cluster;
+}
+
 static uint
 fat_write_target(uint64 first, uint64 offset)
 {
   struct fat_layout fs;
-  if(first < 2 || offset >= (uint64)FAT32_BLOCKS * BSIZE ||
-     fat_layout_load(&fs) < 0 || first - 2 >= fs.clusters)
-    return 0;
-  uint index = offset / 512 / fs.spc;
-  if(index >= fs.clusters)
-    return 0;
-  uint cluster = first, loaded = FAT32_BLOCKS;
-  for(uint i = 0; i < index; i++){
-    int rc = fat_next(&fs, cluster, &loaded, &cluster);
-    if(rc < 0 || cluster == first)
-      return 0;
-    if(rc == 0)
-      return fat_candidate(&fs);
-  }
-  return cluster;
+  return fat_walk(&fs, first, offset, 1);
 }
 
-// The caller holds the file lock, clips at EOF and supplies the file's
-// first cluster. Do not retain FAT entries across writes or remounts.
 static int
 map_fat32(struct ipc_msg *request, uint *position)
 {
   struct fat_layout fs;
-  uint64 first = request->args[0], offset = request->args[1], len = request->args[2];
-  if(request->args[3] != FAT32DEV || first < 2 ||
-     offset >= (uint64)FAT32_BLOCKS * BSIZE || !len || len > 512 - offset % 512 ||
-     fat_layout_load(&fs) < 0)
+  uint64 offset = request->args[1], len = request->args[2];
+  if(request->args[3] != FAT32DEV || !len || len > 512 - offset % 512)
     return -1;
-  uint index = offset / 512 / fs.spc;
-  if(first - 2 >= fs.clusters || index >= fs.clusters)
+  uint cluster = fat_walk(&fs, request->args[0], offset, 0);
+  if(!cluster)
     return -1;
-  uint cluster = first, loaded = FAT32_BLOCKS;
-  for(uint i = 0; i < index; i++){
-    if(fat_next(&fs, cluster, &loaded, &cluster) != 1 || cluster == first)
-      return -1;
-  }
   *position = (fs.data + (cluster - 2) * fs.spc) * 512 + offset % (fs.spc * 512);
   return 0;
 }
