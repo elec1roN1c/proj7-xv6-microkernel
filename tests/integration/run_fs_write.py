@@ -95,12 +95,13 @@ def check_extra_window(output, before):
     write = one([e for e in events if enter.line < e.line < leave.line and
                  e.matches("recv", op=WRITE, fs=old, app=app, off=4, len=4)], "tail WRITE")
     rid = write.fields["id"]
+    inode = begin.fields["ino"]
     receipt_result = -2 if before else 4
     steps = (
-        [("recv", WRITE, old, 0), ("cut-before", WRITE, old, 0),
+        [("recv", WRITE, old, inode), ("cut-before", WRITE, old, inode),
          ("recv", STATUS, new, 0), ("reply", STATUS, new, -2)]
         if before else
-        [("recv", WRITE, old, 0), ("reply", WRITE, old, 4),
+        [("recv", WRITE, old, inode), ("reply", WRITE, old, 4),
          ("recv", ACK, old, 4), ("cut-ack", ACK, old, 4)]
     )
     steps += [("recv", ACK, new, receipt_result), ("reply", ACK, new, receipt_result)]
@@ -114,7 +115,7 @@ def check_extra_window(output, before):
     require(cut.line < restart.line < messages[-2].line < leave.line < end.line, "incorrect recovery order")
     offset = 4 if before else 8
     alias = one([e for e in events if e.line > end.line and
-                 e.matches("recv", op=WRITE, app=app, fs=new, off=offset, len=1)], "alias WRITE")
+                 e.matches("recv", op=WRITE, app=app, fs=new, off=offset, len=1, result=inode)], "alias WRITE")
     alias_id = alias.fields["id"]
     require(alias_id > rid and alias_id >> 32 == rid >> 32, "alias did not share the open identity")
     alias_events = [e for e in events if e.fields.get("id") == alias_id and e.fields.get("op") == WRITE]

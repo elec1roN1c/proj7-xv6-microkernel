@@ -60,7 +60,12 @@ def audit(case, window):
     # Earlier archives predate token logging. A new trace must carry both
     # tokens, so a single missing field never falls back to the old format.
     suffix = r" token=(\d+)" if " token=" in log else ""
-    op, result = (17924 if window == "ack" else 17922), (0 if window == "before" else 4)
+    # Older recordings sent zero. A new recording must carry the same
+    # fstat identity on the original receive, a pre-commit cut and the alias.
+    origins = re.findall(r"^fswtrace: recv fs=\d+ app=\d+ op=17922 id=\d+ off=4 len=4 result=(\d+)\b", log, re.M)
+    require(len(origins) == 1, f"{case}: expected one original WRITE")
+    arg = int(origins[0])
+    op, result = (17924 if window == "ack" else 17922), (arg if window == "before" else 4)
     matches = re.findall(rf"^fswtrace: {cut_kind} fs=(\d+) app=(\d+) op={op} id=(\d+) off=4 len=4 result={result}{suffix}$",
                          log, re.M)
     require(len(matches) == 1, f"{case}: expected one cut")
@@ -68,8 +73,9 @@ def audit(case, window):
     begin = re.search(rf"^fswcheck: begin pid={app} fs={old} ino=(\d+)$", log, re.M)
     require(begin is not None, f"{case}: missing fixture inode")
     inode = int(begin[1])
+    require(arg in (0, inode), f"{case}: wrong WRITE inode")
     offset = 4 if window == "before" else 8
-    aliases = re.findall(rf"^fswtrace: recv fs=(\d+) app={app} op=17922 id=(\d+) off={offset} len=1 result=0{suffix}$",
+    aliases = re.findall(rf"^fswtrace: recv fs=(\d+) app={app} op=17922 id=(\d+) off={offset} len=1 result={arg}{suffix}$",
                          log, re.M)
     require(len(aliases) == 1, f"{case}: expected one alias WRITE")
     new, alias, *alias_token = map(int, aliases[0])

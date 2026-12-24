@@ -29,13 +29,13 @@ def fixture_read(kind, fs):
 ENTER = f"fswtrace: enter app={APP} fs={OLD}"
 LEAVE = f"fswtrace: leave app={APP} fs={NEW} result=4"
 SUPERVISE = "fswtrace: restart supervisor=3 role=4"
-TAIL = ipc("recv", WRITE)
+TAIL = ipc("recv", WRITE, result=INODE)
 CUT = ipc("cut", WRITE, result=4)
 QUERY = ipc("recv", STATUS, fs=NEW)
 CONFIRMED = ipc("reply", STATUS, fs=NEW, result=4)
 RECEIVED_ACK = ipc("recv", ACK, fs=NEW, result=4)
 ACKED = ipc("reply", ACK, fs=NEW, result=4)
-ALIAS = ipc("recv", WRITE, fs=NEW, rid=RID+1, off=8, n=1)
+ALIAS = ipc("recv", WRITE, fs=NEW, rid=RID+1, off=8, n=1, result=INODE)
 ALIAS_WRITTEN = ipc("reply", WRITE, fs=NEW, rid=RID+1, off=8, n=1, result=1)
 
 RECOVERY = [fixture_read("recv", OLD), begin(OLD), ENTER, TAIL, CUT, QUERY, SUPERVISE, CONFIRMED,

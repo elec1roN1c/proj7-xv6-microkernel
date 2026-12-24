@@ -93,7 +93,7 @@ def reboot(arch, normal, image, case, name, expected):
     return disk
 
 
-def trace(log, target, window, pids, shared):
+def trace(log, target, window, pids, shared, inodes):
     """Match every service exchange, including the missing delivery and retry."""
     queued, = re.findall(r"^pair queued (\d+) (\d+) (\d+)$", log, re.M)
     waiting, ticket, serving = map(int, queued)
@@ -129,7 +129,7 @@ def trace(log, target, window, pids, shared):
                 require(lines.pop(0) == f"pair exit {old}", f"wrong exit at {stop}")
                 fs = new
 
-        rpc(WRITE, 0, size, cut if cut != "ack" else None)
+        rpc(WRITE, inodes[lane], size, cut if cut != "ack" else None)
         if cut in ("before", "commit"):
             rpc(STATUS, 0, decision)
         if cut == "ack":
@@ -155,7 +155,7 @@ def audit(arch, normal, case, mode, target, window, log):
     require(0 < min(pids) and pids[0] != pids[1] and (inodes[0] == inodes[1]) == shared, start)
     require("FAIL" not in log and log.endswith("pair offsets PASS\n$ "), case)
     if target:
-        order = trace(log, target, window, pids, shared)
+        order = trace(log, target, window, pids, shared, inodes)
     else:
         # The control has no observation hooks. The unequal lengths identify the last writer.
         with (case / "disk.img").open("rb") as f:

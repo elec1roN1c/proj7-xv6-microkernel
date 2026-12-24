@@ -91,7 +91,7 @@ def check_trace(output):
                 "unexpected service change without target dispatch")
         return False
     write = inside[0]
-    require(write.matches("recv", fs=old, op=WRITE, off=4, len=4),
+    require(write.matches("recv", fs=old, op=WRITE, off=4, len=4, result=inode),
             f"unexpected dispatch in target syscall: {write.fields}")
     rid = write.fields["id"]
     require(rid >> 32 > 0 and rid & 0xffffffff, f"invalid WRITE id {rid}")
@@ -115,6 +115,7 @@ def check_trace(output):
     check_restart(events, cut, app, old, new)
     alias = one([e for e in events if e.matches("recv", app=app, op=WRITE, off=8, len=1)], "alias WRITE")
     require(alias.line > end.line and alias.line > messages[-1].line and alias.fields["fs"] == new and
+            alias.fields["result"] == inode and
             alias.fields["id"] > rid and alias.fields["id"] >> 32 == rid >> 32, "invalid alias WRITE")
     alias_io = [e for e in events if e.kind in ("recv", "reply") and
                 e.fields["id"] == alias.fields["id"] and e.fields["op"] == WRITE]
