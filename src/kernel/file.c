@@ -199,15 +199,29 @@ filestat(struct file *f, uint64 addr)
 int
 read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
 {
-  char data[BSIZE];
-  if(ip->type != T_FILE || (ip->fstype == FS_FAT32 && ip->dev != FAT32DEV) ||
+  union {
+    char data[BSIZE];
+    struct dirent entry;
+  } reply;
+  int dir = ip->type == T_DIR && user_dst;
+  int translated = dir && ip->fstype != FS_XV6;
+  if((ip->type != T_FILE && !dir) ||
+     (ip->fstype == FS_XV6 && ip->dev != ROOTDEV) ||
+     (ip->fstype == FS_FAT32 && ip->dev != FAT32DEV) ||
      (ip->fstype == FS_EXT2 && ip->dev != EXT2DEV) ||
      (ip->fstype != FS_XV6 && ip->fstype != FS_EXT2 && ip->fstype != FS_FAT32))
     return -1;
-  if(off > ip->size || off + n < off)
-    return 0;
-  if(n > ip->size - off)
-    n = ip->size - off;
+  if(translated){
+    // Directory size on disk does not describe the translated stream.
+    if(n < sizeof(struct dirent) || off % sizeof(struct dirent))
+      return 0;
+    n = sizeof(struct dirent);
+  } else {
+    if(off > ip->size || off + n < off)
+      return 0;
+    if(n > ip->size - off)
+      n = ip->size - off;
+  }
 
   for(uint done = 0; done < n;){
     uint offset = off + done;
@@ -220,7 +234,12 @@ read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
     if(pid < 0)
       return -1;
     struct ipc_msg msg = { .op = SVC_FS_READ_INODE, .args = { ip->inum, offset, chunk } };
-    if(ip->fstype == FS_EXT2){
+    if(dir){
+      msg.op = SVC_FS_READ_DIR;
+      if(ip->fstype == FS_FAT32)
+        msg.args[0] = ip->addrs[0];
+      msg.args[3] = ip->dev;
+    } else if(ip->fstype == FS_EXT2){
       msg.op = SVC_FS_READ_EXT2_LOGICAL;
       msg.args[3] = ip->dev;
     } else if(ip->fstype == FS_FAT32){
@@ -233,14 +252,17 @@ read_service_file(struct inode *ip, int user_dst, uint64 addr, uint off, uint n)
       msg.args[3] = ip->dev;
     }
     struct ipc_msg request = msg;
-    if(kipc_call_buf(pid, &msg, data, chunk, IPC_FROM_SERVER) < 0){
+    if(kipc_call_buf(pid, &msg, reply.data, chunk, IPC_FROM_SERVER) < 0){
       if(svc_lookup(SVC_FS) != pid)
         continue; // A read can be replayed after the service is replaced.
       return -1;
     }
     if(msg.sender != pid || msg.op != request.op ||
-       memcmp(msg.args, request.args, sizeof(request.args)) != 0 ||
-       either_copyout(user_dst, addr + done, data, chunk) < 0)
+       memcmp(msg.args, request.args, sizeof(request.args)) != 0)
+      return -1;
+    if(translated && !reply.entry.name[0])
+      return 0;
+    if(either_copyout(user_dst, addr + done, reply.data, chunk) < 0)
       return -1;
     done += chunk;
   }
@@ -268,19 +290,13 @@ fileread(struct file *f, uint64 addr, int n)
   } else if(f->type == FD_INODE){
     // A root write in svcfs may wait for log operations that need a
     // mounted inode. Acquire the shared gate before locking the inode.
-    int service_dev = f->ip->dev == ROOTDEV || f->ip->dev == EXT2DEV || f->ip->dev == FAT32DEV;
-    if(service_dev)
-      root_io_enter(0);
+    root_io_enter(0);
     ilock(f->ip);
-    if(service_dev && f->ip->type == T_FILE)
-      r = read_service_file(f->ip, 1, addr, f->off, n);
-    else
-      r = vfs_readi(f->ip, 1, addr, f->off, n);
+    r = read_service_file(f->ip, 1, addr, f->off, n);
     if(r > 0)
       f->off += r;
     iunlock(f->ip);
-    if(service_dev)
-      root_io_leave(0);
+    root_io_leave(0);
   } else {
     panic("fileread");
   }

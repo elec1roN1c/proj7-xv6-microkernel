@@ -122,7 +122,8 @@ read_request(struct ipc_msg *request)
   if(offset >= MAXFILE * BSIZE || !len || len > BSIZE - offset % BSIZE)
     return -1;
   struct dinode *inode = root_inode(request->args[0]);
-  if(!inode || inode->type != T_FILE || offset + len > inode->size ||
+  int type = request->op == SVC_FS_READ_DIR ? T_DIR : T_FILE;
+  if(!inode || inode->type != type || offset + len > inode->size ||
      root_fetch(inode->addrs, offset / BSIZE) < 0)
     return -1;
   return ipc_data(request, block.data + offset % BSIZE, len);
@@ -272,24 +273,22 @@ map_ext2(struct ipc_msg *request, uint *position)
   return 0;
 }
 
-// Resolve one component under the caller's directory lock. An exact
-// short name anywhere in the directory beats the first truncated alias.
+// A named lookup prefers an exact match over a truncated alias. Directory
+// reads instead select a live entry by ordinal under the same parent lock.
 static int
-lookup_ext2(struct ipc_msg *request, char *name)
+scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
 {
   uint blocks, bitmap, refs[NDIRECT + 2];
   if(!request->args[0])
     return -1;
-  uint len = 0;
-  while(len < DIRSIZ && name[len])
+  uint len = 0, seen = 0;
+  while(name && len < DIRSIZ && name[len])
     len++;
-  if(!len)
-    return -1;
   int base = ext2_inode(request->args[0], 0x4000, &blocks, &bitmap);
   if(base < 0)
     return -1;
   uint size = disk_u32(base + 4);
-  if(size != request->args[1] || size % BSIZE || size / BSIZE > blocks)
+  if((name && size != request->args[1]) || size % BSIZE || size / BSIZE > blocks)
     return -1;
   for(uint i = 0; i < NDIRECT + 2; i++)
     refs[i] = disk_u32(base + 40 + 4 * i);
@@ -307,7 +306,16 @@ lookup_ext2(struct ipc_msg *request, char *name)
       uint ino = disk_u32(pos), span = disk_u16(pos + 4), n = block.data[pos + 6];
       if(span < 8 || span % 4 || span > BSIZE - pos || n > span - 8)
         return -1;
-      if(ino && (n == len || (len == DIRSIZ && n > len))){
+      if(ino && out){
+        if(seen++ == request->args[1] / sizeof(*out)){
+          if(!n || !block.data[pos + 8])
+            return -1;
+          out->inum = ino;
+          for(uint j = 0; j < n && j < DIRSIZ; j++)
+            out->name[j] = block.data[pos + 8 + j];
+          return 0;
+        }
+      } else if(ino && (n == len || (len == DIRSIZ && n > len))){
         uint j = 0;
         while(j < len && block.data[pos + 8 + j] == (uchar)name[j])
           j++;
@@ -321,7 +329,8 @@ lookup_ext2(struct ipc_msg *request, char *name)
       pos += span;
     }
   }
-  request->args[3] = alias;
+  if(name)
+    request->args[3] = alias;
   return 0;
 }
 
@@ -392,19 +401,37 @@ map_fat32(struct ipc_msg *request, uint *position)
   return 0;
 }
 
+// Moved from the BUAA FAT32 backend (BSD-2-Clause).
+static void
+fat32_name_from83(struct fat32_dirent *de, char *name)
+{
+  int i, n;
+
+  n = 0;
+  for(i = 0; i < 8 && de->name[i] != ' '; i++)
+    name[n++] = fat32_tolower(de->name[i]);
+  if(de->name[8] != ' '){
+    name[n++] = '.';
+    for(i = 8; i < 11 && de->name[i] != ' '; i++)
+      name[n++] = fat32_tolower(de->name[i]);
+  }
+  name[n] = 0;
+}
+
 static int
-lookup_fat32(struct ipc_msg *request, char *name)
+scan_fat32(struct ipc_msg *request, char *name, struct dirent *out)
 {
   struct fat_layout fs;
   struct fat32_lfn st = {0};
   char lname[DIRSIZ];
   uchar shortname[11];
   uint64 first = request->args[0];
-  if(first < 2 || request->args[1] ||
+  if(first < 2 || (name && request->args[1]) ||
      fat_layout_load(&fs) < 0 || first - 2 >= fs.clusters)
     return -1;
-  int shortok = fat32_name83(name, shortname) == 0;
-  int len = fat32_namelen(name), llen;
+  uint seen = 0;
+  int shortok = name && fat32_name83(name, shortname) == 0;
+  int len = name ? fat32_namelen(name) : 0, llen;
   uint cluster = first;
   for(uint i = 0; i < fs.clusters; i++){
     uint start = (fs.data + (cluster - 2) * fs.spc) * 512;
@@ -422,6 +449,18 @@ lookup_fat32(struct ipc_msg *request, char *name)
         if(!fat32_is_valid_entry(de)){
           fat32_lfn_reset(&st);
           continue;
+        }
+        if(out){
+          int longname = fat32_lfn_take(&st, de, lname, &llen);
+          if(seen++ != request->args[1] / sizeof(*out))
+            continue;
+          out->inum = fat32_first_cluster(de);
+          if(longname){
+            for(int k = 0; k < llen && k < DIRSIZ; k++)
+              out->name[k] = lname[k];
+          } else
+            fat32_name_from83(de, out->name);
+          return out->name[0] ? 0 : -1;
         }
         uint64 result = ((uint64)fat32_first_cluster(de) << 32) | (pos + j);
         // A later exact short name takes priority over the first LFN match.
@@ -450,6 +489,22 @@ lookup_fat32(struct ipc_msg *request, char *name)
       return -1;
   }
   return -1;
+}
+
+static int
+read_directory(struct ipc_msg *request)
+{
+  uint64 dev = request->args[3];
+  if(dev == ROOTDEV)
+    return read_request(request);
+  struct dirent de = {0};
+  if(request->args[1] % sizeof(de) || request->args[2] != sizeof(de))
+    return -1;
+  int rc = dev == EXT2DEV ? scan_ext2(request, 0, &de) :
+           dev == FAT32DEV ? scan_fat32(request, 0, &de) : -1;
+  if(rc < 0)
+    return -1;
+  return ipc_data(request, &de, sizeof(de));
 }
 
 static int
@@ -501,7 +556,7 @@ lookup_request(struct ipc_msg *m, uint dev)
 
   m->args[1] = (uint)stamp;
   int rc = dev == ROOTDEV ? lookup_root(m, name) :
-           dev == EXT2DEV ? lookup_ext2(m, name) : lookup_fat32(m, name);
+           dev == EXT2DEV ? scan_ext2(m, name, 0) : scan_fat32(m, name, 0);
   m->args[1] = stamp;
   if(rc == 0 && (stamp >> 32) && m->args[3])
     *e = (struct entry){ parent, stamp, lo, hi, m->args[3] };
@@ -521,6 +576,9 @@ main(void)
       request.op = IPC_OP_ERROR;
     else if(request.op == SVC_FS_READ_INODE){
       if(read_request(&request) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_READ_DIR){
+      if(read_directory(&request) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_LOOKUP_XV6){
       if(lookup_request(&request, ROOTDEV) < 0)

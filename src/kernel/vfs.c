@@ -52,7 +52,6 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
 }
 
 static struct inode_ops xv6_inode_ops = {
-  .read = readi,
   .write = writei,
   .stat = stati,
   .trunc = itrunc,
@@ -476,14 +475,6 @@ vfs_link(struct inode *ip, struct inode *dp, char *name)
   if(ip->fstype != dp->fstype || ip->dev != dp->dev)
     return -1;
   return ip->ops->link(ip, dp, name);
-}
-
-int
-vfs_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
-{
-  if(ip == 0 || ip->ops == 0 || ip->ops->read == 0)
-    return -1;
-  return ip->ops->read(ip, user_dst, dst, off, n);
 }
 
 int

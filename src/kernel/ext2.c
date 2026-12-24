@@ -1016,70 +1016,6 @@ ext2_file_read_block(struct inode *ip, uint off, uint *block)
 }
 
 static int
-ext2_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
-{
-  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
-  struct dirent xde;
-  uchar buf[BSIZE];
-  struct ext2_dirent *de;
-  uint tot, m, bno, want, seen, pos;
-
-  if(ip->type == T_DIR){
-    if(n < sizeof(xde) || off % sizeof(xde) != 0)
-      return 0;
-    want = off / sizeof(xde);
-    seen = 0;
-    for(off = 0; off < ip->size; off += fs->block_size){
-      bno = ext2_bmap(ip, off / fs->block_size, 0);
-      if(bno == 0)
-        continue;
-      if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
-                          buf, fs->block_size) < 0)
-        return -1;
-      for(pos = 0; pos < fs->block_size; ){
-        de = (struct ext2_dirent*)(buf + pos);
-        if(de->rec_len < 8 || pos + de->rec_len > fs->block_size)
-          break;
-        if(de->inode != 0){
-          if(seen++ == want){
-            memset(&xde, 0, sizeof(xde));
-            xde.inum = de->inode;
-            // Names longer than DIRSIZ are shown truncated; they can
-            // still be looked up through the alias rule in ext2_lookup.
-            memmove(xde.name, de->name, ext2_min(de->name_len, DIRSIZ));
-            if(either_copyout(user_dst, dst, (char*)&xde, sizeof(xde)) < 0)
-              return -1;
-            return sizeof(xde);
-          }
-        }
-        pos += de->rec_len;
-      }
-    }
-    return 0;
-  }
-
-  if(off > ip->size || off + n < off)
-    return 0;
-  if(off + n > ip->size)
-    n = ip->size - off;
-
-  for(tot = 0; tot < n; tot += m, off += m, dst += m){
-    bno = ext2_bmap(ip, off / fs->block_size, 0);
-    m = ext2_min(n - tot, fs->block_size - off % fs->block_size);
-    if(bno == 0){
-      memset(buf, 0, fs->block_size);
-    } else if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
-                               buf, fs->block_size) < 0){
-      return -1;
-    }
-    if(either_copyout(user_dst, dst, buf + off % fs->block_size, m) < 0)
-      return -1;
-  }
-
-  return tot;
-}
-
-static int
 ext2_writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
 {
   struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
@@ -1274,7 +1210,6 @@ ext2_unmount(struct mount *mnt)
 }
 
 static struct inode_ops ext2_inode_ops = {
-  .read = ext2_readi,
   .write = ext2_writei,
   .stat = ext2_stati,
   .trunc = ext2_itrunc,

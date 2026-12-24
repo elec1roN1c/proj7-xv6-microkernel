@@ -46,4 +46,8 @@
 #define SVC_FS_LOOKUP_XV6 8
 #define SVC_FS_READ_FAT32_LOGICAL 5 // args: first cluster, byte offset, length, FAT32DEV
 
+// Parent inode (FAT first cluster), byte offset, size, device. Root reads
+// return raw bytes. Mounted volumes return one xv6 dirent, all zero at EOF.
+#define SVC_FS_READ_DIR 9
+
 #endif
