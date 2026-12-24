@@ -420,11 +420,23 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
 }
 
 static int
+fat32_remove_entry(struct fat32_fs *fs, uint entry_off)
+{
+  struct fat32_dirent de;
+
+  if(!entry_off || fat32_read_entry(fs, entry_off, &de) < 0)
+    return -1;
+  de.name[0] = 0xe5;
+  return fat32_write_entry(fs, entry_off, &de);
+}
+
+static int
 fat32_find_free_entry(struct inode *dp, uint *entry_off)
 {
   struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
   struct fat32_dirent de;
   uint clus, next, pos, off, newclus;
+  uint fragments[20], used = 0;
 
   clus = dp->addrs[0];
   while(clus >= 2){
@@ -433,9 +445,20 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
       if(fat32_read_entry(fs, off, &de) < 0)
         return -1;
       if(de.name[0] == 0x00 || de.name[0] == 0xe5){
-        *entry_off = off;
+        // A matching 8.3 checksum could resurrect a deleted long name.
+        // Only this run, immediately preceding a free slot, is orphaned.
+        for(uint i = 0; i < used; i++)
+          if(fat32_remove_entry(fs, fragments[i]) < 0)
+            return -1;
+        *entry_off = used ? fragments[0] : off;
         return 0;
       }
+      if((de.attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN){
+        if(used == 20)
+          return -1;
+        fragments[used++] = off;
+      } else
+        used = 0;
     }
     if(fat32_read_fat(fs, clus, &next) < 0)
       return -1;
@@ -453,17 +476,6 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
   }
   *entry_off = fat32_clus_offset(fs, newclus);
   return 0;
-}
-
-static int
-fat32_remove_entry(struct fat32_fs *fs, uint entry_off)
-{
-  struct fat32_dirent de;
-
-  if(!entry_off || fat32_read_entry(fs, entry_off, &de) < 0)
-    return -1;
-  de.name[0] = 0xe5;
-  return fat32_write_entry(fs, entry_off, &de);
 }
 
 static int

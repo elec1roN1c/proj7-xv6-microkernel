@@ -51,6 +51,24 @@ reuse(int dev, int cold)
   expect(open(path, O_RDONLY), "second");
 }
 
+static void
+longname(int cold)
+{
+  char *name = "/fat/longfilename.txt", *alias = "/fat/longfi~1.txt";
+  if(!cold){
+    retained(name);
+    check(!unlink(alias) && open(name, O_RDONLY) < 0, "delete alias");
+    int fd = open(alias, O_CREATE | O_RDWR);
+    check(fd >= 0 && write(fd, "second", 6) == 6 && !close(fd), "reuse alias");
+  }
+  expect(open(alias, O_RDONLY), "second");
+  check(open(name, O_RDONLY) < 0, "old long name revived");
+  int fd = open("/fat/ShortLong.txt", O_RDONLY);
+  char text[14];
+  check(fd >= 0 && read(fd, text, sizeof(text)) == 13 &&
+        !memcmp(text, "fat32-lfn-ok\n", 13) && !close(fd), "neighbor long name");
+}
+
 // A child removes and recreates the pathname while both processes hold
 // the old cwd. New names must not disappear into the detached directory.
 static void
@@ -116,6 +134,8 @@ main(int argc, char **argv)
   }
   if(!strcmp(argv[2], "cold")){
     reuse(dev, 1);
+    if(dev == 3)
+      longname(1);
     check(open(dir, O_RDONLY) == -1, "reappeared");
     retained(dev == 1 ? "/" : dev == 2 ? "/mnt" : "/fat");
     printf("namespace %d cold PASS\n", dev);
@@ -169,6 +189,8 @@ main(int argc, char **argv)
   if(dev != 1)
     check(unlink(dev == 2 ? "/mnt" : "/fat") == -1, "mountpoint");
   reuse(dev, 0);
+  if(dev == 3)
+    longname(0);
   if(!fault)
     detached(dev, dir);
   printf("namespace %d %s PASS\n", dev, argv[2]);
