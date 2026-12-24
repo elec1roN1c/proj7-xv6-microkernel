@@ -62,7 +62,8 @@ def check_service_status(output, expected_result=4):
     require(query.line < witness.line < response.line < end.line and
             witness.matches("status-read", dev=1, block=1, rc=0, fs=end.fields["fs"]) and
             1 << 63 <= witness.fields["token"] < 1 << 64 and
-            all(query.fields[k] == witness.fields[k] == response.fields[k] for k in ("app", "fs", "id")),
+            all(query.fields.get(k) == witness.fields[k] == response.fields.get(k)
+                for k in ("app", "fs", "id", "token")),
             "missing or misattributed user-space receipt decision")
 
 

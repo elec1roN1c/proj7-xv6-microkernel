@@ -2,7 +2,7 @@
 
 import unittest
 
-from fs_write_trace import ACK, READ_INODE, STATUS, WRITE, check_read_control, check_read_isolation, check_trace
+from fs_write_trace import ACK, READ_INODE, STATUS, WRITE, check_read_control, check_read_isolation, check_service_status, check_trace
 
 
 APP, OLD, NEW, INODE = 7, 5, 9, 44
@@ -55,6 +55,18 @@ ISOLATION = CONTROL[:2] + WINDOW + CONTROL[2:]
 
 
 class WriteTraceTests(unittest.TestCase):
+    def test_user_receipt_decision(self):
+        tag = f" token={(1 << 63) + 17}"
+        read = f"fswtrace: status-read fs={NEW} app={APP} id={RID} dev=1 block=1 rc=0" + tag
+        lines = [begin(OLD), QUERY + tag, read, CONFIRMED + tag, end(NEW)]
+        check_service_status("\n".join(lines))
+        for wrong in ("", read + "\n" + read, read.replace("dev=1", "dev=2"),
+                      read.replace("block=1", "block=2"), read.replace("rc=0", "rc=-1"),
+                      read.replace(tag, " token=3"), read.replace(tag, f" token={(1 << 63) + 18}"),
+                      read.replace(f"fs={NEW}", f"fs={OLD}"), read.replace(f"id={RID}", "id=2")):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                check_service_status("\n".join(lines).replace(read, wrong))
+
     def test_other_app_and_late_ack_do_not_look_like_replays(self):
         lines = RECOVERY.copy()
         lines.insert(lines.index(QUERY), ipc("recv", WRITE, app=27, rid=(2 << 32) + 2))

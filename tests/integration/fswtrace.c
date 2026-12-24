@@ -147,9 +147,9 @@ __wrap_sys_write(void)
 static void
 trace(char *action, struct ipc_msg *msg)
 {
-  printf("fswtrace: %s fs=%d app=%d op=%d id=%lu off=%lu len=%lu result=%ld\n",
+  printf("fswtrace: %s fs=%d app=%d op=%d id=%lu off=%lu len=%lu result=%ld token=%lu\n",
          action, myproc()->pid, msg->sender, msg->op, msg->args[0], msg->args[1],
-         msg->args[2], (long)msg->args[3]);
+         msg->args[2], (long)msg->args[3], msg->token);
 }
 
 static int

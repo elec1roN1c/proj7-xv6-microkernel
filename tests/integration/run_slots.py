@@ -185,11 +185,11 @@ def main():
         # state or receipt is modified by the injection itself.
         svc = work / "src/user/svcfs.c"
         text = svc.read_text()
-        line = "int result = fs_write_request(&request);"
+        line = "int result = request.op == SVC_FILE_STATUS"
         require(text.count(line) == 1, "unexpected svcfs dispatch")
         svc.write_text(text.replace(line, """static int acks;
       int drop = request.op == SVC_FILE_ACK && (++acks <= 2 || acks == 4);
-      int result = drop ? SVC_RESULT_UNKNOWN : fs_write_request(&request);"""))
+      int result = drop ? SVC_RESULT_UNKNOWN : request.op == SVC_FILE_STATUS"""))
         with (out / "build.log").open("ab") as log:
             subprocess.run(make + ["kernel/kernel-journal-recovery"], cwd=work / "src",
                            stdout=log, stderr=subprocess.STDOUT, check=True)
