@@ -27,7 +27,10 @@ sys_mount(void)
     return -1;
   argint(2, &dev);
 
-  return vfs_mount(fstype, path, dev);
+  root_io_enter(0);
+  int rc = vfs_mount(fstype, path, dev);
+  root_io_leave(0);
+  return rc;
 }
 
 uint64
@@ -37,7 +40,10 @@ sys_umount(void)
 
   if(argstr(0, path, MAXPATH) < 0)
     return -1;
-  return vfs_umount(path);
+  root_io_enter(0);
+  int rc = vfs_umount(path);
+  root_io_leave(0);
+  return rc;
 }
 
 // Fetch the nth word-sized system call argument as a file descriptor
@@ -143,6 +149,22 @@ sys_fstat(void)
   return filestat(f, st);
 }
 
+// A path walk can wait for svcfs. Enter before reserving log space so a
+// pending service mutation can always acquire the exclusive transaction.
+static void
+begin_path(void)
+{
+  root_io_enter(0);
+  begin_op();
+}
+
+static void
+end_path(void)
+{
+  end_op();
+  root_io_leave(0);
+}
+
 // Create the path new as a link to the same inode as old.
 uint64
 sys_link(void)
@@ -154,22 +176,22 @@ sys_link(void)
   if(argstr(0, old, MAXPATH) < 0 || argstr(1, new, MAXPATH) < 0)
     return -1;
 
-  begin_op();
+  begin_path();
   if((ip = namei(old)) == 0){
-    end_op();
+    end_path();
     return -1;
   }
 
   if((dp = nameiparent(new, name)) == 0){
     iput(ip);
-    end_op();
+    end_path();
     return -1;
   }
   r = vfs_link(ip, dp, name);
   iput(dp);
   iput(ip);
 
-  end_op();
+  end_path();
   return r;
 }
 
@@ -200,9 +222,9 @@ sys_unlink(void)
   if(argstr(0, path, MAXPATH) < 0)
     return -1;
 
-  begin_op();
+  begin_path();
   if((dp = nameiparent(path, name)) == 0){
-    end_op();
+    end_path();
     return -1;
   }
 
@@ -217,7 +239,7 @@ sys_unlink(void)
     if(vfs_unlink(dp, name) < 0)
       goto bad;
     iunlockput(dp);
-    end_op();
+    end_path();
     return 0;
   }
 
@@ -251,13 +273,13 @@ sys_unlink(void)
   iupdate(ip);
   iunlockput(ip);
 
-  end_op();
+  end_path();
 
   return 0;
 
 bad:
   iunlockput(dp);
-  end_op();
+  end_path();
   return -1;
 }
 
@@ -362,8 +384,7 @@ sys_open(void)
   // commit. Take the gate before beginning a log operation or locking
   // the inode, so the service can finish its exclusive transaction.
   int modifying = (omode & (O_CREATE | O_TRUNC)) != 0;
-  if(modifying || omode == O_RDONLY)
-    root_io_enter(modifying);
+  root_io_enter(modifying);
   begin_op();
 
   if(omode & O_CREATE){
@@ -381,7 +402,7 @@ sys_open(void)
       goto out;
     ilock(ip);
   } else {
-    ip = omode == O_RDONLY ? namei_readonly(path) : namei(path);
+    ip = namei(path);
     if(!ip)
       goto out;
     ilock(ip);
@@ -421,8 +442,7 @@ sys_open(void)
   iunlock(ip);
 out:
   end_op();
-  if(modifying || omode == O_RDONLY)
-    root_io_leave(modifying);
+  root_io_leave(modifying);
   return fd;
 }
 
@@ -432,17 +452,17 @@ sys_mkdir(void)
   char path[MAXPATH];
   struct inode *ip;
 
-  begin_op();
+  begin_path();
   if(argstr(0, path, MAXPATH) < 0){
-    end_op();
+    end_path();
     return -1;
   }
   if((ip = create(path, T_DIR, 0, 0)) == 0){
-    end_op();
+    end_path();
     return -1;
   }
   iunlockput(ip);
-  end_op();
+  end_path();
   return 0;
 }
 
@@ -453,16 +473,16 @@ sys_mknod(void)
   char path[MAXPATH];
   int major, minor;
 
-  begin_op();
+  begin_path();
   argint(1, &major);
   argint(2, &minor);
   if((argstr(0, path, MAXPATH)) < 0 ||
      (ip = create(path, T_DEVICE, major, minor)) == 0){
-    end_op();
+    end_path();
     return -1;
   }
   iunlockput(ip);
-  end_op();
+  end_path();
   return 0;
 }
 
@@ -473,20 +493,20 @@ sys_chdir(void)
   struct inode *ip;
   struct proc *p = myproc();
   
-  begin_op();
+  begin_path();
   if(argstr(0, path, MAXPATH) < 0 || (ip = namei(path)) == 0){
-    end_op();
+    end_path();
     return -1;
   }
   ilock(ip);
   if(ip->type != T_DIR){
     iunlockput(ip);
-    end_op();
+    end_path();
     return -1;
   }
   iunlock(ip);
   iput(p->cwd);
-  end_op();
+  end_path();
   p->cwd = ip;
   return 0;
 }

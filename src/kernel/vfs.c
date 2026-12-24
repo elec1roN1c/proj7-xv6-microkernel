@@ -184,7 +184,7 @@ vfs_mount(char *fstype, char *path, int dev)
   // Resolve the final component in the parent we just found. Besides
   // avoiding a second path walk, this keeps parent and mp in one view.
   ilock(parent);
-  mp = vfs_lookup(parent, name);
+  mp = fs_path_child(parent, name);
   iunlock(parent);
   if(mp == 0){
     iput(parent);
@@ -291,7 +291,7 @@ vfs_umount(char *path)
     goto bad;
 
   ilock(parent);
-  mp = vfs_lookup(parent, name);
+  mp = fs_path_child(parent, name);
   iunlock(parent);
   if(mp == 0)
     goto bad;

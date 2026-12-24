@@ -778,12 +778,31 @@ fs_lookup_component(int op, uint parent, uint size, uint dev, char *name)
   return 0;
 }
 
+// With the parent locked, ask svcfs to select one ordinary component.
+// Dot aliases need VFS mount semantics. Create/unlink recheck the final
+// slot inside their own operation, without calling back into the service.
+struct inode*
+fs_path_child(struct inode *ip, char *name)
+{
+  if(!namecmp(name, ".") || !namecmp(name, ".."))
+    return vfs_lookup(ip, name);
+  if(ip->fstype == FS_XV6){
+    uint64 ino = fs_lookup_component(SVC_FS_LOOKUP_XV6, ip->inum, ip->size, ip->dev, name);
+    return ino && ino < sb.ninodes ? iget(ip->dev, ino) : 0;
+  }
+  if(ip->fstype == FS_EXT2)
+    return ext2_lookup_readonly(ip, name);
+  if(ip->fstype == FS_FAT32)
+    return fat32_lookup_readonly(ip, name);
+  return 0;
+}
+
 // Look up and return the inode for a path name.
 // If parent != 0, return the inode for the parent and copy the final
 // path element into name, which must have room for DIRSIZ bytes.
 // Must be called inside a transaction since it calls iput().
 static struct inode*
-namex(char *path, int nameiparent, char *name, int readonly)
+namex(char *path, int nameiparent, char *name)
 {
   struct inode *ip, *next, *root;
 
@@ -803,18 +822,7 @@ namex(char *path, int nameiparent, char *name, int readonly)
       iunlock(ip);
       return ip;
     }
-    // Keep dot components in VFS so ".." can cross a mount root.
-    if(!readonly || !namecmp(name, ".") || !namecmp(name, ".."))
-      next = vfs_lookup(ip, name);
-    else if(ip->fstype == FS_XV6){
-      uint64 ino = fs_lookup_component(SVC_FS_LOOKUP_XV6, ip->inum, ip->size, ip->dev, name);
-      next = ino && ino < sb.ninodes ? iget(ip->dev, ino) : 0;
-    } else if(ip->fstype == FS_EXT2)
-      next = ext2_lookup_readonly(ip, name);
-    else if(ip->fstype == FS_FAT32)
-      next = fat32_lookup_readonly(ip, name);
-    else
-      next = 0;
+    next = fs_path_child(ip, name);
     if(next == 0){
       iunlockput(ip);
       return 0;
@@ -837,20 +845,11 @@ struct inode*
 namei(char *path)
 {
   char name[DIRSIZ];
-  return namex(path, 0, name, 0);
-}
-
-// Only sys_open(O_RDONLY) enters with the shared I/O gate held.
-// Service-side create and boot-time lookups must never call back into svcfs.
-struct inode*
-namei_readonly(char *path)
-{
-  char name[DIRSIZ];
-  return namex(path, 0, name, 1);
+  return namex(path, 0, name);
 }
 
 struct inode*
 nameiparent(char *path, char *name)
 {
-  return namex(path, 1, name, 0);
+  return namex(path, 1, name);
 }
