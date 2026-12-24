@@ -13,7 +13,7 @@ static struct ipc_msg *delivered;
 static const char *payload;
 static int stop_writer, lose_ack;
 static uint64 last_ack;
-static int writes, ack_writes, exclusive, change_slot;
+static int writes, ack_writes, exclusive, change_slot, collisions;
 
 static void
 check(int ok, const char *message)
@@ -84,6 +84,10 @@ block_write_bytes(uint dev, uint off, uchar *src, uint n)
 int
 xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint size)
 {
+  if(collisions){
+    collisions--;
+    return FS_RESELECT;
+  }
   writes++;
   return size;
 }
@@ -336,12 +340,33 @@ test_dual(void)
 }
 #endif
 
+static void
+test_collision(void)
+{
+  struct inode ip = { .dev = ROOTDEV, .inum = 47, .fstype = FS_XV6, .type = T_FILE, .size = BSIZE };
+  struct file f = { .ip = &ip, .ref = 1, .off = BSIZE };
+  int before = writes;
+  collisions = 3;
+  check(fs_write_request(&f, (uint64)"x", 1) == -1 && collisions == 1 &&
+        f.write_serial == 2 && f.off == BSIZE && writes == before && f.ref == 1,
+        "collision must retry once, under a new ID, without advancing");
+  lose_ack = 2;
+  check(fs_write_request(&f, (uint64)"x", 1) == SVC_RESULT_UNKNOWN &&
+        f.write_serial == 3 && f.off == BSIZE && f.ref == 2 && writes == before,
+        "a forged negative ACK cannot enable a retry");
+  lose_ack = 0;
+  check(fs_write_request(&f, (uint64)"x", 1) == 1 &&
+        f.write_serial == 4 && f.off == BSIZE+1 && writes == before+1 && f.ref == 1,
+        "negative recovery must release the pin before resuming");
+}
+
 int
 main(int argc, char **argv)
 {
 #ifdef PROJ7_DUAL_RECEIPTS
   if(argc == 1 || argv[1][0] == 'd'){
     test_dual();
+    test_collision();
     return 0;
   }
 #endif
@@ -349,6 +374,7 @@ main(int argc, char **argv)
     test_receipt_classification();
   if(argc == 1 || argv[1][0] == 'c')
     test_cross_caller_recovery();
+  test_collision();
   puts("root write tests passed");
   return 0;
 }

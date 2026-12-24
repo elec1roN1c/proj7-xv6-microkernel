@@ -116,7 +116,7 @@ store_write(struct root_write *request, char *bytes, uint64 target)
 #endif
     written = xv6_commit_span(ip, request->offset, target, bytes, request->count);
   if(written != request->count)
-    return SVC_NOT_COMMITTED;
+    return written == FS_RESELECT ? FS_RESELECT : SVC_NOT_COMMITTED;
   struct receipt receipt = {
     .magic = RECEIPT_MAGIC, .state = RECEIPT_COMMITTED,
     .id = request->id, .inum = ip->inum, .offset = request->offset,
@@ -359,9 +359,11 @@ sys_fs_write_request(void)
                      ack_write(request, (long)msg.args[3]);
 
   acquire(&request_lock);
-  if(size)
+  if(size){
     request->written = result;
-  else if(result != SVC_RESULT_UNKNOWN)
+    if(result == FS_RESELECT)
+      result = SVC_NOT_COMMITTED;
+  } else if(result != SVC_RESULT_UNKNOWN)
     request->ack_applied = 1;
   if(peer){
     peer->written = result > 0 ? (int)peer->count : result;
@@ -616,16 +618,25 @@ fs_write_request(struct file *file, uint64 addr, int count)
     return SVC_RESULT_UNKNOWN;
   if(copyin(myproc()->pagetable, data, addr, count) < 0)
     return -1;
-  struct root_write *request = register_write(file, count, slot);
-  if(!request)
-    return -1;
-  uint64 peer = 0;
+  // A concurrent directory allocation may claim the proposed bit first.
+  // Retry once with a new ID only after a verified negative ACK. Neither a
+  // lost reply nor the service's untrusted result can cause a second write.
+  for(int attempt = 0; attempt < 2; attempt++){
+    struct root_write *request = register_write(file, count, slot);
+    if(!request)
+      return -1;
+    uint64 peer = 0;
 #ifdef PROJ7_PAIR_WRITES
-  request->partner = peer = join_next(request);
+    request->partner = peer = join_next(request);
 #endif
-  int result = exchange(request, SVC_FILE_WRITE, peer ? peer : file->ip->inum, data);
-  result = finish_write(request, result);
-  return result == SVC_NOT_COMMITTED ? -1 : result;
+    int result = exchange(request, SVC_FILE_WRITE, peer ? peer : file->ip->inum, data);
+    result = finish_write(request, result);
+    if(result != SVC_NOT_COMMITTED)
+      return result;
+    if(request->written != FS_RESELECT)
+      break;
+  }
+  return -1;
 }
 
 // The caller holds the writer gate. Retry only an undelivered request.
