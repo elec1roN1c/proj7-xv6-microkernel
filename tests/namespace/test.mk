@@ -11,3 +11,9 @@ $K/kernel-ns: $(OBJS) $K/nsprobe.o $(KERNEL_LD)
 UPROGS += user/_mixed
 fs.img: user/_mixed
 user/_mixed: private LDFLAGS += --strip-debug
+
+$K/claim.o: $(namespace_dir)claim.c $(ARCH_STAMP)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$K/kernel-claim: $(OBJS) $K/claim.o $(KERNEL_LD)
+	$(LD) $(LDFLAGS) -T $(KERNEL_LD) --wrap=sys_chdir --wrap=sys_ipc_recv --wrap=sys_ipc_reply --wrap=sys_fs_write_request --wrap=sys_fs_read_block -o $@ $(OBJS) $K/claim.o

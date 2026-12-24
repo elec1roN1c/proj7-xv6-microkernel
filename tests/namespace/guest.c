@@ -51,6 +51,32 @@ reuse(int dev, int cold)
   expect(open(path, O_RDONLY), "second");
 }
 
+static int
+identity(char *name, int flags)
+{
+  int fd = open(name, flags);
+  struct stat st;
+  check(fd >= 0 && fstat(fd, &st) == 0 && !close(fd), name);
+  return st.ino;
+}
+
+static void
+claim(int dev)
+{
+  check(!chdir(dev == 1 ? "/" : dev == 2 ? "/mnt" : "/fat"), "chdir");
+  int create = O_CREATE | O_RDWR;
+  check(!mkdir("chosen"), "node choice");
+  int dir = identity("chosen", O_RDONLY);
+  int file = identity("chosen/a", create);
+  check(open("chosen/b", create) < 0, "occupied");
+  check(open("chosen/c", create) < 0, "no candidate");
+  check(identity("chosen/a", create) == file, "existing when full");
+  check(open("chosen/d", create) < 0, "high bits");
+  check(open("chosen/b", O_RDONLY) < 0 && open("chosen/c", O_RDONLY) < 0 &&
+        open("chosen/d", O_RDONLY) < 0, "unexpected names");
+  printf("choice app %d %d %d %d PASS\n", dev, getpid(), dir, file);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -60,6 +86,10 @@ main(int argc, char **argv)
   int dev = atoi(argv[1]);
   check(dev > 0 && dev <= 3, "device");
   char *dir = dirs[dev];
+  if(!strcmp(argv[2], "choice")){
+    claim(dev);
+    exit(0);
+  }
   if(!strcmp(argv[2], "cold")){
     reuse(dev, 1);
     check(open(dir, O_RDONLY) == -1, "reappeared");

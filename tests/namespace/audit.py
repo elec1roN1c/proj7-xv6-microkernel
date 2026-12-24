@@ -39,7 +39,31 @@ def mixed(out):
     print("mixed PASS: 4 concurrent opens per volume, 36 whole records verified on disk")
 
 
+def choices(out):
+    log = (out / "choice.log").read_text()
+    tokens = []
+    for dev in (1, 2, 3):
+        segment = log.split(f"$ nscase {dev} choice\n")[1].split("$ ")[0]
+        lines = segment.splitlines()
+        check(len(lines) == 7, lines)
+        actor = re.fullmatch(rf"choice app {dev} (\d+) (\d+) (\d+) PASS", lines[-1])
+        check(actor, lines[-1])
+        app, directory, file = map(int, actor.groups())
+        check(directory != file and min(directory, file) > 0, actor)
+        for i, line in enumerate(lines[:-1]):
+            label, *parts = line.split()
+            vol, fs, pid, token, reads, step, proposal, applied = map(int, parts)
+            check(label == "choice" and (vol, pid, step) == (dev, app, i) and fs > 0 and
+                  fs != app and reads > 0 and 0 < proposal < 2**32, line)
+            check(applied == [directory, file, file, 0, 0, proposal | 1 << 32][i], line)
+            check((proposal == applied) == (i < 2), line)
+            tokens.append(token)
+    check(tokens == sorted(set(tokens)) and all(t >> 63 == 1 for t in tokens), "choice tokens")
+    print("choice PASS: 6 new IDs match fstat, 9 invalid creates refused, 3 reopens with no free ID")
+
+
 def audit(out):
+    choices(out)
     mixed(out)
     raw = (out / "fault.log").read_text()
     for mode in ("normal", "fault", "cold"):

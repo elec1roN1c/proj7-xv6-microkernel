@@ -34,13 +34,13 @@ def main():
         shutil.copyfile(HERE / "mixed.c", src / "user/mixed.c")
         with (out / "build.log").open("wb") as log:
             subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE / "test.mk"),
-                            f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-ns", "fs.img"],
+                            f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-ns", "kernel/kernel-claim", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         disk = src / "test.img"
-        for mode in ("normal", "fault", "cold", "live", "reboot"):
+        for mode in ("choice", "normal", "fault", "cold", "live", "reboot"):
             if mode not in ("cold", "reboot"):
                 shutil.copyfile(src / "fs.img", disk)
-            kernel = src / "kernel" / ("kernel-ns" if mode == "fault" else "kernel")
+            kernel = src / "kernel" / {"fault": "kernel-ns", "choice": "kernel-claim"}.get(mode, "kernel")
             with Guest(args.arch, kernel, disk, out / f"{mode}.log", cpus=3) as g:
                 mount(g, mode not in ("cold", "reboot"))
                 if mode in ("live", "reboot"):
@@ -51,7 +51,9 @@ def main():
                         print(args.arch, mode, path, "4 clients PASS", flush=True)
                     continue
                 for dev in (1, 2, 3):
-                    if f"namespace {dev} {mode} PASS\n".encode() not in g.shell(f"nscase {dev} {mode}"):
+                    trace = g.shell(f"nscase {dev} {mode}")
+                    marker = f"choice app {dev} " if mode == "choice" else f"namespace {dev} {mode} PASS\n"
+                    if marker.encode() not in trace:
                         raise ValueError(g.serial)
                     print(args.arch, mode, dev, "PASS", flush=True)
 
