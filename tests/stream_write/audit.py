@@ -18,7 +18,7 @@ PATCH = {1: WRITE, 2: 0x4609, 3: 0x460A}
 
 def contents(dev, tail=0, large=False):
     unit = 512 if dev == 3 else 1024
-    n = (unit + tail) if tail else (269 * 1024 + 35 if large else 13 * 1024 + 37)
+    n = ((12 if tail >= 53 else 1) * unit + tail) if tail else (269 * 1024 + 35 if large else 13 * 1024 + 37)
     data = bytearray((17 * i + (tail or dev)) % 251 + 1 for i in range(n))
     if not tail:
         start = 509 if dev == 3 else 1019
@@ -28,7 +28,7 @@ def contents(dev, tail=0, large=False):
 
 
 def root_file(disk, name):
-    magic, _, _, _, _, log, itable, _ = struct.unpack_from("<8I", disk, 1024)
+    magic, total, count, _, _, log, itable, bitmap = struct.unpack_from("<8I", disk, 1024)
     require(magic == 0x10203040 and disk[log*1024:log*1024+4] == bytes(4), "root geometry/log")
 
     def read(ino):
@@ -36,11 +36,19 @@ def root_file(disk, name):
         indirect = blocks.pop()
         if indirect:
             blocks.extend(struct.unpack_from("<256I", disk, indirect * 1024))
-        return b"".join(disk[b*1024:b*1024+1024] for b in blocks[:(size+1023)//1024])[:size]
+        blocks = blocks[:(size + 1023)//1024]
+        used = blocks + ([indirect] if indirect else [])
+        require(len(blocks) == (size + 1023)//1024 and bool(indirect) == (len(blocks) > 12) and
+                len(set(used)) == len(used) and all(total - count <= b < total and
+                disk[bitmap*1024 + b//8] & (1 << (b%8)) for b in used), "xv6 mapping/bitmap")
+        data = b"".join(disk[b*1024:b*1024+1024] for b in blocks)
+        if indirect:
+            blocks[12] |= indirect << 32
+        return data[:size], blocks
 
-    ino, = [ino for ino, raw in struct.iter_unpack("<H14s", read(1))
+    ino, = [ino for ino, raw in struct.iter_unpack("<H14s", read(1)[0])
             if ino and raw.rstrip(b"\0") == name.encode()]
-    return ino, read(ino)
+    return ino, *read(ino)
 
 
 def ext_file(path, name):
@@ -78,9 +86,10 @@ def spans(unit, off, length):
         length -= n
 
 
-def audit_case(lines, dev, tail, ino, targets):
+def audit_case(lines, dev, tail, ino, targets, fat):
     unit = 512 if dev == 3 else 1024
-    n = unit + tail if tail else 13 * 1024 + 37
+    boundary = unit * (12 if tail >= 53 else 1)
+    n = boundary + tail if tail else 13 * 1024 + 37
     first, *body, last = lines
     cmd, a, b, app, old = first.split()[1:]
     app, old = int(app), int(old)
@@ -91,11 +100,11 @@ def audit_case(lines, dev, tail, ino, targets):
     tokens = []
     cursor = iter(body)
 
-    def rx(server, op, off, size, identity=None):
+    def rx(server, op, off, size, identity=None, arg=0):
         line = next(cursor)
         require(line.startswith("stream rx "), line)
-        fs, caller, token, code, rid, start, count = map(int, line.split()[2:])
-        require((fs, caller, code, start, count) == (server, app, op, off, size) and
+        fs, caller, token, code, rid, start, count, last = map(int, line.split()[2:])
+        require((fs, caller, code, start, count, last) == (server, app, op, off, size, arg) and
                 (identity is None or rid == identity) and (1 << 63) <= token < (1 << 64), line)
         tokens.append(token)
         return token, rid
@@ -105,41 +114,54 @@ def audit_case(lines, dev, tail, ino, targets):
         require(line.startswith("stream admit "), line)
         seen, original, applied, result = map(int, line.split()[2:])
         require(token == seen and original > 0, line)
-        if tag == 43:
-            require(applied == original | (1 << 32) and result == -3, line)
-        elif tag == 47:
-            require(applied == targets[0] and result == -4, line)
+        if dev == 3 and tag in (43, 47) and original != targets[off // unit]:
+            # The FAT scan hint can advance after a refused allocation.
+            require(2 <= original < 2 + (len(fat.data) - fat.start) // 512 and
+                    struct.unpack_from("<I", fat.data, fat.fat + original * 4)[0] == 0,
+                    "rejected FAT cluster leaked")
         else:
-            require(original == applied == targets[off // unit] and result == size, line)
+            require(original == targets[off // unit], line)
+        data = original & 0xffffffff
+        changed = {3: original + 1, 43: original | (1 << 32), 47: targets[0],
+                   53: data << 32 | data, 59: targets[0] << 32 | data}
+        expected = -2 if dev == 1 else (-3 if tag == 43 else -4)
+        proposal = (changed[tag], expected) if tag in changed else (original, size)
+        require((applied, result) == proposal, line)
 
-    rx(old, FIRST, ino, unit, dev)
-    pieces = [(GROW[dev], off, size) for off, size in spans(unit, unit, n-unit)]
-    if tail in (23, 43, 47):
-        pieces += pieces
+    token, _ = rx(old, FIRST, ino, unit, dev)
+    admission(token, 0, unit, 0)
+    pieces = [(GROW[dev], off, size, tail if off == boundary else 0)
+              for off, size in spans(unit, unit, n-unit)]
+    if tail and tail != 31:
+        pieces.append((GROW[dev], boundary, tail, 0))
     if not tail:
-        pieces.append((GROW[dev], n, 2))
-        pieces.extend((PATCH[dev], off, size) for off, size in spans(unit, 509 if dev == 3 else 1019, 2060))
+        pieces.append((GROW[dev], n, 2, 0))
+        if dev == 1:
+            pieces.append((WRITE, 0, 3, 3))
+        pieces.extend((PATCH[dev], off, size, 0) for off, size in spans(unit, 509 if dev == 3 else 1019, 2060))
     ids = set()
-    for j, (op, off, size) in enumerate(pieces):
-        token, rid = rx(old if j == 0 else new, op, off, size, None if dev == 1 else ino)
-        cut = tail if j == 0 else 0
-        marker = f"stream inject {dev} {tail} {token}"
+    fs = old
+    for op, off, size, cut in pieces:
+        token, rid = rx(fs, op, off, size, None if dev == 1 else ino, ino if dev == 1 else 0)
+        marker = f"stream inject {dev} {cut} {token}"
         if cut and cut != 31:
             require(next(cursor) == marker, marker)
         if dev == 1:
             require(rid not in ids and rid >> 32 and rid & 0xffffffff, "duplicate/invalid write ID")
             ids.add(rid)
-        elif op == GROW[dev] and cut != 23:
+        if op == GROW[dev] and cut != 23:
             admission(token, off, size, cut)
         if cut == 31:
             require(next(cursor) == marker, marker)
+        if cut in (23, 31):
+            fs = new
+            if dev == 1:
+                rx(fs, STATUS, off, size, rid)
         if dev == 1:
-            if cut:
-                rx(new, STATUS, off, size, rid)
-            rx(new, ACK, off, size, rid)
-        if cut in (23, 43):
-            require(next(cursor) == f"stream result {unit}", "wrong partial count")
-    if tail and tail not in (23, 43):
+            rx(fs, ACK, off, size, rid, -2 if cut and cut != 31 else size)
+        if cut in (23, 43, 53):
+            require(next(cursor) == f"stream result {boundary}", "wrong partial count")
+    if tail and tail not in (23, 43, 53):
         require(next(cursor) == f"stream result {n}", "wrong completed count")
     require(next(cursor, None) is None, "extra write events")
     return tokens
@@ -155,23 +177,22 @@ def audit(out):
     rows = [s for s in (out / "fault.log").read_text().splitlines() if s.startswith("stream ")]
     tokens = []
     for dev in (1, 2, 3):
-        for tail in ((0, 23, 31) if dev == 1 else (0, 23, 31, 43, 47)):
+        for tail in (0, 23, 31, 43, 47) + ((53, 59) if dev == 1 else ()):
             name = "flow" + (str(tail) if tail else "")
             if dev == 1:
-                ino, actual = root_file(root, name)
-                targets = []
+                ino, actual, targets = root_file(root, name)
             elif dev == 2:
                 ino, actual, targets = ext_file(out / "cold.ext2", name)
             else:
                 ino, actual, targets = fat_file(fat, name)
             require(contents(dev, tail) == actual, f"{dev}/{name}: disk bytes")
             finish = next(i+1 for i, row in enumerate(rows) if row.startswith(("stream end ", "stream patched ")))
-            tokens.extend(audit_case(rows[:finish], dev, tail, ino, targets))
+            tokens.extend(audit_case(rows[:finish], dev, tail, ino, targets, fat))
             del rows[:finish]
     require(rows == ["stream PASS fault"] and tokens == sorted(set(tokens)), "unexpected events or reused token")
     _, data, blocks = ext_file(out / "largecold.ext2", "flow")
     require(data == contents(2, large=True) and len(blocks) == 270, "double indirect contents")
-    print(f"stream audit PASS: {len(tokens)} requests, 13 files, 6 exits, 4 rejected claims, "
+    print(f"stream audit PASS: {len(tokens)} requests, 17 files, 6 exits, 9 rejected claims, "
           f"plus {len(data)} bytes via ext2 double indirection")
 
 

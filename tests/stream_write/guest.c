@@ -42,7 +42,7 @@ verify(char *path, int n)
 }
 
 static void
-normal(int dev, int n, int cold)
+normal(int dev, int n, int cold, int traced)
 {
   int start = dev == 3 ? 509 : 1019;
   char *path = paths[dev];
@@ -57,6 +57,8 @@ normal(int dev, int n, int cold)
     check(!close(alias) && !close(fd), "close");
     fd = open(path, O_RDWR);
     alias = dup(fd);
+    if(traced && dev == 1)
+      check(write(fd, "BAD", 3) == -1, "wrong mapped target");
     check(alias >= 0 && read(alias, scratch, start) == start, "seek");
     memset(scratch, 'P', 2060);
     check(write(fd, scratch, 2060) == 2060, "patch");
@@ -72,7 +74,7 @@ normal(int dev, int n, int cold)
 static void
 fault(int dev, int tail, int cold)
 {
-  int unit = dev == 3 ? 512 : 1024;
+  int unit = dev == 3 ? 512 : tail >= 53 ? 12 * 1024 : 1024;
   int n = unit + tail;
   char path[28];
   strcpy(path, paths[dev]);
@@ -88,7 +90,7 @@ fault(int dev, int tail, int cold)
     printf("stream begin %d %d %d %d\n", dev, tail, getpid(), old);
     int rc = write(fd, data, n);
     printf("stream result %d\n", rc);
-    int partial = tail == 23 || tail == 43;
+    int partial = tail == 23 || tail == 43 || tail == 53;
     check(rc == (partial ? unit : n), "written prefix");
     if(partial)
       check(write(alias, data + unit, tail) == tail, "resume");
@@ -107,16 +109,18 @@ main(int argc, char **argv)
   check(argc == 2, "arguments");
   int cold = !strcmp(argv[1], "cold");
   if(!strcmp(argv[1], "large") || !strcmp(argv[1], "largecold"))
-    normal(2, LARGE - 2, !strcmp(argv[1], "largecold"));
+    normal(2, LARGE - 2, !strcmp(argv[1], "largecold"), 0);
   else
     for(int dev = 1; dev <= 3; dev++){
-      normal(dev, SMALL, cold);
+      normal(dev, SMALL, cold, !strcmp(argv[1], "fault"));
       if(cold || !strcmp(argv[1], "fault")){
         fault(dev, 23, cold); // service exits before admission
         fault(dev, 31, cold); // service exits after commit
-        if(dev != 1){
-          fault(dev, 43, cold); // reject upper bits in the proposal
-          fault(dev, 47, cold); // exact free-space collision
+        fault(dev, 43, cold); // reject upper bits in the proposal
+        fault(dev, 47, cold); // exact free-space collision
+        if(dev == 1){
+          fault(dev, 53, cold); // one number for data and indirect block
+          fault(dev, 59, cold); // index already owned by this file
         }
       }
     }
