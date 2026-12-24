@@ -20,8 +20,8 @@ kernel = Path("kernel/kernel").read_bytes()
 symbols = {}
 for line in subprocess.check_output([sys.argv[1], "--defined-only", "kernel/kernel"], text=True).splitlines():
     address, kind, name = line.split(maxsplit=2)
-    if name in {"vfs_readi", "ext2_readi", "fat32_readi"}:
-        raise SystemExit(f"legacy VFS read callback: {name}")
+    if name in {"vfs_readi", "ext2_readi", "fat32_readi", "vfs_writei", "ext2_writei", "fat32_writei"}:
+        raise SystemExit(f"legacy VFS data callback: {name}")
     if name.startswith("virtio_disk_"):
         raise SystemExit(f"kernel still links legacy block driver: {name}")
     symbols[name] = int(address, 16)
@@ -31,5 +31,5 @@ for role in ("svcsuper", "svcblock", "svcconsole", "svcfs"):
     if len(payload) != length or kernel.count(payload) != 1 or not payload.startswith(b"\x7fELF"):
         raise SystemExit(f"bad embedded image: {role}")
     print(role, length, hashlib.sha256(payload).hexdigest())
-print("PASS: embedded services verified, legacy disk and VFS read symbols absent")
+print("PASS: embedded services verified, legacy disk and VFS data symbols absent")
 PY

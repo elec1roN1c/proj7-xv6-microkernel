@@ -45,6 +45,8 @@ def main():
     # Run the route oracles and the twelve service exits on the same fixture.
     run("tests/backend_route/run.py", sha, out / "files", "--arch", arch, "--create-exits")
     run("tests/exec_route/run.py", arch, sha, out / "exec")
+    run("tests/stream_write/run.py", arch, sha, out / "stream")
+    run("tests/stream_write/audit.py", out / "stream")
     for backend in ("ext2", "fat32"):
         run("tests/ext2_overwrite/run.py", arch, sha, out / backend, "--backend", backend)
     run("tests/file_block_handoff/run.py", arch, sha, out / "block", *(["--ack"] if args.ack else []))
