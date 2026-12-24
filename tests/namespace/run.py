@@ -11,6 +11,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
+from service.fat_snapshot import snapshot_fat
 from stream_write.run import mount
 
 
@@ -30,21 +31,34 @@ def main():
             t.extractall(tmp, filter="data")
         src = Path(tmp) / "src"
         shutil.copyfile(HERE / "guest.c", src / "user/nscase.c")
+        shutil.copyfile(HERE / "mixed.c", src / "user/mixed.c")
         with (out / "build.log").open("wb") as log:
             subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE / "test.mk"),
                             f"ARCH={args.arch}", "kernel/kernel", "kernel/kernel-ns", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         disk = src / "test.img"
-        for mode in ("normal", "fault", "cold"):
-            if mode != "cold":
+        for mode in ("normal", "fault", "cold", "live", "reboot"):
+            if mode not in ("cold", "reboot"):
                 shutil.copyfile(src / "fs.img", disk)
             kernel = src / "kernel" / ("kernel-ns" if mode == "fault" else "kernel")
             with Guest(args.arch, kernel, disk, out / f"{mode}.log", cpus=3) as g:
-                mount(g, mode != "cold")
+                mount(g, mode not in ("cold", "reboot"))
+                if mode in ("live", "reboot"):
+                    for path in ("/", "/mnt", "/fat"):
+                        trace = g.shell(f"mixed {path} {mode}")
+                        if f"mixed {path} {mode} PASS 4 x 3 x 1031\n".encode() not in trace:
+                            raise ValueError(g.serial)
+                        print(args.arch, mode, path, "4 clients PASS", flush=True)
+                    continue
                 for dev in (1, 2, 3):
                     if f"namespace {dev} {mode} PASS\n".encode() not in g.shell(f"nscase {dev} {mode}"):
                         raise ValueError(g.serial)
                     print(args.arch, mode, dev, "PASS", flush=True)
+
+        with disk.open("rb") as f:
+            (out / "mix.xv6").write_bytes(f.read(2000 * 1024))
+            (out / "mix.ext2").write_bytes(f.read(4096 * 1024))
+        snapshot_fat(disk, out / "mix.fat.gz")
 
 
 if __name__ == "__main__":

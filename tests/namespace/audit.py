@@ -1,6 +1,11 @@
 """Match the app's decisions to the nominated slots, service generations and edits."""
 from pathlib import Path
+import re
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from service.fat_snapshot import FatImage
+from stream_write.audit import root_file, ext_file, fat_file
 
 
 def check(ok, where):
@@ -8,7 +13,34 @@ def check(ok, where):
         raise ValueError(where)
 
 
+def mixed(out):
+    live = (out / "live.log").read_text()
+    cold = (out / "reboot.log").read_text()
+    data = [root_file((out / "mix.xv6").read_bytes(), "mixfile")[1],
+            ext_file(out / "mix.ext2", "mixfile")[1],
+            fat_file(FatImage(out / "mix.fat.gz"), "mixfile")[1]]
+    for path, raw in zip(("/", "/mnt", "/fat"), data):
+        segment = live.split(f"$ mixed {path} live\n")[1].split("mixed /")[0]
+        ready = re.findall(r"^mixed ready (\d+) inode (\d+)$", segment, re.M)
+        check(len(ready) == len({p for p, _ in ready}) == 4 and
+              len({ino for _, ino in ready}) == 1, segment)
+        for text, mode in [(live, "live"), (cold, "reboot")]:
+            check(text.count(f"mixed {path} {mode} PASS 4 x 3 x 1031\n") == 1, path)
+        check(len(raw) == 12 * 1031, path)
+        seq = [0] * 4
+        for start in range(0, len(raw), 1031):
+            record = raw[start:start+1031]
+            client, index = record[:2]
+            check(client < 4 and index == seq[client], (path, start))
+            want = bytes((i * 31 + client * 47 + index * 59) % 251 for i in range(2, 1031))
+            check(record[2:] == want, (path, start))
+            seq[client] += 1
+        check(seq == [3]*4, seq)
+    print("mixed PASS: 4 concurrent opens per volume, 36 whole records verified on disk")
+
+
 def audit(out):
+    mixed(out)
     raw = (out / "fault.log").read_text()
     for mode in ("normal", "fault", "cold"):
         text = (out / (mode + ".log")).read_text()
