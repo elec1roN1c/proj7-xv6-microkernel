@@ -52,6 +52,20 @@ main(int argc, char **argv)
     printf("joint write %d\n", rc);
     exit(rc != 4);
   }
+  if(strcmp(argv[1], "cascade") == 0){
+    int probe = svc_lookup(SVC_PROBE);
+    for(int i = 0; i < 2; i++){
+      char challenge[10] = {0};
+      check(read(0, challenge, 9) == 9 && challenge[8] == '\n');
+      int nonce = atoi(challenge);
+      struct ipc_msg msg = { .op = SVC_PROBE_ECHO, .args = {nonce} };
+      check(probe > 0 && nonce > 0 && ipc_call(probe, &msg) == 0 &&
+            msg.op == SVC_PROBE_ECHO && msg.sender == probe &&
+            msg.args[0] == nonce && msg.args[1] == getpid() &&
+            msg.args[2] > 0 && msg.args[3] == 0xdecafbadULL + msg.args[2] - 1);
+      printf("joint alive %d %d %d %lu\n", getpid(), probe, nonce, msg.args[2]);
+    }
+  }
   if(target){
     // The host releases this controller after copying the parked guest disk.
     char command[3];

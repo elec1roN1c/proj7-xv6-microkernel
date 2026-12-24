@@ -51,6 +51,9 @@ def main():
         run("tests/ext2_overwrite/run.py", arch, sha, out / backend, "--backend", backend)
     run("tests/file_block_handoff/run.py", arch, sha, out / "block", *(["--ack"] if args.ack else []))
 
+    run("tests/file_block_handoff/cascade.py", arch, out / "cascade", "--candidate", sha)
+    run("tests/console_svc/run_lines.py", arch, sha, out / "lines")
+
     print(f"{arch} integration checks PASS. See files/routes.csv for service coverage.")
 
 

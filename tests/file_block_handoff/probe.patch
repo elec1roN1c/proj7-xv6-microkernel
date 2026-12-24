@@ -27,8 +27,8 @@ index 19af084..f74b184 100644
        release(&ipclock);
 +      if(result == 0 && svc_role(p) == SVC_FS &&
 +         (msg.op == SVC_FILE_WRITE || msg.op == SVC_FILE_ACK || msg.op == SVC_FILE_STATUS))
-+        printf("joint file %d %d %d %lu %lu %lu\n",
-+               p->pid, msg.sender, msg.op, msg.args[0], msg.args[1], msg.args[2]);
++        printf("joint file %d %d %d %lu %lu %lu %lu\n",
++               p->pid, msg.sender, msg.op, msg.args[0], msg.args[1], msg.args[2], msg.token);
 +      int block_write = msg.op == SVC_BLOCK_WRITE;
 +#ifdef PROJ7_SECTOR_ACK
 +      block_write |= msg.op == SVC_BLOCK_ACK;

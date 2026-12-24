@@ -30,3 +30,21 @@ python3 tests/file_block_handoff/run.py loongarch 43591c1 /tmp/joint-la
 针对 `209eadb`，把上面的提交替换为该版本并追加 `--ack`。也可通过 `python3 tests/integration/run.py riscv 209eadb /tmp/ack-rv --ack` 一起执行，LoongArch 使用单独目录。
 
 新增两次运行，都跳过 WRITE 首次安装块 1，选中 ACK 的第二次块 1 写入。`ack-before` 在发布 virtqueue 描述符前暂停，`ack-after` 在设备完成且中断已确认、尚未回复时暂停。此时日志必须为空，文件已为 `NEXTDATA`，盘上收据应分别为状态 1 和 2。各自冷启动验证后，在线换代应只重试该块，使用新 IPC 令牌。已确认的共享偏移读回 `DATA` 和 EOF。旧版仍有 ACK 日志操作，因此带 `--ack` 运行旧版应被拒绝。
+
+## 一次写入中连续接替四次
+
+在仓库根目录执行。目录必须尚不存在，另一架构把 `riscv` 换成 `loongarch` 并指定新目录。可在有 Git 历史时加 `--candidate HEAD`，否则从本地 `src` 构建。只修改临时副本。
+
+```sh
+python3 tests/file_block_handoff/cascade.py riscv /tmp/joint-demo
+python3 tests/file_block_handoff/audit_cascade.py /tmp/joint-demo
+python3 tests/file_block_handoff/test_cascade.py /tmp/joint-demo
+```
+
+1. 创建含 `seedDATA` 的文件，重开并复制文件描述符。子进程只调用一次 `write(fd, "NEXT", 4)`。文件和收据已写入日志，块服务向设备提交根卷第 1 块后停在读取完成状态之前。设备有可能已完成写入。
+2. 主机用两组八位数挑战仍在运行的父进程和独立回声服务，核对返回值、身份和连续计数。父进程随后结束原块服务。块设备复位，新服务用新令牌接替同一块请求。
+3. 在 WRITE、首次 STATUS、首次 ACK 的操作已执行但尚未回复时，分别结束当代文件服务。四代文件服务共收到 1 次 WRITE、2 次 STATUS、2 次 ACK，第二次 ACK 不再写盘。两次 STATUS 都须读取根卷第 1 块。各 IPC 的令牌不同，同一笔写入的业务编号不变。
+4. 读共享描述符应只剩 `DATA`，随后到达 EOF。把块故障现场和最终镜像分别交给未加探针的正常内核冷启动。两次都读到 `NEXTDATA`。
+5. 主机按磁盘日志独立重建已提交状态，核对 7 份完整根分区快照，确认 ACK 只改变收据状态字节。负例包括缺行、重复、挑战不匹配、错误令牌、错块和根分区末字节变动。
+
+`--repeat 20` 仅编译一次，每轮从初始镜像启动，生成 `run-01` 等目录。复核多次结果可将各目录作为位置参数传入。此处证明的是指定故障窗口和 xv6 根卷已有数据覆写，不涵盖物理介质故障、全盘任意时刻断电或 ext2/FAT32 持久收据。

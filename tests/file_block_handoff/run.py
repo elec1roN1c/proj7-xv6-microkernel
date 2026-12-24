@@ -223,6 +223,52 @@ def partial_redo(arch, normal, out, logstart, ino):
         print(f"{arch} unpublished redo half {keep} PASS")
 
 
+def build(arch, sha, work, out, cascade=False):
+    if sha:
+        git = ["git", "-C", str(HERE.parents[1])]
+        with tarfile.open(fileobj=io.BytesIO(subprocess.check_output(git + ["archive", sha, "src"]))) as tar:
+            tar.extractall(work, filter="data")
+    else:
+        shutil.copytree(HERE.parents[1] / "src", work / "src")
+    src = work / "src"
+    shutil.copyfile(HERE / "joint.c", src / "user/joint.c")
+    mk = work / "joint.mk"
+    mk.write_text(
+        "UPROGS += user/_joint\nfs.img: user/_joint\n"
+        "user/_joint: private LDFLAGS += --strip-debug\n"
+    )
+    make = ["make", "-j4", "-f", "Makefile", "-f", str(mk), "ARCH=" + arch]
+    normal = work / "normal"
+    kernel = src / "kernel/kernel"
+    with (out / "build.log").open("wb") as build:
+        if not sha:
+            subprocess.run(make + ["clean"], cwd=src, check=True, stdout=build, stderr=subprocess.STDOUT)
+        subprocess.run(
+            make + ["kernel/kernel", "fs.img"],
+            cwd=src,
+            check=True,
+            stdout=build,
+            stderr=subprocess.STDOUT,
+        )
+        shutil.copyfile(kernel, normal)
+        if cascade:
+            shutil.copyfile(HERE / "cascade.c", src / "kernel/cascade.c")
+            with mk.open("a") as f:
+                f.write("OBJS += kernel/cascade.o\nkernel/kernel: kernel/cascade.o\n"
+                        "kernel/kernel: private LDFLAGS += --wrap=sys_ipc_reply --wrap=sys_fs_read_block\n")
+        subprocess.run(
+            ["git", "apply", "--unidiff-zero", str(HERE / "probe.patch")], cwd=work, check=True
+        )
+        subprocess.run(
+            make + ["kernel/kernel"],
+            cwd=src,
+            check=True,
+            stdout=build,
+            stderr=subprocess.STDOUT,
+        )
+    return kernel, normal, src / "fs.img"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=("riscv", "loongarch"))
@@ -239,40 +285,7 @@ def main():
     print("candidate", sha, flush=True)
     with tempfile.TemporaryDirectory(prefix="joint-fs-block-") as tmp:
         work = Path(tmp)
-        with tarfile.open(
-            fileobj=io.BytesIO(subprocess.check_output(git + ["archive", sha, "src"]))
-        ) as tar:
-            tar.extractall(work, filter="data")
-        src = work / "src"
-        shutil.copyfile(HERE / "joint.c", src / "user/joint.c")
-        mk = work / "joint.mk"
-        mk.write_text(
-            "UPROGS += user/_joint\nfs.img: user/_joint\n"
-            "user/_joint: private LDFLAGS += --strip-debug\n"
-        )
-        make = ["make", "-j4", "-f", "Makefile", "-f", str(mk), "ARCH=" + args.arch]
-        normal = work / "normal"
-        kernel = src / "kernel/kernel"
-        with (out / "build.log").open("wb") as build:
-            subprocess.run(
-                make + ["kernel/kernel", "fs.img"],
-                cwd=src,
-                check=True,
-                stdout=build,
-                stderr=subprocess.STDOUT,
-            )
-            shutil.copyfile(kernel, normal)
-            subprocess.run(
-                ["git", "apply", "--unidiff-zero", str(HERE / "probe.patch")], cwd=work, check=True
-            )
-            subprocess.run(
-                make + ["kernel/kernel"],
-                cwd=src,
-                check=True,
-                stdout=build,
-                stderr=subprocess.STDOUT,
-            )
-        fixture = src / "fs.img"
+        kernel, normal, fixture = build(args.arch, sha, work, out)
         with fixture.open("rb") as image:
             image.seek(BSIZE)
             logstart = struct.unpack("<8I", image.read(32))[5]
