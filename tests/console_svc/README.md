@@ -65,3 +65,9 @@ python3 tests/console_svc/run_inflight.py /tmp/c-inflight-la --arch loongarch
 python3 tests/console_svc/run_waitread.py /tmp/c-wait-rv --arch riscv
 python3 tests/console_svc/run_waitread.py /tmp/c-wait-la --arch loongarch
 ```
+
+### 六写者短消息
+
+在独立源码快照中执行 `python3 tests/console_svc/run_lines.py riscv HEAD /tmp/lines-rv`，另一架构用 `loongarch` 和新目录。三核来宾中六个子进程等待管道关闭后一起开始，每进程打印 24 条带序号的短消息。主机核对消息全集、行尾和每个发送者的次序，重复三轮。程序没有规定不同进程之间的先后次序。
+
+原多核 FAT32 现场在 shell 已返回后仍然超时。两条完成行交错成了 `...keep)b` 和 `igfile: ok...`。`2fe30a4` 的两个架构都能用上述压力用例独立复现短消息交错。`4492f2d` 将最多 64 字节的单批输出在同一把锁下加入缓冲区，用户 printf 与该批次大小一致。测试没有放宽原 SMP 匹配条件。更长的输出、内核诊断、输入回显和服务中途退出不能据此声称具有整行原子性。
