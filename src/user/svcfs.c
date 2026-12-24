@@ -118,7 +118,8 @@ scan_root(struct ipc_msg *request, char *name)
     if(n == DIRSIZ || (!name[n] && !de->name[n])){
       if(de->inum >= root.ninodes)
         return -1;
-      request->args[3] = de->inum;
+      request->args[3] = request->op == SVC_FS_UNLINK_SLOT ?
+                         ((uint64)de->inum << 32) | off : de->inum;
       break;
     }
   }
@@ -340,10 +341,11 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
         while(j < len && block.data[pos + 8 + j] == (uchar)name[j])
           j++;
         if(j == len && n == len){
-          request->args[3] = ino;
+          request->args[3] = request->op == SVC_FS_UNLINK_SLOT ?
+                             ((uint64)ino << 32) | (i * BSIZE + pos) : ino;
           return 0;
         }
-        if(j == len && !alias)
+        if(j == len && !alias && request->op != SVC_FS_UNLINK_SLOT)
           alias = ino;
       }
       pos += span;
@@ -553,11 +555,14 @@ scan_fat32(struct ipc_msg *request, char *name, struct dirent *out)
           while(n < 11 && de->name[n] == shortname[n])
             n++;
           if(n == 11){
+            if(request->op == SVC_FS_UNLINK_SLOT)
+              result = (result & ~0xffffffffUL) | (i * fs.spc * 512 + pos - start + j);
             request->args[3] = result;
             return 0;
           }
         }
-        if(fat32_lfn_take(&st, de, lname, &llen) && !request->args[3] &&
+        if(request->op != SVC_FS_UNLINK_SLOT &&
+           fat32_lfn_take(&st, de, lname, &llen) && !request->args[3] &&
            fat32_lfn_match(name, len, lname, llen)){
           request->args[3] = result;
           if(!shortok)
@@ -645,13 +650,14 @@ lookup_request(struct ipc_msg *m, uint dev)
   uint64 parent = m->args[0], stamp = m->args[1];
   uint64 lo = m->args[2], hi = m->args[3];
   char name[DIRSIZ + 1] = {0};
-  if(lookup_name(m, dev, name) < 0)
+  if((dev != ROOTDEV && dev != EXT2DEV && dev != FAT32DEV) || lookup_name(m, dev, name) < 0)
     return -1;
   uint hash = parent * 31 + dev;
   for(int i = 0; i < DIRSIZ && name[i]; i++)
     hash = hash * 33 + (uchar)name[i];
   struct entry *e = &cache[hash % 64];
-  if((stamp >> 32) && e->stamp == stamp && e->parent == parent &&
+  int cacheable = (stamp >> 32) && m->op != SVC_FS_UNLINK_SLOT;
+  if(cacheable && e->stamp == stamp && e->parent == parent &&
      e->lo == lo && e->hi == hi){
     m->args[3] = e->result;
     return 0;
@@ -661,7 +667,7 @@ lookup_request(struct ipc_msg *m, uint dev)
   int rc = dev == ROOTDEV ? scan_root(m, name) :
            dev == EXT2DEV ? scan_ext2(m, name, 0) : scan_fat32(m, name, 0);
   m->args[1] = stamp;
-  if(rc == 0 && (stamp >> 32) && m->args[3])
+  if(rc == 0 && cacheable && m->args[3])
     *e = (struct entry){ parent, stamp, lo, hi, m->args[3] };
   return rc;
 }
@@ -718,6 +724,9 @@ main(void)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_READ_DIR){
       if(read_directory(&request) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_UNLINK_SLOT){
+      if(lookup_request(&request, (ushort)request.args[2]) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_LOOKUP_XV6){
       if(lookup_request(&request, ROOTDEV) < 0)

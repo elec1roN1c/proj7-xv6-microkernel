@@ -52,5 +52,8 @@
 // Directory identity, version/size, device, zero. Reply word 3 must be 1
 // to allow unlink. The service never caches an emptiness result.
 #define SVC_FS_EMPTY 10
+// Same key as lookup, but exact matches only. Upper 32 bits identify
+// the victim, lower 32 bits are an offset *within the parent directory*.
+#define SVC_FS_UNLINK_SLOT 11
 
 #endif

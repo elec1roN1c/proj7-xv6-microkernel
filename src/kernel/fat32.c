@@ -455,17 +455,15 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
   return 0;
 }
 
-static void
+static int
 fat32_remove_entry(struct fat32_fs *fs, uint entry_off)
 {
   struct fat32_dirent de;
 
-  if(entry_off == 0)
-    return;
-  if(fat32_read_entry(fs, entry_off, &de) < 0)
-    return;
+  if(!entry_off || fat32_read_entry(fs, entry_off, &de) < 0)
+    return -1;
   de.name[0] = 0xe5;
-  fat32_write_entry(fs, entry_off, &de);
+  return fat32_write_entry(fs, entry_off, &de);
 }
 
 static int
@@ -811,14 +809,14 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
     dotdot[0] = '.';
     dotdot[1] = '.';
     if(fat32_add_entry(&tmp, dot, FAT32_ATTR_DIR, clus, 0, &dot_off) < 0){
-      fat32_remove_entry(fs, entry_off);
-      fat32_write_fat(fs, clus, 0);
+      if(fat32_remove_entry(fs, entry_off) == 0)
+        fat32_write_fat(fs, clus, 0);
       return 0;
     }
     if(fat32_add_entry(&tmp, dotdot, FAT32_ATTR_DIR, dp->addrs[0], 0,
                        &dot_off) < 0){
-      fat32_remove_entry(fs, entry_off);
-      fat32_write_fat(fs, clus, 0);
+      if(fat32_remove_entry(fs, entry_off) == 0)
+        fat32_write_fat(fs, clus, 0);
       return 0;
     }
   }
@@ -842,7 +840,16 @@ fat32_unlink(struct inode *dp, char *name)
 
   if(fat32_name83(name, name83) < 0)
     return -1;
-  if(fat32_find_entry(dp, name83, &de, &entry_off) < 0)
+  uint64 slot = fs_directory_query(SVC_FS_UNLINK_SLOT, dp->addrs[0], 0, dp->dev, name);
+  uint off = slot, id = slot >> 32;
+  if(id < 2 || id - 2 >= fs->nclus || off % sizeof(de) || off / fs->cluster_size >= fs->nclus)
+    return -1;
+  uint cluster = fat32_cluster_at(dp, off / fs->cluster_size, 0);
+  if(cluster < 2 || cluster - 2 >= fs->nclus)
+    return -1;
+  entry_off = fat32_clus_offset(fs, cluster) + off % fs->cluster_size;
+  if(fat32_read_entry(fs, entry_off, &de) < 0 || !fat32_is_valid_entry(&de) ||
+     fat32_first_cluster(&de) != id || memcmp(de.name, name83, 11))
     return -1;
 
   ip = fat32_iget(dp->mnt, &de, entry_off);
@@ -861,7 +868,10 @@ fat32_unlink(struct inode *dp, char *name)
     return -1;
   }
 
-  fat32_remove_entry(fs, entry_off);
+  if(fat32_remove_entry(fs, entry_off) < 0){
+    iunlockput(ip);
+    return -1;
+  }
 
   // Only drop the link count here. The cluster chain is released by
   // iput() once the last open reference goes away.

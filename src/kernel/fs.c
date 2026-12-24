@@ -638,9 +638,8 @@ namecmp(const char *s, const char *t)
 }
 
 // Look for a directory entry in a directory.
-// If found, set *poff to byte offset of entry.
 struct inode*
-dirlookup(struct inode *dp, char *name, uint *poff)
+dirlookup(struct inode *dp, char *name)
 {
   uint off, inum;
   struct dirent de;
@@ -655,14 +654,28 @@ dirlookup(struct inode *dp, char *name, uint *poff)
       continue;
     if(namecmp(name, de.name) == 0){
       // entry matches path element
-      if(poff)
-        *poff = off;
       inum = de.inum;
       return iget(dp->dev, inum);
     }
   }
 
   return 0;
+}
+
+// The service nominates a slot. Re-read just that slot under the parent
+// lock and bind both its exact name and its inode before changing it.
+struct inode*
+xv6_unlink_target(struct inode *dp, char *name, uint *off)
+{
+  struct dirent de;
+  uint64 slot = fs_directory_query(SVC_FS_UNLINK_SLOT, dp->inum, dp->size, dp->dev, name);
+  uint ino = slot >> 32;
+  *off = slot;
+  if(!ino || ino >= sb.ninodes || *off >= dp->size || *off % sizeof(de) ||
+     readi(dp, 0, (uint64)&de, *off, sizeof(de)) != sizeof(de) ||
+     de.inum != ino || namecmp(name, de.name))
+    return 0;
+  return iget(dp->dev, ino);
 }
 
 // Write a new directory entry (name, inum) into the directory dp.
@@ -675,7 +688,7 @@ dirlink(struct inode *dp, char *name, uint inum)
   struct inode *ip;
 
   // Check that name is not present.
-  if((ip = dirlookup(dp, name, 0)) != 0){
+  if((ip = dirlookup(dp, name)) != 0){
     iput(ip);
     return -1;
   }

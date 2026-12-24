@@ -203,6 +203,7 @@ directory_checks(uchar *di)
   check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklm.", 0);
   assert(reads); // misses are not cached
   check_lookup(12);
+  check_directory(11, 10, stamp, EXT2DEV, "abcdefghijklmn", (12L << 32) | 24);
   assert(reads); // generation zero
 
   put32(de + 24, 0);
@@ -213,6 +214,7 @@ directory_checks(uchar *di)
   check_directory(SVC_FS_LOOKUP_EXT2, 10, stamp, EXT2DEV, "abcdefghijklmn", 11);
   assert(reads);
   check_lookup(11);
+  check_directory(11, 10, stamp, EXT2DEV, "abcdefghijklmn", 0); // no truncated unlink
   put32(de, 0);
   check_lookup(0);
   empty(EXT2DEV, 10, 1024, 1);
@@ -283,6 +285,7 @@ root_directory_checks(void)
   disk[21][0] = 15;
   memmove(disk[21] + 2, "abcdefghijklmn", 14);
   check_root_lookup(15);
+  check_directory(11, 1, 12 * BSIZE + 16, ROOTDEV, "abcdefghijklmn", (15L << 32) | (12 * BSIZE));
   empty(ROOTDEV, 1, 12 * BSIZE + 16, 0);
   listing(ROOTDEV, 1, 12 * BSIZE, 16, disk[21]);
   listing(ROOTDEV, 1, 12 * BSIZE + 7, 9, disk[21] + 7);
@@ -327,6 +330,9 @@ fat_directory_checks(void)
   lfn[13] = 84; // checksum of the padded short name OTHER
   memmove(entry, "OTHER      ", 11);
   entry[26] = 9;
+  static const char alias[DIRSIZ] = "ab", exact[DIRSIZ] = "other";
+  check_directory(11, 2, 0, FAT32DEV, alias, 0);
+  check_directory(11, 2, 0, FAT32DEV, exact, (9L << 32) | 512);
   empty(FAT32DEV, 2, 0, 0);
   check_fat_lookup((9L << 32) | 4608);
   memmove(entry + 32, "AB         ", 11);

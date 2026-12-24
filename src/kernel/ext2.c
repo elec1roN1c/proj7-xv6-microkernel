@@ -679,42 +679,36 @@ ext2_lookup(struct inode *dp, char *name)
   return 0;
 }
 
-static int
-ext2_find_dirent(struct inode *dp, char *name, struct ext2_dirent *out,
-                 uint *entry_off)
+// Check the proposed offset against one parent block, including record
+// boundaries. A truncated lookup alias never authorizes removing a name.
+static struct inode*
+ext2_unlink_target(struct inode *dp, char *name, uint *entry_off)
 {
-  struct ext2_fs *fs = (struct ext2_fs*)dp->mnt->fs_private;
-  uchar buf[BSIZE];
-  struct ext2_dirent *de;
-  uint off, bno, pos;
-
-  if(dp->type != T_DIR)
-    return -1;
-
-  for(off = 0; off < dp->size; off += fs->block_size){
-    bno = ext2_bmap(dp, off / fs->block_size, 0);
-    if(bno == 0)
-      continue;
-    if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
-                        buf, fs->block_size) < 0)
-      return -1;
-    for(pos = 0; pos < fs->block_size; ){
-      de = (struct ext2_dirent*)(buf + pos);
-      if(de->rec_len < 8 || pos + de->rec_len > fs->block_size)
-        break;
-      if(de->inode != 0 && de->name_len <= DIRSIZ &&
-         ext2_nameeq(name, de->name, de->name_len)){
-        if(out)
-          *out = *de;
-        if(entry_off)
-          *entry_off = ext2_block_offset(fs, bno) + pos;
-        return 0;
-      }
-      pos += de->rec_len;
+  uint64 slot = fs_directory_query(SVC_FS_UNLINK_SLOT, dp->inum, dp->size, dp->dev, name);
+  struct ext2_fs *fs = dp->mnt->fs_private;
+  uint ino = slot >> 32, off = slot;
+  if(!ino || ino > fs->sb.s_inodes_count || off >= dp->size || off % 4)
+    return 0;
+  uint bno = ext2_bmap(dp, off / BSIZE, 0);
+  if(!bno)
+    return 0;
+  struct buf *bp = bread(fs->dev, bno);
+  int valid = 0;
+  for(uint pos = 0; pos <= off % BSIZE && pos + 8 <= BSIZE; ){
+    struct ext2_dirent *de = (void*)(bp->data + pos);
+    if(de->rec_len < 8 || de->rec_len % 4 || pos + de->rec_len > BSIZE ||
+       de->name_len > de->rec_len - 8)
+      break;
+    if(pos == off % BSIZE && de->inode == ino &&
+       ext2_nameeq(name, de->name, de->name_len)){
+      *entry_off = ext2_block_offset(fs, bno) + pos;
+      valid = 1;
+      break;
     }
+    pos += de->rec_len;
   }
-
-  return -1;
+  brelse(bp);
+  return valid ? ext2_iget(dp->mnt, ino) : 0;
 }
 
 static int
@@ -899,14 +893,8 @@ static int
 ext2_unlink(struct inode *dp, char *name)
 {
   struct ext2_fs *fs = (struct ext2_fs*)dp->mnt->fs_private;
-  struct ext2_dirent de;
-  struct inode *ip;
   uint entry_off;
-
-  if(ext2_find_dirent(dp, name, &de, &entry_off) < 0)
-    return -1;
-
-  ip = ext2_iget(dp->mnt, de.inode);
+  struct inode *ip = ext2_unlink_target(dp, name, &entry_off);
   if(ip == 0)
     return -1;
 

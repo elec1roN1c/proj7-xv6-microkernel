@@ -107,7 +107,8 @@ int             proxyio(struct svcproxy*, uint64, int, int);
 // fs.c
 void            fsinit(int);
 int             dirlink(struct inode*, char*, uint);
-struct inode*   dirlookup(struct inode*, char*, uint*);
+struct inode*   dirlookup(struct inode*, char*);
+struct inode*   xv6_unlink_target(struct inode*, char*, uint*);
 struct inode*   ialloc(uint, short);
 struct inode*   iget(uint, uint);
 struct inode*   idup(struct inode*);

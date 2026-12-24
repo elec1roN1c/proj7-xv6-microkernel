@@ -20,7 +20,7 @@ static struct {
 static struct inode*
 xv6_lookup(struct inode *dp, char *name)
 {
-  return dirlookup(dp, name, 0);
+  return dirlookup(dp, name);
 }
 
 static int

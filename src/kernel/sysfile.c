@@ -227,7 +227,7 @@ sys_unlink(void)
     return 0;
   }
 
-  if((ip = dirlookup(dp, name, &off)) == 0)
+  if((ip = xv6_unlink_target(dp, name, &off)) == 0)
     goto bad;
   ilock(ip);
 
