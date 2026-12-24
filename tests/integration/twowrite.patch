@@ -11,14 +11,15 @@ index 9f0663b..4a48457 100644
      while(ticket != root_io.serving || root_io.readers)
        sleep(&root_io, &root_io.lock);
    } else {
-@@ -326,6 +328,7 @@ filewrite(struct file *f, uint64 addr, int n)
-         }
-       } else if(routed){
-         ret = fs_write_request(f, addr, n);
-+        printf("pair done %d %d %u\n", myproc()->pid, ret, f->off);
-         root_io_leave(1);
-         return ret;
-       }
+@@ -387,6 +389,8 @@ filewrite(struct file *f, uint64 addr, int n)
+       if(count > n - ret)
+         count = n - ret;
+       int r = write_chunk(f, addr + ret, count);
++      if(root && f->write_key)
++        printf("pair done %d %d %u\n", myproc()->pid, r, f->off);
+       if(r != count){
+         // An acknowledged prefix has already advanced the shared offset.
+         if(!ret || r == SVC_RESULT_UNKNOWN)
 diff --git a/src/kernel/ipc.c b/src/kernel/ipc.c
 index 195c71a..67bfd83 100644
 --- a/src/kernel/ipc.c
