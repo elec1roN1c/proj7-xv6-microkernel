@@ -14,7 +14,7 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
-**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-irq-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-final-1225/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
+**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-irq-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-irq-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
 
 **演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
@@ -150,15 +150,15 @@ bash tests/release/replay.sh "$d"
 python3 tests/release/story.py "$d" --check
 ```
 
-[三版本同机复测](tests/evidence/proj7-perf-final-1225/README.md)使用 `1946821` 的默认配置。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
+[三版本同机复测](tests/evidence/proj7-perf-irq-1226/README.md)使用 `2f35705` 的默认配置。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
 
 | 负载 | RISC-V | LoongArch |
 |---|---:|---:|
-| 深度 6 路径打开，双客户端 | +465.9% | +274.0% |
-| 根盘 4 KiB 分次写入 128 KiB | +80.84% | +46.37% |
-| 根盘 512 B 分次写入 128 KiB | +1.04% | −14.33% |
-| 根盘 1 KiB 热读，双客户端 | −22.87% | −40.05% |
-| 根盘 4 B 覆写，双客户端 | +2.59% | −53.74% |
+| 深度 6 路径打开，双客户端 | +450.6% | +278.6% |
+| 根盘 4 KiB 分次写入 128 KiB | +76.12% | +48.02% |
+| 根盘 512 B 分次写入 128 KiB | −0.23% | −15.06% |
+| 根盘 1 KiB 热读，双客户端 | −21.51% | −40.52% |
+| 根盘 4 B 覆写，双客户端 | +0.88% | −56.86% |
 
 4 KiB 按页追加把设备写请求从北航的 756 次降到 431 次。LoongArch 两个进程各自覆写小记录时，默认收据逐笔确认，同一批有 1,536 次设备写，北航的中位数为 770 次。[逐块追加与按页追加对照](tests/evidence/proj7-append-perf-1225/README.md)另列历史数据。
 
