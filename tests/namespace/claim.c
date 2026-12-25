@@ -95,9 +95,17 @@ __wrap_sys_fs_write_request(void)
       m.args[3] = used;            // already occupied
     else if(step == 3)
       m.args[3] = 0;               // no free object
-    // Step 4 keeps the service's tagged existing identity, even when full.
+    // Step 4 keeps the tagged existing identity.
     else if(step == 5)
       m.args[3] |= 1UL << 32;      // truncated identity would look valid
+    else if(step == 6)
+      m.args[3] = used;            // stale miss on an existing name
+    else if(step == 7)
+      m.args[3] = proposed ^ 1;    // tagged but wrong identity
+    else if(step == 8)
+      m.args[3] = 0;               // service could not resolve the name
+    else if(step == 9)
+      m.args[3] = SVC_FS_REOPEN | used; // tagged hit on a missing name
     observe(&m, proposed);
     if(copyout(myproc()->pagetable, addr, (char*)&m, sizeof(m)))
       panic("claim: proposal");

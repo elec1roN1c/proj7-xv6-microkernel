@@ -112,10 +112,22 @@ claim(int dev)
   int file = identity("chosen/a", create);
   check(open("chosen/b", create) < 0, "occupied");
   check(open("chosen/c", create) < 0, "no candidate");
-  check(identity("chosen/a", create) == file, "existing when full");
+  check(identity("chosen/a", create) == file, "tagged reopen");
   check(open("chosen/d", create) < 0, "high bits");
   check(open("chosen/b", O_RDONLY) < 0 && open("chosen/c", O_RDONLY) < 0 &&
         open("chosen/d", O_RDONLY) < 0, "unexpected names");
+  int fd = open("chosen/a", O_RDWR);
+  check(fd >= 0 && write(fd, "intact", 6) == 6 && !close(fd), "seed");
+  for(int i = 0; i < 3; i++){
+    check(open("chosen/a", create | O_TRUNC) < 0, "invalid truncate");
+    expect(open("chosen/a", O_RDONLY), "intact");
+  }
+  check(open("chosen/e", create | O_TRUNC) < 0 && open("chosen/e", O_RDONLY) < 0,
+        "false reopen");
+  expect(open("chosen/a", O_RDONLY), "intact");
+  check(identity("chosen/a", create | O_TRUNC) == file, "tagged truncate");
+  struct stat st;
+  check(!stat("chosen/a", &st) && !st.size && st.ino == file, "truncate result");
   printf("choice app %d %d %d %d PASS\n", dev, getpid(), dir, file);
 }
 

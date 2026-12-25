@@ -45,7 +45,7 @@ def choices(out):
     for dev in (1, 2, 3):
         segment = log.split(f"$ nscase {dev} choice\n")[1].split("$ ")[0]
         lines = segment.splitlines()
-        check(len(lines) == 7, lines)
+        check(len(lines) == 12, lines)
         actor = re.fullmatch(rf"choice app {dev} (\d+) (\d+) (\d+) PASS", lines[-1])
         check(actor, lines[-1])
         app, directory, file = map(int, actor.groups())
@@ -55,11 +55,17 @@ def choices(out):
             vol, fs, pid, token, reads, step, proposal, applied = map(int, parts)
             check(label == "choice" and (vol, pid, step) == (dev, app, i) and fs > 0 and
                   fs != app and reads > 0 and 0 < proposal < 2**32, line)
-            check(applied == [directory, file, file, 0, (1 << 31) | file, proposal | 1 << 32][i], line)
-            check((proposal == applied) == (i < 2 or i == 4), line)
+            hit = (1 << 31) | file
+            if i in (4, 6, 7, 8, 10):
+                check(proposal == hit, line)
+            else:
+                check(proposal < 1 << 31, line)
+            check(applied == [directory, file, file, 0, hit, proposal | 1 << 32,
+                              file, hit ^ 1, 0, hit, hit][i], line)
+            check((proposal == applied) == (i in (0, 1, 4, 10)), line)
             tokens.append(token)
     check(tokens == sorted(set(tokens)) and all(t >> 63 == 1 for t in tokens), "choice tokens")
-    print("choice PASS: 6 new IDs match fstat, 9 invalid creates refused, 3 reopens with no free ID")
+    print("choice PASS: 6 new IDs match fstat, 21 invalid proposals refused, 3 reopens and 3 truncates")
 
 
 def audit(out):

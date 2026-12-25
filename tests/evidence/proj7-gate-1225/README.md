@@ -11,6 +11,8 @@
 
 归档 SHA-256 为 `9f356edf07bdcade1cf2f844c1c658087030016311731c7a7b4948f166f3463a`。
 
+旧版审计提示里的 `no free ID` 只对应前一步的注入。已有文件重开使用服务实际返回的标记，不能凭此推断 inode 已耗尽。
+
 ## 离线核对
 
 ```sh
@@ -20,9 +22,11 @@ echo "9f356edf07bdcade1cf2f844c1c658087030016311731c7a7b4948f166f3463a  $p" | sh
 d=$(mktemp -d)
 tar -xJf "$p" -C "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
+# 本包冻结于新增截断用例前，使用当时的审计脚本。
+git archive 7e21bcc tests ':!tests/evidence' | tar -xf - -C "$d"
 for a in riscv loongarch; do
   python3 tests/capacity/audit.py "$d/$a/capacity"
-  python3 tests/namespace/audit.py "$d/$a/namespace"
+  python3 "$d/tests/namespace/audit.py" "$d/$a/namespace"
   python3 tests/file_block_handoff/audit_cascade.py "$d/$a/cascade"
   python3 tests/file_block_handoff/test_cascade.py "$d/$a/cascade"
 done
@@ -35,8 +39,10 @@ done
 ```sh
 set -eu
 d=$(mktemp -d)
+git clone --quiet --local --no-checkout . "$d/checkout"
+git -C "$d/checkout" checkout --quiet --detach 7e21bcc
 for a in riscv loongarch; do
-  python3 tests/integration/run.py "$a" 7e21bcc "$d/$a" --ack --two-writers
+  python3 "$d/checkout/tests/integration/run.py" "$a" 7e21bcc "$d/$a" --ack --two-writers
 done
 ```
 
