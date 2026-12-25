@@ -2,7 +2,7 @@
 
 [演示网页与逐页讲稿](../../submit/proj7-final/答辩演示.html) · [演示 PDF](../../submit/proj7-final/答辩演示.pdf) · [现场问答](qa-final.md)
 
-**当前演示**　[六个实测窗口](result.html)对应 `2f35705`，包含两种架构的三组串口、故障快照和普通内核复读记录。配合[技术报告](../contest/proj7-final-report.md)、[录制脚本](../contest/proj7-recording-script.md)和[交付目录](../../submit/proj7-final/README.md)使用。运行 `python3 tests/release/story.py 新目录 --run` 可用当次实验生成独立页面。
+**当前演示**　[六个实测窗口](result.html)对应 `4cd1984`，包含两种架构的三组串口、故障快照和普通内核复读记录。配合[技术报告](../contest/proj7-final-report.md)、[录制脚本](../contest/proj7-recording-script.md)和[交付目录](../../submit/proj7-final/README.md)使用。运行 `python3 tests/release/story.py 新目录 --run` 可用当次实验生成独立页面。
 
 ## 12 月 17 日及以前的演练记录
 
