@@ -119,7 +119,7 @@ def run(arch, work, case, cut):
     phases = ["before", "staged", "published", "installed", "commit", "ack", "second"]
     bad = {"bad-first": "a", "bad-second": "b"}
     if cut in bad:
-        phases = ["before", "ack", "second"]
+        phases = ["before", "declined", "ack", "second"]
     sock = work / "stats.sock" if cut == "ok" else None
     with ExitStack() as stack:
         g = stack.enter_context(Guest(arch, work / "src/kernel/kernel", disk, case / "run.log",
