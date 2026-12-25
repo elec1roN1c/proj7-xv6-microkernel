@@ -132,6 +132,38 @@ vfs_init_inode(struct inode *ip)
   ip->ops = &xv6_inode_ops;
 }
 
+// oplock pins all published parents. Walk real directory identities before
+// locking the proposed mountpoint, so a relative path cannot hide a child.
+// There is one ext2 and one FAT32 volume. With either one still available,
+// the other can only be mounted under the xv6 root filesystem.
+static int
+covers_mount(struct inode *mp)
+{
+  if(mp->dev != ROOTDEV)
+    return 0;
+  for(int i = 1; i < NMOUNT; i++){
+    struct mount *m = &mtable.mount[i];
+    if(m->state != MOUNTED || m->parent->dev != ROOTDEV)
+      continue;
+    struct inode *dp = idup(m->parent);
+    // Each xv6 directory owns at least one block. Fail closed on a bad chain.
+    for(int left = FSSIZE; dp->inum != ROOTINO; left--){
+      if(dp->inum == mp->inum || !left){
+        iput(dp);
+        return 1;
+      }
+      ilock(dp);
+      struct inode *up = dp->type == T_DIR ? vfs_lookup(dp, "..") : 0;
+      iunlockput(dp);
+      if(!up)
+        return 1;
+      dp = up;
+    }
+    iput(dp);
+  }
+  return 0;
+}
+
 int
 vfs_mount(char *fstype, char *path, int dev)
 {
@@ -184,7 +216,9 @@ vfs_mount(char *fstype, char *path, int dev)
   ilock(parent);
   mp = fs_path_child(parent, name);
   iunlock(parent);
-  if(mp == 0){
+  if(mp == 0 || covers_mount(mp)){
+    if(mp)
+      iput(mp);
     iput(parent);
     end_op();
     releasesleep(&mtable.oplock);

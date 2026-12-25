@@ -20,6 +20,7 @@ def main():
     ap.add_argument("arch", choices=["riscv", "loongarch"])
     ap.add_argument("candidate")
     ap.add_argument("out", type=Path)
+    ap.add_argument("--topology", choices=("control", "check"))
     args = ap.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -30,6 +31,19 @@ def main():
         with tarfile.open(fileobj=io.BytesIO(subprocess.check_output(["git", "archive", sha, "src"]))) as t:
             t.extractall(tmp, filter="data")
         src = Path(tmp) / "src"
+        if args.topology:
+            shutil.copyfile(HERE / "topology.c", src / "user/topology.c")
+            with (out / "build.log").open("wb") as log:
+                subprocess.run(["make", "-j4", f"ARCH={args.arch}",
+                                "UPROGS=user/_init user/_sh user/_topology", "kernel/kernel", "fs.img"],
+                               cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+            with Guest(args.arch, src/"kernel/kernel", src/"fs.img", out/"live.log", cpus=3) as g:
+                g.wait_for(b"\n$ ")
+                trace = g.shell("topology " + args.topology)
+                if not trace.endswith(f"topology {args.topology} PASS\n$ ".encode()) or b"FAIL" in trace:
+                    raise ValueError(g.serial)
+                print(args.arch, trace.decode().strip(), flush=True)
+            return
         shutil.copyfile(HERE / "guest.c", src / "user/nscase.c")
         shutil.copyfile(HERE / "mixed.c", src / "user/mixed.c")
         with (out / "build.log").open("wb") as log:
