@@ -20,6 +20,21 @@ for arch in riscv loongarch; do
   python3 tests/integration/check_ext2_boundary.py "$d/map"
   python3 tests/stream_write/audit.py "$d/stream"
   python3 tests/namespace/audit.py "$d/namespace"
+  if grep -Fxq "$arch topology check" "$d.log" || test -d "$d/topology"; then
+    test "$(cat "$d/topology/revision.txt")" = "$sha $arch"
+    for t in "$d"/topology*; do
+      if [[ $t = */topology-control ]]; then
+        grep -Fx "topology control 2 hidden then visible" "$t/live.log"
+        grep -Fx "topology control 3 hidden then visible" "$t/live.log"
+        grep -Fx "topology control PASS" "$t/live.log"
+      else
+        grep -Fx "topology checked 2 aliases sibling nested races 8" "$t/live.log"
+        grep -Fx "topology checked 3 aliases sibling nested races 8" "$t/live.log"
+        grep -Fx "topology check PASS" "$t/live.log"
+      fi
+      if grep -Eq 'FAIL|panic:|kerneltrap' "$t/live.log"; then exit 1; fi
+    done
+  fi
   python3 tests/capacity/audit.py "$d/capacity"
   python3 tests/capacity/audit.py "$d/inodes"
   python3 tests/file_block_handoff/audit_cascade.py "$d/cascade"
