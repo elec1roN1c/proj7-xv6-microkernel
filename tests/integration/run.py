@@ -63,6 +63,7 @@ def main():
     run("tests/redo_growth/run.py", arch, sha, out / "redo-growth")
     if (out / "stream/append.txt").exists():
         run("tests/redo_growth/run.py", arch, sha, out / "redo-extent", "--extent")
+        run("tests/stall/run.py", arch, sha, out / "stall-page", "--page")
 
     print(f"{arch} integration checks PASS. See files/routes.csv for service coverage.")
 

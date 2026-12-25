@@ -36,6 +36,10 @@ from integration.run_two_writers import WINDOWS, audit
 from stall.run import audit as check_stall
 d = Path(sys.argv[1])
 check_stall(d / "stall")
+if (d / "stream/append.txt").exists():
+    check_stall(d / "stall-page", page=True)
+    for extra in sorted(d.glob("stall-page-*")):
+        check_stall(extra, page=True)
 for mode in ("separate", "shared"):
     for target, window in [(0, "normal")] + [(i, w) for i in (1, 2) for w in WINDOWS]:
         case = d / "writers" / f"{mode}-{target}-{window}"

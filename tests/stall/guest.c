@@ -56,10 +56,51 @@ inspect(void)
         read(fd, buf, 1) == 0 && !close(fd));
 }
 
+static void
+page_test(int cold)
+{
+  static uint data[4096], readback[4096];
+  for(int i = 0; i < 4096; i++)
+    data[i] = 0x67500000 + i;
+  if(!cold){
+    int fd = open("pages", O_CREATE | O_RDWR);
+    check(fd >= 0);
+    for(int i = 0; i < 12; i++)
+      check(write(fd, data + i*256, 1024) == 1024);
+    int alias = dup(fd);
+    int fs = svc_lookup(SVC_FS);
+    struct stat st;
+    check(alias >= 0 && fs > 0);
+    // Overlapping index, out-of-range run, then a spin before admission.
+    for(int i = 0; i < 3; i++){
+      if(i == 2)
+        monitor(SVC_FS, fs);
+      check(write(alias, data + 3072, 4096) == -1);
+      if(i == 2)
+        fs = changed(SVC_FS, fs);
+      check(!fstat(fd, &st) && st.size == 12288 && read(fd, readback, 1) == 0);
+      printf("stall page refusal %d size %lu\n", i, st.size);
+    }
+    monitor(SVC_FS, fs);
+    check(write(fd, data + 3072, 4096) == 4096);
+    changed(SVC_FS, fs);
+    check(!fstat(alias, &st) && st.size == 16384 && read(alias, readback, 1) == 0);
+    check(!close(fd) && !close(alias));
+  }
+  int fd = open("pages", O_RDONLY);
+  check(fd >= 0 && read(fd, readback, sizeof(data)) == sizeof(data) &&
+        !memcmp(data, readback, sizeof(data)) && read(fd, readback, 1) == 0 && !close(fd));
+  printf("stall page %d PASS\n", cold);
+}
+
 int
 main(int argc, char **argv)
 {
   check(argc == 2);
+  if(!strcmp(argv[1], "page") || !strcmp(argv[1], "pagecold")){
+    page_test(!strcmp(argv[1], "pagecold"));
+    exit(0);
+  }
   if(!strcmp(argv[1], "cold")){
     inspect();
     printf("stall cold PASS\n");
