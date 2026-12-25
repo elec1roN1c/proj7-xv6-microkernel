@@ -196,7 +196,9 @@ read_data(struct ipc_msg *request, uint dev, uint64 number, uint64 offset, uchar
   if(number >= limit || offset >= BSIZE || !len || len > BSIZE - offset)
     return -1;
   if(number == 0){
-    memset(data, 0, BSIZE);
+    // The embedded service links only its syscall stubs.
+    for(uint i = 0; i < BSIZE; i++)
+      data[i] = 0;
   } else if(fs_read_block(number, data, dev) < 0){
     return -1;
   }
