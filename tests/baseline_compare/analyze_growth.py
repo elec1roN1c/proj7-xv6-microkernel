@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import median
 import sys
 
-from growth import BEFORE_REDO, CASES, SIZE, inspect
+from growth import BEFORE_APPEND, BEFORE_REDO, CASES, SIZE, inspect
 from run import BASE, LOOKUP, require
 
 NAMES = ("buaa", "team", "candidate")
@@ -51,7 +51,7 @@ def summary(folder):
         require((config["arch"], config["base"]) == (arch, BASE), d)
         if arch == "riscv":
             candidate, control, cpus = config["candidate"], config["current"], config["cpus"]
-            require(control in (LOOKUP, BEFORE_REDO) and candidate not in (None, control, BASE), d)
+            require(control in (LOOKUP, BEFORE_REDO, BEFORE_APPEND) and candidate not in (None, control, BASE), d)
         require((config["candidate"], config["current"], config["cpus"]) == (candidate, control, cpus), d)
         data = {(case, name): [] for case in CASES for name in NAMES}
         for rnd, order in enumerate(permutations(NAMES), 1):
