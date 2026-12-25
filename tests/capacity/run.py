@@ -50,14 +50,25 @@ def command(g, dev, action, index=0):
     return result
 
 
-def exercise(arch, src, out):
+def exercise(arch, src, out, inodes):
     image = src / "fs.img"
-    populate(image)
-    for phase in ("prepare", "reject", "resume", "cold"):
+    if inodes:
+        phases = ("fillids", "rejectids", "reuseids", "coldids")
+    else:
+        populate(image)
+        phases = ("prepare", "reject", "resume", "cold")
+    for phase in phases:
         with Guest(arch, src/"kernel/kernel", image, out/f"{phase}.log", cpus=3) as g:
-            mount(g, phase == "prepare")
-            for dev in (1, 2, 3):
-                command(g, dev, phase)
+            mount(g, phase == phases[0])
+            for dev in ((1, 2) if inodes else (1, 2, 3)):
+                if phase == "fillids":
+                    for i in range(17):
+                        if b"ids filled " in command(g, dev, phase, i):
+                            break
+                    else:
+                        raise ValueError("inode map not full")
+                else:
+                    command(g, dev, phase)
                 if phase == "prepare" and dev == 2:
                     for group in range(6):
                         command(g, dev, "pack", group)
@@ -71,7 +82,8 @@ def exercise(arch, src, out):
         with image.open("rb") as f:
             (out/f"{phase}.xv6").write_bytes(f.read(2000*1024))
             (out/f"{phase}.ext2").write_bytes(f.read(4096*1024))
-        snapshot_fat(image, out/f"{phase}.fat.gz")
+        if not inodes:
+            snapshot_fat(image, out/f"{phase}.fat.gz")
 
 
 def main():
@@ -79,6 +91,7 @@ def main():
     ap.add_argument("arch", choices=("riscv", "loongarch"))
     ap.add_argument("candidate")
     ap.add_argument("out", type=Path)
+    ap.add_argument("--inodes", action="store_true", help="fill real xv6 and ext2 inode maps")
     args = ap.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -94,7 +107,7 @@ def main():
             subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE/"test.mk"),
                             f"ARCH={args.arch}", "kernel/kernel", "fs.img"], cwd=src,
                            stdout=log, stderr=subprocess.STDOUT, check=True)
-        exercise(args.arch, src, out)
+        exercise(args.arch, src, out, args.inodes)
 
 
 if __name__ == "__main__":

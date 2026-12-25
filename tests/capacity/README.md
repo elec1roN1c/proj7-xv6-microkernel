@@ -22,3 +22,18 @@ done
 离线检查重新读取三种分配表和文件内容，并以 `e2fsck -fn` 检查每次停机后的 ext2 镜像。单卷的空间不足与服务突然退出是不同故障。本实验不证明挂载卷掉电原子性。
 
 修复前的 `610f597` 在目录增长失败后留下不可达的第 435 块，`e2fsck` 报出位图差异。`6685cc0` 已能回收空间，但会改变该空闲块的内容。`a98c287` 改用整组核对后一次声明，先检查可用数量与每个候选块，再写入分配位和内容。
+
+## 数据块有余量但没有可分配 inode
+
+另开一块干净盘，在 xv6 和 ext2 上逐个创建空文件。四次开机依次验证填满、拒绝、截断与单个编号复用、冷启动。每次停机均核对类型表或位图、组计数、剩余数据块、文件身份和内容，并运行 `e2fsck -fn`。FAT32 以簇为单位，第一组已覆盖实际簇耗尽。
+
+```sh
+set -eu
+d=$(mktemp -d)
+for a in riscv loongarch; do
+  python3 tests/capacity/run.py "$a" HEAD "$d/$a" --inodes
+  python3 tests/capacity/audit.py "$d/$a"
+done
+```
+
+[原始镜像与结果](../evidence/proj7-inodes-1225/README.md)

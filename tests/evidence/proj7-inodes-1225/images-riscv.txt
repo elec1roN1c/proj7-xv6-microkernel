@@ -1,0 +1,14 @@
+user/usertests.c: OK
+   text	   data	    bss	    dec	    hex	filename
+ 111869	    560	 186344	 298773	  48f15	kernel/kernel
+   2037	      0	   2194	   4231	   1087	user/_svcblock.elf
+   1491	      0	    540	   2031	    7ef	user/_svcconsole.elf
+  11229	      4	   3872	  15105	   3b01	user/_svcfs.elf
+    562	      8	      8	    578	    242	user/_svcprobe.elf
+    630	      0	      0	    630	    276	user/_svcsuper.elf
+svcprobe 8808 0x11820 948e48ad99f7884044bc87cdb847b0f9f2cc8b1f167088762eb0a8adb28fa7e6
+svcsuper 5200 0x13a88 5aa30662e608b183ccb3fc1fc573fced4b4f445fe7685055af0ae8f4651a9b34
+svcblock 6672 0x166c8 7d48ecc6cf102eb46bdc2772a12d3a3bb70b6b750f7ea6e351e24542205b6681
+svcconsole 6128 0x14ed8 3461a0ed62dbf675e2471eef73132058a886e43aef4542685495e9f4189a9159
+svcfs 17000 0x180d8 76bcac43867d2c424634b26c3604c25a67a7f95e0c907399ab3a4cc01da0ab17
+PASS: five embedded images match LOAD bytes and architecture, no test wrappers or legacy I/O

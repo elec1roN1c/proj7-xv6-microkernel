@@ -116,6 +116,56 @@ boundary(int dev, char *phase)
   check(!read(alias, buf, 1) && !close(fd) && !close(alias), "shared EOF");
 }
 
+// Empty files consume real inode numbers but leave the data bitmap far
+// from full. Work in short batches so each shell command has a deadline.
+static void
+fillids(int batch)
+{
+  if(!batch){
+    int fd = create("pinned");
+    check(write(fd, "intact", 6) == 6 && !close(fd), "pinned");
+  }
+  for(int i = batch * 64; i < (batch + 1) * 64; i++){
+    char name[] = "i0000";
+    int n = i;
+    for(int j = 4; j; j--, n /= 10)
+      name[j] += n % 10;
+    int fd = open(name, O_CREATE | O_RDWR);
+    if(fd < 0){
+      printf("ids filled %d\n", i);
+      break;
+    }
+    check(!close(fd), "fill close");
+  }
+}
+
+static void
+ids(char *phase)
+{
+  struct stat st, old;
+  int reuse = !strcmp(phase, "reuseids");
+  int cold = !strcmp(phase, "coldids");
+  int fd = create("pinned");
+  check(!fstat(fd, &st) && st.size == 6 && read(fd, buf, 7) == 6 &&
+        !memcmp(buf, cold ? "refill" : "intact", 6) && !close(fd), "existing");
+  check(open("noid", O_CREATE | O_RDWR) < 0 && mkdir("nodir") < 0 &&
+        stat("noid", &old) < 0 && stat("nodir", &old) < 0, "unexpected free id");
+  if(reuse){
+    fd = open("pinned", O_CREATE | O_TRUNC | O_RDWR);
+    check(fd >= 0 && !fstat(fd, &old) && old.ino == st.ino && !old.size &&
+          write(fd, "refill", 6) == 6 && !close(fd), "truncate without new id");
+    check(!stat("i0000", &old) && !unlink("i0000"), "release id");
+    fd = create("moved");
+    check(!fstat(fd, &st) && old.ino == st.ino && write(fd, "again", 5) == 5 &&
+          !close(fd), "same id");
+  }
+  if(reuse || cold){
+    fd = open("moved", O_RDONLY);
+    check(stat("i0000", &old) < 0 && fd >= 0 && read(fd, buf, 6) == 5 &&
+          !memcmp(buf, "again", 5) && !close(fd), "recycled bytes");
+  }
+}
+
 int
 main(int argc, char **argv)
 {
@@ -123,7 +173,11 @@ main(int argc, char **argv)
   int dev = atoi(argv[1]);
   check(dev > 0 && dev <= 3 && !chdir(volume[dev]), "volume");
   char *phase = argv[2];
-  if(!strcmp(phase, "prepare"))
+  if(!strcmp(phase, "fillids"))
+    fillids(atoi(argv[3]));
+  else if(!strcmp(phase, "rejectids") || !strcmp(phase, "reuseids") || !strcmp(phase, "coldids"))
+    ids(phase);
+  else if(!strcmp(phase, "prepare"))
     prepare(dev);
   else if(!strcmp(phase, "pack"))
     pack(atoi(argv[3]));

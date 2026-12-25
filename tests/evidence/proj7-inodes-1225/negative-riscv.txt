@@ -1,0 +1,8 @@
+riscv clean build PASS
+riscv rejected bad embedded image: svcblock
+riscv rejected bad embedded image: svcconsole
+riscv rejected bad embedded image: svcfs
+riscv rejected bad embedded image: svcprobe
+riscv rejected bad embedded image: svcsuper
+riscv rejected wrong executable format or architecture: svcprobe
+riscv rejected entry outside executable bytes: svcprobe

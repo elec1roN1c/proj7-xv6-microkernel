@@ -1,5 +1,6 @@
 """Check stopped volumes independently of the guest and its free-space counters."""
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -62,5 +63,50 @@ def audit(out):
         print(f"{phase}: free={free}, 3 contents PASS")
 
 
+def audit_inodes(out):
+    before = None
+    for phase in ("fillids", "rejectids", "reuseids", "coldids"):
+        log = (out / f"{phase}.log").read_text()
+        require(all(x not in log for x in ("FAIL", "panic:", "kerneltrap")), phase)
+        for dev in (1, 2):
+            count = log.count(f"capacity {dev} {phase} PASS\n")
+            require(count > 0 if phase == "fillids" else count == 1, (phase, dev))
+        root = (out / f"{phase}.xv6").read_bytes()
+        path = out / f"{phase}.ext2"
+        ext = path.read_bytes()
+        ninodes, _, _, itable, bitmap = struct.unpack_from("<5I", root, 1036)
+        require(ninodes == 200 and all(struct.unpack_from("<H", root, itable*1024+i*64)[0]
+                                     for i in range(1, ninodes)), "xv6 inode holes")
+        count, = struct.unpack_from("<I", ext, 1024)
+        bmap, imap = struct.unpack_from("<II", ext, 2048)
+        require(count == 1024 and free_bits(ext, imap, count) ==
+                struct.unpack_from("<I", ext, 1040)[0] ==
+                struct.unpack_from("<H", ext, 2062)[0] == 0, "ext2 inode holes")
+        free = (free_bits(root, bitmap, 2000), free_bits(ext, bmap, 4095))
+        require(min(free) > 0, "out of data blocks")
+        subprocess.run(["e2fsck", "-fn", path], check=True)
+        reused = phase in ("reuseids", "coldids")
+        pins = root_file(root, "pinned"), ext_file(path, "pinned")
+        name = "moved" if reused else "i0000"
+        slots = root_file(root, name), ext_file(path, name)
+        ids = [(p[0], s[0]) for p, s in zip(pins, slots)]
+        for pin, slot in zip(pins, slots):
+            require(pin[0] != slot[0] and pin[1] == (b"refill" if reused else b"intact") and
+                    slot[1] == (b"again" if reused else b""), phase)
+        if phase == "fillids":
+            expected = ids
+            filled = [int(x) for x in re.findall(r"^ids filled (\d+)$", log, re.M)]
+            require(len(filled) == 2 and 0 < filled[0] < 200 and filled[1] == 1009, filled)
+        require(ids == expected, "unexpected inode change")
+        if phase in ("rejectids", "coldids"):
+            require(before == (root, ext), f"{phase} changed volume")
+        before = root, ext
+        print(phase, "inode maps full, free data blocks", free, "pinned and recycled", ids)
+
+
 if __name__ == "__main__":
-    audit(Path(sys.argv[1]))
+    folder = Path(sys.argv[1])
+    if (folder / "fillids.log").is_file():
+        audit_inodes(folder)
+    else:
+        audit(folder)
