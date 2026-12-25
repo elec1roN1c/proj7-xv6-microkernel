@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import time
 
-from run import BEFORE_MEMORY, BEFORE_SLOTS, LOOKUP, boot, build, counters, digest, request, require
+from run import BEFORE_CACHE, BEFORE_MEMORY, BEFORE_SLOTS, LOOKUP, boot, build, counters, digest, request, require
 from service.fat_snapshot import FatImage, snapshot_fat
 from stream_write.audit import root_file, ext_file, fat_file
 from stream_write.run import mount
@@ -111,6 +111,8 @@ def main():
                           help="use 7e21bcc as the middle control")
     controls.add_argument("--before-append", dest="control", action="store_const", const=BEFORE_APPEND,
                           help="use b1e33ef as the middle control")
+    controls.add_argument("--before-cache", dest="control", action="store_const", const=BEFORE_CACHE,
+                          help="use 4cd1984 as the middle control")
     controls.add_argument("--before-slots", dest="control", action="store_const", const=BEFORE_SLOTS,
                           help="use 2f35705 as the middle control")
     controls.add_argument("--before-memory", dest="control", action="store_const", const=BEFORE_MEMORY,

@@ -8,7 +8,7 @@ from statistics import median
 import struct
 import sys
 
-from run import BASE, BEFORE_ACK, BEFORE_GATE, BEFORE_LAYOUT, BEFORE_PAIR, CURRENT, HOT_READ, BEFORE_MEMORY, BEFORE_SLOTS, LOOKUP, READS, WRITES, require
+from run import BASE, BEFORE_ACK, BEFORE_GATE, BEFORE_LAYOUT, BEFORE_PAIR, CURRENT, HOT_READ, BEFORE_CACHE, BEFORE_MEMORY, BEFORE_SLOTS, LOOKUP, READS, WRITES, require
 
 
 def load(folder, arch):
@@ -20,7 +20,7 @@ def load(folder, arch):
     first = "unpaired" if layout else "buaa"
     require((config["arch"], config["base"]) == (arch, BEFORE_PAIR if layout else BASE), config)
     require(config["current"] == CURRENT or
-            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR, BEFORE_LAYOUT, BEFORE_ACK, BEFORE_GATE, LOOKUP, BEFORE_MEMORY, BEFORE_SLOTS)), config)
+            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR, BEFORE_LAYOUT, BEFORE_ACK, BEFORE_GATE, LOOKUP, BEFORE_MEMORY, BEFORE_SLOTS, BEFORE_CACHE)), config)
     groups = {c: {} for c in READS + WRITES}
     for row in rows:
         mode, chunk, clients = row["mode"], int(row["chunk"]), int(row["clients"])
@@ -98,7 +98,7 @@ def summary(folder):
                     row["vs_team_pct"] = 100*(median(rates)/median(size*1e9/t for t in team)-1)
                     row["wins_vs_team"] = sum(t < b for t, b in zip(times, team))
                     row["min_pair_vs_team_pct"] = min(100*(b/t-1) for t, b in zip(times, team))
-                if current in (LOOKUP, BEFORE_MEMORY, BEFORE_SLOTS):
+                if current in (LOOKUP, BEFORE_MEMORY, BEFORE_SLOTS, BEFORE_CACHE):
                     # The median of the six ratios can differ from the ratio
                     # of the two median rates. Keep both statistics explicit.
                     row["paired_vs_buaa_pct"] = median(100*(b/t-1) for t, b in zip(times, base))
