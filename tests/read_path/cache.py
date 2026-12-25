@@ -73,6 +73,7 @@ def run(arch, rev, folder, variant):
 def audit(arch, folder, variant):
     def log(name, cpus=1, counted=False):
         s = (folder / name).read_text()
+        require(s.count(" -drive file=") == 1 and "/case.img,if=none,format=raw,id=x0,cache=directsync" in s, name)
         require(f"qemu-system-{arch}64 " in s and f" -smp {cpus} " in s and
                 ("kernel-readcount" in s) == counted and not re.search("panic:|kerneltrap", s), name)
         return s
@@ -83,6 +84,7 @@ def audit(arch, folder, variant):
                 ["-  cached = 0;", "+  // test: keep stale data"], "invalidation control")
         for dev in (1, 2, 3):
             raw = log(f"stale{dev}.log")
+            require(f"$ readcache {dev}\n" in raw, folder)
             require(f"readcache stale {dev} bytes 2048\nreadcache FAIL {dev} overwrite\n" in raw
                     and raw.count("FAIL") == 1 and "readcache PASS" not in raw, folder)
             want = bytearray((dev*53 + 7 + i*37 + i//512*23) % 251 for i in range(2048))
@@ -100,6 +102,10 @@ def audit(arch, folder, variant):
     for cpus in ((0, 1, 3, 8) if variant == "after" else (0,)):
         raw = log(f"live{cpus}.log", cpus or 1, not cpus)
         cold = log(f"cold{cpus}.log", cpus or 1)
+        require(raw.split(" -drive file=")[1].splitlines()[0] ==
+                cold.split(" -drive file=")[1].splitlines()[0], (folder, "different disks"))
+        require("$ readcache\n" in raw and "$ readcache cold\n" in cold and
+                "readcache sample" not in cold and "readcache replace" not in cold, folder)
         for name, text in (("live", raw), ("cold", cold)):
             require(text.count("readcache PASS\n") == 1 and "FAIL" not in text and
                     re.findall(f"^readcache {name} ([0-9]+) OK$", text, re.M) == ["1","2","3"], folder)
@@ -110,7 +116,7 @@ def audit(arch, folder, variant):
             require("readcache sample" not in raw, folder)
             continue
         samples = re.findall(r"^readcache sample (\d+) (\d+) (\d+)$", raw, re.M)
-        require(len(samples) == 30, samples)
+        require([int(d) for d, n, k in samples] == [1]*10 + [2]*10 + [3]*10, samples)
         for dev in (1, 2, 3):
             rows = [(int(n), int(k)) for d,n,k in samples if int(d) == dev]
             per = 4 if dev == 3 else 2
@@ -120,6 +126,7 @@ def audit(arch, folder, variant):
                 hit = variant == "after" and i in (1, 2, 4)
                 require((fetches[i] == 0) == hit, (folder, dev, i, rows))
             print(arch, variant, dev, "block calls", fetches)
+    return [(int(n), int(k)) for d, n, k in samples]
 
 
 if __name__ == "__main__":
@@ -130,6 +137,7 @@ if __name__ == "__main__":
     rev = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                   args.build + "^{commit}"], text=True).strip() if args.build else None
     pins = set()
+    reference = {}
     for arch in ("riscv", "loongarch"):
         for variant in ("before", "after", "stale"):
             d = args.out.resolve() / arch / variant
@@ -141,5 +149,18 @@ if __name__ == "__main__":
             else:
                 require(sha != CONTROL and re.fullmatch("[0-9a-f]{40}", sha), d)
                 pins.add(sha)
-            audit(arch, d, variant)
+            rows = audit(arch, d, variant)
+            if variant == "stale":
+                continue
+            require(reference.setdefault(variant, rows) == rows, (d, "architecture mismatch"))
+            if variant == "before":
+                before = rows
+            else:
+                for i, ((n0, k0), (n, k)) in enumerate(zip(before, rows)):
+                    # After reclaim, a tag collision may evict part of the new file.
+                    if i % 10 == 9:
+                        require(k <= k0, (d, i, k0, k))
+                    elif i % 10 not in (1, 2, 4):
+                        require(k == k0, (d, i, k0, k))
+                    require(n == n0, (d, i, n0, n))
     require(len(pins) == 1, pins)
