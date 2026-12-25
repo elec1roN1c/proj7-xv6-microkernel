@@ -230,7 +230,9 @@ $U/usys.o : $U/usys.S
 SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf $U/_svcblock.elf $U/_svcfs.elf
 $U/svcprobe.o $U/svcsuper.o $U/svcconsole.o $U/svcblock.o $U/svcfs.o: $(ARCH_STAMP)
 $U/_%.elf: $U/%.o $U/usys.o $U/service.ld
-	$(LD) $(LDFLAGS) -s --build-id=none -T $U/service.ld -o $@ $< $U/usys.o
+	# resetimage copies LOAD bytes. Keep virtual pages aligned in service.ld
+	# but avoid embedding a page of file padding for each segment.
+	$(LD) $(LDFLAGS) -z max-page-size=16 -s --build-id=none -T $U/service.ld -o $@ $< $U/usys.o
 
 $K/serviceimages.o: $K/serviceimages.S $(SERVICE_ELFS)
 	$(CC) $(ARCH_ASFLAGS) -c -o $@ $<
