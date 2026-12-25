@@ -78,7 +78,9 @@ if test -d "$out/paired"; then
 fi
 if test -d "$out/footprint"; then
   last=ipc
-  if test -d "$out/footprint/riscv/irq"; then last=irq; fi
+  for variant in irq slots; do
+    if test -d "$out/footprint/riscv/$variant"; then last=$variant; fi
+  done
   for arch in riscv loongarch; do
     test "$(tail -1 "$out/footprint/$arch/$last/revision")" = "$(tail -1 "$out/matrix/version")"
   done
