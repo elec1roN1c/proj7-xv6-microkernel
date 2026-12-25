@@ -17,9 +17,11 @@ diff --git a/src/kernel/ipc.c b/src/kernel/ipc.c
 index 19af084..f74b184 100644
 --- a/src/kernel/ipc.c
 +++ b/src/kernel/ipc.c
-@@ -7,0 +8,2 @@
+@@ -7,2 +7,4 @@
+ #include "ipc.h"
 +#include "svc.h"
 +#include "svcproxy.h"
+
 @@ -280,4 +282,17 @@ sys_ipc_recv(void)
          first->state = DELIVERED;
        }
@@ -51,10 +53,14 @@ diff --git a/src/user/svcblock.c b/src/user/svcblock.c
 index 692fcbd..dce2a02 100644
 --- a/src/user/svcblock.c
 +++ b/src/user/svcblock.c
-@@ -21,0 +22,2 @@ static uint16 used_seen;
+@@ -22,2 +22,4 @@
+ static uint16 used_seen;
 +static uint64 cut_block;
 +static int ack_cut, receipt_writes;
-@@ -331,0 +334,7 @@ blockio(int write, uint64 block)
+
+@@ -331,3 +333,10 @@ blockio
+   d[2].next = 0;
+
 +  int ack = write && ack_cut && block == cut_block && ++receipt_writes == 2;
 +  if(ack && ack_cut == 1){
 +    logmsg("joint parked before ACK submit\n");
@@ -62,24 +68,36 @@ index 692fcbd..dce2a02 100644
 +      asm volatile("" ::: "memory");
 +  }
 +
-@@ -339,0 +349,6 @@ blockio(int write, uint64 block)
+   a->ring[a->idx % NUM] = 0;
+@@ -338,4 +347,10 @@ blockio
+   if(dev_kick(DEV_BLOCK) < 0)
+     return -2;
+
 +  if(write && !ack_cut && cut_block && block == cut_block){
 +    logmsg("joint parked post-kick before completion\n");
 +    for(;;)
 +      asm volatile("" ::: "memory");
 +  }
 +
-@@ -359,0 +375,6 @@ blockio(int write, uint64 block)
+   for(;;){
+@@ -358,4 +373,10 @@ blockio
+   if(dev_ack(DEV_BLOCK, DEV_EV_IRQ) < 0)
+     return -2;
+
 +  if(ack && ack_cut == 2 && status == 0){
 +    logmsg("joint parked after ACK completion\n");
 +    for(;;)
 +      asm volatile("" ::: "memory");
 +  }
 +
-@@ -365,0 +387,6 @@ handle(struct ipc_msg *m)
+   return status == 0 ? 0 : -1;
+@@ -365,3 +386,9 @@
+ handle(struct ipc_msg *m)
+ {
 +  if(m->op == SVC_BLOCK_ARM){
 +    cut_block = m->args[0];
 +    ack_cut = m->args[1];
 +    m->args[0] = 0;
 +    return 0;
 +  }
+   if(m->op == SVC_BLOCK_PROBE){

@@ -257,7 +257,7 @@ def build(arch, sha, work, out, cascade=False):
                 f.write("OBJS += kernel/cascade.o\nkernel/kernel: kernel/cascade.o\n"
                         "kernel/kernel: private LDFLAGS += --wrap=sys_ipc_reply --wrap=sys_fs_read_block\n")
         subprocess.run(
-            ["git", "apply", "--unidiff-zero", str(HERE / "probe.patch")], cwd=work, check=True
+            ["git", "apply", str(HERE / "probe.patch")], cwd=work, check=True
         )
         subprocess.run(
             make + ["kernel/kernel"],
