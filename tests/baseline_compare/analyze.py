@@ -98,7 +98,7 @@ def summary(folder):
                     row["vs_team_pct"] = 100*(median(rates)/median(size*1e9/t for t in team)-1)
                     row["wins_vs_team"] = sum(t < b for t, b in zip(times, team))
                     row["min_pair_vs_team_pct"] = min(100*(b/t-1) for t, b in zip(times, team))
-                if current == LOOKUP:
+                if current in (LOOKUP, BEFORE_MEMORY):
                     # The median of the six ratios can differ from the ratio
                     # of the two median rates. Keep both statistics explicit.
                     row["paired_vs_buaa_pct"] = median(100*(b/t-1) for t, b in zip(times, base))
