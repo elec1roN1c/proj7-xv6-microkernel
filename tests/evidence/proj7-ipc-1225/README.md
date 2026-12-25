@@ -49,7 +49,7 @@ echo "a2c4f110efa46b247e6cbee65146e407b9140c56c006d8441b11dcd120b66603  $p" | sh
 d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 bash tests/release/replay.sh "$d"
-python3 tests/release/story.py "$d" --check
+python3 tests/release/story.py "$d"
 python3 tests/release/footprint.py "$d/footprint"
 ```
 

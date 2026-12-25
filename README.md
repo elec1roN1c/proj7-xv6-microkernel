@@ -1,4 +1,4 @@
-> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-ipc-1225/README.md)
+> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-irq-1226/README.md)
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -14,7 +14,7 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
-**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-ipc-1225/README.md) · [三版本同机性能](tests/evidence/proj7-perf-final-1225/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
+**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-irq-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-final-1225/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
 
 **演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
@@ -28,7 +28,7 @@
 | 已提交，写入回复丢失 | `4` | `8` | `headtail!` |
 | 已确认，确认回复丢失 | `4` | `8` | `headtail!` |
 
-两种架构上，已提交的写入都只推进了一次偏移。本例只验证根盘已有块内的 4 B 写入。另有[对齐追加实验](tests/evidence/proj7-ipc-1225/README.md)验证根盘一次 4 KiB 追加的确认和重放。ext2、FAT32 与跨多笔事务的写入有各自的恢复边界。
+两种架构上，已提交的写入都只推进了一次偏移。本例只验证根盘已有块内的 4 B 写入。另有[对齐追加实验](tests/evidence/proj7-append-1225/README.md)验证根盘一次 4 KiB 追加的确认和重放。ext2、FAT32 与跨多笔事务的写入有各自的恢复边界。
 
 下载 [离线回放](docs/proj7-defense/result.html) 后用浏览器打开，可切换架构和退出时点，逐条查看串口与磁盘记录。下方命令在开发容器中启动两种架构的 QEMU，按 3 个时点分别终止文件服务，用独立解析器核对分区内容并生成这次实跑的回放页。需要一个新的输出目录，录像时选择宿主机可见的挂载路径。
 
@@ -48,9 +48,10 @@ d=$(mktemp -d)
 bash tests/release/from-export.sh demo "$d/demo"
 bash tests/release/from-export.sh matrix "$d/check"
 bash tests/release/from-export.sh integration "$d/verify"
+bash tests/release/from-export.sh model "$d/model"
 ```
 
-演示会清洁构建两个普通内核，实跑三卷复制、块服务换代、同盘重启和复读。其余两项先核对压缩包清单，再在临时目录生成一次本地提交供测试脚本导出。用 `VERSION` 中的生产源码树标识核对版本，临时提交号只用于本次复验。无需访问私有仓库。已有克隆可直接运行 `python3 tests/release/demo.py "$(mktemp -d)/demo"`。
+演示会清洁构建两个普通内核，实跑三卷复制、块服务换代、同盘重启和复读。其余三项先核对压缩包清单，再在临时目录生成一次本地提交供测试脚本导出。用 `VERSION` 中的生产源码树标识核对版本，临时提交号只用于本次复验。无需访问私有仓库。已有克隆可直接运行 `python3 tests/release/demo.py "$(mktemp -d)/demo"`。
 
 **从 GitHub 开发时**，需要 Git、可运行 Linux 容器的 Docker 和仓库读取权限。以下命令使用 Bash。Windows 上建议在 WSL2 Ubuntu 的 `~/src` 下克隆仓库。
 
@@ -133,14 +134,16 @@ make verify-all
 
 **内存紧张时的 IPC**　预先映射好消息和数据缓冲区，耗尽来宾空闲物理页再同时放行 8 个客户端。旧版 96 个客户端的首次 1 KiB 附件请求均失败。新版复用特权页中的空闲区域，96 个客户端完成了 288 次带附件的调用，包括错误回复时保持输出不变。两架构各测 1、3、8 核。[控制条件、复现实验与代码量](tests/evidence/proj7-ipc-1225/README.md)
 
-两架构默认配置均已验证的源码版本为 `1946821`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-ipc-1225/README.md)
+**换代时打开的文件是否仍然正确**　[独立文件模型](tests/evidence/proj7-model-1226/README.md)在 1、3、8 核上检查 55,296 步、162 次服务替换和 18 组同盘重启。它复现了删除后的旧描述符污染 FAT32 新文件的历史错误，并帮助定位了[龙架构高编号核确认中断后超时](tests/evidence/proj7-irq-1226/README.md)。
 
-无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 1,850 份文件，重建请求和分区变化，也会复核 6 次停机、装载段大小和 1、3、8 核服务停滞与内存耗尽实验。两架构分别执行。压缩归档解开后需要最多约 2 GiB 临时空间。
+两架构默认配置均已验证的源码版本为 `2f35705`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-irq-1226/README.md)
+
+无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 1,866 份文件，重建请求和分区变化，也会复核 6 次停机、装载段大小和 1、3、8 核服务停滞与内存耗尽实验。两架构分别执行。压缩归档解开后需要最多约 2 GiB 临时空间。
 
 ```bash
 set -eu
-p=tests/evidence/proj7-ipc-1225/dual.tar.xz
-echo "a2c4f110efa46b247e6cbee65146e407b9140c56c006d8441b11dcd120b66603  $p" | sha256sum -c -
+p=tests/evidence/proj7-irq-1226/dual.tar.xz
+echo "b54fbb3039b96d03f4b792e5a57e1cd3ecc51d1ec06c55b049e9893022bf5793  $p" | sha256sum -c -
 d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 bash tests/release/replay.sh "$d"
