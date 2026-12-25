@@ -907,7 +907,7 @@ index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..a5da2197ca3b1fb61cc1a60dfcec0d42
    uartinit();
  
 diff --git a/src/kernel/defs.h b/src/kernel/defs.h
-index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a086362a67311 100644
+index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb0570144805f86f6d 100644
 --- a/src/kernel/defs.h
 +++ b/src/kernel/defs.h
 @@ -1,3 +1,4 @@
@@ -1017,7 +1017,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a0863
  struct inode*   iget(uint, uint);
  struct inode*   idup(struct inode*);
  void            iinit();
-@@ -69,9 +122,11 @@ void            iunlockput(struct inode*);
+@@ -69,9 +122,12 @@ void            iunlockput(struct inode*);
  void            iupdate(struct inode*);
  int             namecmp(const char*, const char*);
  struct inode*   namei(char*);
@@ -1025,11 +1025,12 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a0863
  struct inode*   nameiparent(char*, char*);
  int             readi(struct inode*, int, uint64, uint, uint);
  void            stati(struct inode*, struct stat*);
++int             xv6_check_span(struct inode*, uint, uint64, uint);
 +int             xv6_commit_span(struct inode*, uint, uint64, char*, uint);
  int             writei(struct inode*, int, uint64, uint, uint);
  void            itrunc(struct inode*);
  void            ireclaim(int);
-@@ -85,20 +140,48 @@ int             vfs_umount(char*);
+@@ -85,20 +141,48 @@ int             vfs_umount(char*);
  struct mount*   vfs_mountpoint(struct inode*);
  struct inode*   vfs_mounted_root(struct inode*);
  struct inode*   vfs_lookup(struct inode*, char*);
@@ -1082,7 +1083,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a0863
  // kalloc.c
  void*           kalloc(void);
  void            kfree(void *);
-@@ -108,6 +191,7 @@ void            kinit(void);
+@@ -108,6 +192,7 @@ void            kinit(void);
  void            initlog(int, struct superblock*);
  void            log_write(struct buf*);
  void            begin_op(void);
@@ -1090,7 +1091,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a0863
  void            end_op(void);
  
  // pipe.c
-@@ -122,6 +206,9 @@ void            panic(char*) __attribute__((noreturn));
+@@ -122,6 +207,9 @@ void            panic(char*) __attribute__((noreturn));
  void            printfinit(void);
  
  // proc.c
@@ -1100,7 +1101,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a0863
  int             cpuid(void);
  void            kexit(int);
  int             kfork(void);
-@@ -138,6 +225,7 @@ void            procinit(void);
+@@ -138,6 +226,7 @@ void            procinit(void);
  void            scheduler(void) __attribute__((noreturn));
  void            sched(void);
  void            sleep(void*, struct spinlock*);
@@ -1108,7 +1109,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a0863
  void            userinit(void);
  int             kwait(uint64);
  void            wakeup(void*);
-@@ -190,7 +278,6 @@ void            prepare_return(void);
+@@ -190,7 +279,6 @@ void            prepare_return(void);
  // uart.c
  void            uartinit(void);
  void            uartintr(void);
@@ -1116,7 +1117,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a0863
  void            uartputc_sync(int);
  int             uartgetc(void);
  
-@@ -198,7 +285,7 @@ int             uartgetc(void);
+@@ -198,7 +286,7 @@ int             uartgetc(void);
  void            kvminit(void);
  void            kvminithart(void);
  void            kvmmap(pagetable_t, uint64, uint64, uint64, int);
@@ -1125,7 +1126,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a0863
  pagetable_t     uvmcreate(void);
  uint64          uvmalloc(pagetable_t, uint64, uint64, int);
  uint64          uvmdealloc(pagetable_t, uint64, uint64);
-@@ -219,6 +306,8 @@ void            plicinit(void);
+@@ -219,6 +307,8 @@ void            plicinit(void);
  void            plicinithart(void);
  int             plic_claim(void);
  void            plic_complete(int);
@@ -3908,7 +3909,7 @@ index 7722a538865a57cc4067ec77fc9f45144704f136..adbfdf7f6898d4b9c37d313b498ffa51
  #define minor(dev)  ((dev) & 0xFFFF)
  #define	mkdev(m,n)  ((uint)((m)<<16| (n)))
 diff --git a/src/kernel/fs.c b/src/kernel/fs.c
-index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be55b7130a 100644
+index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6c9297725 100644
 --- a/src/kernel/fs.c
 +++ b/src/kernel/fs.c
 @@ -1,3 +1,4 @@
@@ -3999,14 +4000,14 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be
    brelse(bp);
  }
  
-@@ -622,6 +623,73 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
+@@ -622,6 +623,81 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
    return tot;
  }
  
 +// svcfs resolves a single regular-file span. Validate both allocations
 +// before modifying either bit. The competition root fits one bitmap block.
 +int
-+xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint n)
++xv6_check_span(struct inode *ip, uint off, uint64 target, uint n)
 +{
 +  uint data = target, index = target >> 32, bn = off / BSIZE;
 +  uint first = sb.size - sb.nblocks;
@@ -4029,9 +4030,17 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be
 +    brelse(bp);
 +  } else if(!index)
 +    return -1;
-+  if(old != (fresh ? 0 : data))
-+    return -1;
++  return old == (fresh ? 0 : data) ? 0 : -1;
++}
 +
++int
++xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint n)
++{
++  if(xv6_check_span(ip, off, target, n) < 0)
++    return -1;
++  uint data = target, index = target >> 32, bn = off / BSIZE;
++  int fresh = off == ip->size && off % BSIZE == 0;
++  struct buf *bp;
 +  if(fresh){
 +    bp = bread(ip->dev, sb.bmapstart);
 +    if((bp->data[data/8] & (1 << (data%8))) ||
@@ -4073,7 +4082,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be
  // Directories
  
  int
-@@ -631,9 +699,8 @@ namecmp(const char *s, const char *t)
+@@ -631,9 +707,8 @@ namecmp(const char *s, const char *t)
  }
  
  // Look for a directory entry in a directory.
@@ -4084,7 +4093,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be
  {
    uint off, inum;
    struct dirent de;
-@@ -648,8 +715,6 @@ dirlookup(struct inode *dp, char *name, uint *poff)
+@@ -648,8 +723,6 @@ dirlookup(struct inode *dp, char *name, uint *poff)
        continue;
      if(namecmp(name, de.name) == 0){
        // entry matches path element
@@ -4093,7 +4102,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be
        inum = de.inum;
        return iget(dp->dev, inum);
      }
-@@ -658,27 +723,39 @@ dirlookup(struct inode *dp, char *name, uint *poff)
+@@ -658,27 +731,39 @@ dirlookup(struct inode *dp, char *name, uint *poff)
    return 0;
  }
  
@@ -4148,7 +4157,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be
    }
  
    strncpy(de.name, name, DIRSIZ);
-@@ -728,6 +805,87 @@ skipelem(char *path, char *name)
+@@ -728,6 +813,87 @@ skipelem(char *path, char *name)
    return path;
  }
  
@@ -4236,7 +4245,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be
  // Look up and return the inode for a path name.
  // If parent != 0, return the inode for the parent and copy the final
  // path element into name, which must have room for DIRSIZ bytes.
-@@ -753,7 +911,8 @@ namex(char *path, int nameiparent, char *name)
+@@ -753,7 +919,8 @@ namex(char *path, int nameiparent, char *name)
        iunlock(ip);
        return ip;
      }
@@ -4248,10 +4257,10 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be
      }
 diff --git a/src/kernel/fsreceipt.h b/src/kernel/fsreceipt.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..813e35cdfe7f1010714a6cb4e26d3945ed41f101
+index 0000000000000000000000000000000000000000..2c4ff99802b1d0a4f61398a8b6dff62e028e5069
 --- /dev/null
 +++ b/src/kernel/fsreceipt.h
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,104 @@
 +// SPDX-License-Identifier: BSD-2-Clause
 +#ifndef XV6_FSRECEIPT_H
 +#define XV6_FSRECEIPT_H
@@ -4268,6 +4277,15 @@ index 0000000000000000000000000000000000000000..813e35cdfe7f1010714a6cb4e26d3945
 +#define RECEIPT_SLOTS 2
 +#else
 +#define RECEIPT_SLOTS 1
++#endif
++
++#ifdef PROJ7_PAIR_WRITES
++// Metadata for the peer ID in WRITE. Both clients' bytes stay pinned in the kernel.
++struct pair_lookup {
++  uint first;
++  uint second;
++  uint offset; // peer offset, first offset is in the message
++};
 +#endif
 +
 +struct receipt {
@@ -4349,10 +4367,10 @@ index 0000000000000000000000000000000000000000..813e35cdfe7f1010714a6cb4e26d3945
 +#endif
 diff --git a/src/kernel/fswrite.c b/src/kernel/fswrite.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..a7cf6903e9aaa3e6ea9fba834ae026a7692c9277
+index 0000000000000000000000000000000000000000..c65e98ad703378a0faa7a751f487384486232696
 --- /dev/null
 +++ b/src/kernel/fswrite.c
-@@ -0,0 +1,723 @@
+@@ -0,0 +1,733 @@
 +// Uses the MIT xv6 rev5 redo journal and BUAA HandsoMeOS 41290d3 inode formats. See src/NOTICE.md.
 +#include "types.h"
 +#include "riscv.h"
@@ -4464,13 +4482,7 @@ index 0000000000000000000000000000000000000000..a7cf6903e9aaa3e6ea9fba834ae026a7
 +store_write(struct root_write *request, char *bytes, uint64 target)
 +{
 +  struct inode *ip = request->file->ip;
-+  int written;
-+#ifdef PROJ7_PAIR_WRITES
-+  if(!target) // Only a prevalidated pair can bypass single-write placement.
-+    written = writei(ip, 0, (uint64)bytes, request->offset, request->count);
-+  else
-+#endif
-+    written = xv6_commit_span(ip, request->offset, target, bytes, request->count);
++  int written = xv6_commit_span(ip, request->offset, target, bytes, request->count);
 +  if(written != request->count)
 +    return written == FS_RESELECT ? FS_RESELECT : SVC_NOT_COMMITTED;
 +  struct receipt receipt = {
@@ -4520,9 +4532,12 @@ index 0000000000000000000000000000000000000000..a7cf6903e9aaa3e6ea9fba834ae026a7
 +    ilock(other);
 +    // Neither write can allocate or fault after both checks. xv6 has no
 +    // transaction rollback, so never publish an unexpected partial write.
-+    if(overwrite(request->file, request->count) && overwrite(peer->file, peer->count)){
-+      result = store_write(request, snapshot, 0);
-+      if(result != request->count || store_write(peer, peer_data, 0) != peer->count)
++    uint first = target, second = target >> 32;
++    if(overwrite(request->file, request->count) && overwrite(peer->file, peer->count) &&
++       xv6_check_span(ip, request->offset, first, request->count) == 0 &&
++       xv6_check_span(other, peer->offset, second, peer->count) == 0){
++      result = store_write(request, snapshot, first);
++      if(result != request->count || store_write(peer, peer_data, second) != peer->count)
 +        panic("short paired overwrite");
 +    }
 +    iunlock(other);
@@ -4686,22 +4701,25 @@ index 0000000000000000000000000000000000000000..a7cf6903e9aaa3e6ea9fba834ae026a7
 +    return SVC_RESULT_UNKNOWN;
 +  }
 +  struct root_write *peer = 0;
++  uint64 target = msg.args[3];
++  void *attachment = snapshot;
 +#ifdef PROJ7_PAIR_WRITES
++  struct pair_lookup pair;
 +  if(size && request->partner){
 +    peer = &pending[1];
-+    if(request != &pending[0] || !peer->file || peer->id != msg.args[3] ||
++    if(request != &pending[0] || !peer->file || peer->id != request->partner ||
 +       peer->caller != msg.sender || peer->active || peer->started){
 +      release(&request_lock);
 +      return SVC_RESULT_UNKNOWN;
 +    }
-+  }
++    msg.args[3] = request->partner;
++    attachment = &pair;
++    size = sizeof(pair);
++  } else
 +#endif
-+  uint64 target = 0;
-+  if(size && !peer){
-+    target = msg.args[3];
++  if(size)
 +    msg.args[3] = request->file->ip->inum;
-+  }
-+  if(kipc_accept_request(&msg, snapshot, size, 0) < 0){
++  if(kipc_accept_request(&msg, attachment, size, peer != 0) < 0){
 +    release(&request_lock);
 +    return SVC_RESULT_UNKNOWN;
 +  }
@@ -4746,6 +4764,16 @@ index 0000000000000000000000000000000000000000..a7cf6903e9aaa3e6ea9fba834ae026a7
 +    int size = data ? request->count : 0;
 +    struct receipt_query q;
 +    void *payload = data;
++#ifdef PROJ7_PAIR_WRITES
++    struct pair_lookup pair;
++    if(data && request->partner){
++      struct root_write *peer = &pending[1];
++      pair = (struct pair_lookup){request->file->ip->inum, peer->file->ip->inum, peer->offset};
++      payload = &pair;
++      size = sizeof(pair);
++      memmove(snapshot, data, request->count);
++    }
++#endif
 +    if(op == SVC_FILE_STATUS){
 +      q = query_for(request);
 +      payload = &q;
@@ -10009,10 +10037,10 @@ index 0000000000000000000000000000000000000000..6fd47b9ca7643bfbf090066ceb4345c9
 +}
 diff --git a/src/user/svcfs.c b/src/user/svcfs.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..b9b3590627c66a95f9994fdb9dbc268fd02d7eac
+index 0000000000000000000000000000000000000000..6262e56213ce0d175f5484e6cf44d6b991d8776c
 --- /dev/null
 +++ b/src/user/svcfs.c
-@@ -0,0 +1,889 @@
+@@ -0,0 +1,901 @@
 +// Disk layouts and lookup rules from BUAA HandsoMeOS 41290d3 and MIT xv6 rev5. See src/NOTICE.md.
 +#include "kernel/types.h"
 +#include "kernel/fs.h"
@@ -10889,8 +10917,20 @@ index 0000000000000000000000000000000000000000..b9b3590627c66a95f9994fdb9dbc268f
 +        request.op = IPC_OP_ERROR;
 +    } else if(request.op == SVC_FILE_WRITE ||
 +              request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
-+      if(request.op == SVC_FILE_WRITE && !(request.args[3] >> 32))
-+        request.args[3] = root_target(request.args[3], request.args[1]);
++      if(request.op == SVC_FILE_WRITE){
++#ifdef PROJ7_PAIR_WRITES
++        if(request.args[3] >> 32){
++          struct pair_lookup pair;
++          uint64 first = 0, second = 0;
++          if(ipc_data(&request, &pair, sizeof(pair)) == 0){
++            first = root_target(pair.first, request.args[1]);
++            second = root_target(pair.second, pair.offset);
++          }
++          request.args[3] = first < FSSIZE && second < FSSIZE ? first | (second << 32) : 0;
++        } else
++#endif
++          request.args[3] = root_target(request.args[3], request.args[1]);
++      }
 +      int result = request.op == SVC_FILE_STATUS ? write_status(&request) :
 +                   fs_write_request(&request);
 +      if(result == SVC_RESULT_UNKNOWN)
