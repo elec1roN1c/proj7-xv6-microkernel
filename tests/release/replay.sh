@@ -87,4 +87,14 @@ if test -d "$out/footprint"; then
   python3 tests/release/footprint.py "$out/footprint" |
     cmp - <(sed '$d' "$out/footprint.log")
 fi
+if test -d "$out/footprint/riscv/slots" || test -d "$out/procslots"; then
+  for arch in riscv loongarch; do
+    test "$(cat "$out/procslots/$arch/after/revision")" = "$sha"
+    test "$(cat "$out/model/$arch/revision")" = "$sha"
+  done
+  test "$(cat "$out/handoff/revision")" = "$sha"
+  python3 tests/ipc/procslots.py "$out/procslots"
+  python3 tests/block_svc/handoff.py "$out/handoff"
+  python3 tests/fs_model/audit.py --full "$out/model/riscv" "$out/model/loongarch"
+fi
 echo "Replay PASS $sha"

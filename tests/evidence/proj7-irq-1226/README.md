@@ -48,7 +48,7 @@
 
 ## 4　离线复核
 
-在项目根目录的开发容器中运行，预留 2 GiB 临时空间。先校验包含 1,866 份记录的归档，再重算结果，核对[六窗口故障回放](../../../docs/proj7-defense/result.html)。
+在项目根目录的开发容器中运行，预留 2 GiB 临时空间。先校验包含 1,866 份记录的归档，再重算结果，从本版原始记录重新生成六窗口故障回放。
 
 ```sh
 set -eu
@@ -58,7 +58,7 @@ d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 test "$(head -1 "$d/matrix/version")" = 2f35705a05ab12e5d2aeeffa84e55cddb57cca50
 bash tests/release/replay.sh "$d"
-python3 tests/release/story.py "$d" --check
+python3 tests/release/story.py "$d"
 python3 tests/release/footprint.py "$d/footprint"
 ```
 
