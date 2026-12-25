@@ -11,6 +11,11 @@ struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
 
+// Membership only. A set bit never replaces the state check under p->lock.
+// Publish before a process can run or sleep, clear only while freeing its slot.
+_Static_assert(NPROC <= 64, "process slot mask");
+static uint64 allocated;
+
 struct proc *initproc;
 int nextpid = 1;
 struct spinlock pid_lock;
@@ -126,6 +131,7 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+  __atomic_fetch_or(&allocated, 1UL << (p - proc), __ATOMIC_RELEASE);
 
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
@@ -171,6 +177,7 @@ freeproc(struct proc *p)
   p->killed = 0;
   p->xstate = 0;
   p->state = UNUSED;
+  __atomic_fetch_and(&allocated, ~(1UL << (p - proc)), __ATOMIC_RELEASE);
 }
 
 // Create a user page table for a given process, with no user memory,
@@ -454,7 +461,11 @@ scheduler(void)
     intr_off();
 
     int found = 0;
-    for(p = proc; p < &proc[NPROC]; p++) {
+    // A process created during this pass is eligible on the next pass.
+    uint64 slots = __atomic_load_n(&allocated, __ATOMIC_ACQUIRE);
+    for(p = proc; slots; p++, slots >>= 1) {
+      if(!(slots & 1))
+        continue;
       acquire(&p->lock);
       if(p->state == RUNNABLE) {
         // Switch to chosen process.  It is the process's job
@@ -618,8 +629,11 @@ wakeup(void *chan)
 {
   struct proc *p;
 
-  for(p = proc; p < &proc[NPROC]; p++) {
-    if(p != myproc()){
+  // The condition lock orders this snapshot after a waiter's publication.
+  uint64 slots = __atomic_load_n(&allocated, __ATOMIC_ACQUIRE);
+  struct proc *self = myproc();
+  for(p = proc; slots; p++, slots >>= 1) {
+    if((slots & 1) && p != self){
       acquire(&p->lock);
       if(p->state == SLEEPING && p->chan == chan) {
         p->state = RUNNABLE;
