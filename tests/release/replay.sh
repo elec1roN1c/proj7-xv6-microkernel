@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Replay a verified, extracted evidence directory. No Git, emulation or rebuild.
+set -euo pipefail
+out=$(realpath "$1")
+cd "$(dirname "$0")/../.."
+export PYTHONDONTWRITEBYTECODE=1
+(cd "$out" && sha256sum --quiet -c SHA256SUMS)
+python3 tests/release/verify_matrix.py "$out/matrix"
+sha=$(head -1 "$out/matrix/version")
+for arch in riscv loongarch; do
+  d="$out/$arch"
+  test "$(cat "$d/revision.txt")" = "$arch $sha"
+  test "$(cat "$d/root/candidate.txt")" = "$sha"
+  grep -Fx "$arch integration checks PASS. See files/routes.csv for service coverage." "$d.log"
+  python3 tests/service/audit_root_write.py "$d/root/before" before
+  python3 tests/service/audit_root_write.py "$d/root/observed" commit
+  python3 tests/service/audit_root_write.py "$d/root/ack" ack
+  python3 tests/ext2_lookup/audit.py "$d/lookup"
+  python3 tests/ext2_user_map/test_trace.py "$d/map"
+  python3 tests/integration/check_ext2_boundary.py "$d/map"
+  python3 tests/stream_write/audit.py "$d/stream"
+  python3 tests/namespace/audit.py "$d/namespace"
+  python3 tests/capacity/audit.py "$d/capacity"
+  python3 tests/capacity/audit.py "$d/inodes"
+  python3 tests/file_block_handoff/audit_cascade.py "$d/cascade"
+  python3 tests/file_block_handoff/test_cascade.py "$d/cascade"
+  python3 tests/redo_growth/audit.py "$d/redo-growth"
+  PYTHONPATH=tests python3 - "$d" <<'PY'
+from pathlib import Path
+import sys
+from integration.run_two_writers import WINDOWS, audit
+from stall.run import audit as check_stall
+d = Path(sys.argv[1])
+check_stall(d / "stall")
+for mode in ("separate", "shared"):
+    for target, window in [(0, "normal")] + [(i, w) for i in (1, 2) for w in WINDOWS]:
+        case = d / "writers" / f"{mode}-{target}-{window}"
+        audit(d.name, None, case, mode, target, window, (case / "run.log").read_text())
+print(d.name, "both writers, offsets, cutpoints and cold reads PASS")
+PY
+done
+echo "Replay PASS $sha"

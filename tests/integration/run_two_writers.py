@@ -82,14 +82,21 @@ def exercise(arch, work, case, mode, target, window):
 
 def reboot(arch, normal, image, case, name, expected):
     disk = case / (name + "-reboot.img")
+    cmd = "cat left" if len(expected) == 1 else "cat left right"
+    serial = case / (name + "-reboot.log")
+    output = cmd.encode() + b"\n" + b"".join(expected) + b"$ "
+    if normal is None:  # Offline replay uses the archived, independently booted copy.
+        raw = serial.read_bytes()
+        require(raw.startswith(f"qemu-system-{arch}64 ".encode()) and
+                raw.endswith(b"\n$ " + output), serial)
+        return disk
     shutil.copyfile(image, disk)
-    with Guest(arch, normal, disk, case / (name + "-reboot.log"), cpus=3) as g:
+    with Guest(arch, normal, disk, serial, cpus=3) as g:
         g.wait_for(b"\n$ ")
-        cmd = "cat left" if len(expected) == 1 else "cat left right"
         start = len(g.output)
         send(g, cmd)
         g.wait_for(b"$ ", start)  # cat prints no newline after these files.
-        require(g.output[start:] == cmd.encode() + b"\n" + b"".join(expected) + b"$ ", case)
+        require(g.output[start:] == output, case)
     return disk
 
 

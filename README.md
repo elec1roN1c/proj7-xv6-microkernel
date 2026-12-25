@@ -1,4 +1,4 @@
-> **proj7 交付材料**　[技术报告](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-gate-1225/README.md)
+> **proj7 交付材料**　[技术报告](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-rc-1225/README.md)
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -14,6 +14,8 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
+> **12 月 25 日 · 双架构集成通过**　[30 组回归与 960 份原始记录](tests/evidence/proj7-rc-1225/README.md) · [服务停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [三版本性能对照](tests/evidence/proj7-perf-1225/README.md) · [A 的进度](docs/team-progress/a.md)
+>
 > **12 月 20 日 · 三卷统一验收**　[复审、双架构回归与原始记录](tests/evidence/proj7-a-1220/README.md) · [A 的进度](docs/team-progress/a.md)
 >
 > **12 月 17 日 · 文件服务候选**　[双架构验证和回退版本](tests/evidence/proj7-a-fs-1217/README.md) · [A 的进度](docs/team-progress/a.md) · [集成命令](tests/integration/README.md)
