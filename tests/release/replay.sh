@@ -49,7 +49,12 @@ from pathlib import Path
 import sys
 from integration.run_two_writers import WINDOWS, audit
 from stall.run import audit as check_stall
+from ipc.pressure import audit as check_pressure
 d = Path(sys.argv[1])
+if (d / "pressure").exists():
+    if (d / "pressure/revision").read_text().split() != (d / "revision.txt").read_text().split() + ["check"]:
+        raise ValueError("pressure revision")
+    check_pressure(d / "pressure")
 check_stall(d / "stall")
 if (d / "stream/append.txt").exists():
     check_stall(d / "stall-page", page=True)

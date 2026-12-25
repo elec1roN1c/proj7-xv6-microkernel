@@ -33,6 +33,9 @@ def main():
     out.mkdir(parents=True)
     (out / "revision.txt").write_text(f"{arch} {sha}\n")
     print(arch, sha, flush=True)
+    ipc = subprocess.check_output(["git", "show", sha + ":src/kernel/ipc.c"], cwd=ROOT)
+    if b"ipc_slot(" in ipc:
+        run("tests/ipc/pressure.py", arch, sha, out / "pressure")
     root_windows(arch, sha, out / "root")
     if args.two_writers:
         run("tests/integration/run_two_writers.py", arch, sha, out / "writers")

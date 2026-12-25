@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BASE = "41290d31543e3e092c146d0bfd266f3ea16b30ce"
 ORIGINAL = "641c6330369895ecdefd38256eba862221b4a33a"
 PACKED = "448b3f2234e2fd54dd776f55c60f17ca3dcdd9a9"
+VERSIONS = (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED),
+            ("ipc", "51eb29bb38a7d3442410131fef0e832c2d13c38c"))
 SERVICES = ("svcblock", "svcconsole", "svcfs", "svcprobe", "svcsuper")
 TESTS = ("blkfault", "blkinflight", "blkprobe", "consoletest", "ipctest", "proxytest",
          "svcfiledemo", "svctest", "svcprobe")
@@ -23,8 +25,8 @@ def git(*args):
 
 def build(out):
     out.mkdir(parents=True)
-    (out / "delta.tsv").write_bytes(git("diff", "--numstat", BASE, PACKED, "--", "src"))
-    for name, sha in (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED)):
+    (out / "delta.tsv").write_bytes(git("diff", "--numstat", BASE, VERSIONS[-1][1], "--", "src"))
+    for name, sha in VERSIONS:
         for arch in ("riscv", "loongarch"):
             folder = out / arch / name
             folder.mkdir(parents=True)
@@ -82,7 +84,7 @@ def audit(out):
     print("architecture | variant | kernel file-backed LOAD | LOAD memsz | embedded ELF bytes")
     for arch, machine in (("riscv", 243), ("loongarch", 258)):
         prior = {}
-        for name, sha in (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED)):
+        for name, sha in VERSIONS:
             folder = out / arch / name
             if (folder / "revision").read_text().splitlines()[0] != sha:
                 raise ValueError(folder)
@@ -105,7 +107,7 @@ def audit(out):
                         raise ValueError((arch, role, "changed LOAD content or metadata"))
             print(arch, name, sum(len(s[-1]) for s in segments),
                   sum(s[3] for s in segments), embedded, sep=" | ")
-        print(arch, "5 matching entry points, LOAD addresses, flags, sizes and bytes PASS")
+        print(arch, "5 services with matching entry points, LOAD addresses, flags, sizes and bytes PASS")
 
 
 if __name__ == "__main__":
