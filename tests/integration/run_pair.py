@@ -167,6 +167,7 @@ def run(arch, work, case, cut):
 
 
 def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=False):
+    normal = work / "normal" if work else None
     log = (case / "run.log").read_text()
     start, = re.findall(r"^pair start (\d+) (\d+) (\d+) (\d+)$", log, re.M)
     pids, inos = list(map(int, start[::2])), list(map(int, start[1::2]))
@@ -190,7 +191,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         for ino, content in zip(inos, data):
             check_disk(path, ino, content, expected[0])
         if cold:
-            inspect(reboot(arch, work / "normal", path, case, cold, data), expected)
+            inspect(reboot(arch, normal, path, case, cold, data), expected)
 
     disk = case / "disk.img"
     if cut == "ok":
@@ -258,9 +259,9 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             inspect(disk, empty, "discard")
         else:
             require(len(set(blocks)) == len(blocks) == 3 and blocks[1] == 1, blocks)
-            replay = reboot(arch, work / "normal", disk, case, "replay", updated)
+            replay = reboot(arch, normal, disk, case, "replay", updated)
             inspect(replay, slots(1, 1))
-            inspect(reboot(arch, work / "normal", replay, case, "repeat", updated), slots(1, 1))
+            inspect(reboot(arch, normal, replay, case, "repeat", updated), slots(1, 1))
         return
 
     require("FAIL" not in log and log.endswith("pair offsets PASS\n$ "), case)
@@ -304,12 +305,15 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
     # displace either pending ID, even if one slot can now be recycled.
     if cut in ("commit", "ack"):
         trial = case / "reuse.img"
-        shutil.copyfile(case / "cut.img", trial)
-        with Guest(arch, work / "normal", trial, case / "reuse.log", cpus=3) as g:
-            g.wait_for(b"\n$ ")
-            output = g.shell("twowrite reopen")
-            result = b"-3 -3" if cut == "commit" else b"4 3"
-            require(output.endswith(b"pair result " + result + b"\npair offsets PASS\n$ "), output)
+        if normal:
+            shutil.copyfile(case / "cut.img", trial)
+            with Guest(arch, normal, trial, case / "reuse.log", cpus=3) as g:
+                g.wait_for(b"\n$ ")
+                output = g.shell("twowrite reopen")
+        else:
+            output = (case / "reuse.log").read_bytes()
+        result = b"-3 -3" if cut == "commit" else b"4 3"
+        require(output.endswith(b"pair result " + result + b"\npair offsets PASS\n$ "), output)
         if cut == "commit":
             inspect(trial, slots(1, 1), "blocked")
         else:
@@ -318,11 +322,22 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             require(first in [(MAGIC, 2, request_id(4, False), ino, 0, n, n)
                               for ino, n in zip(inos, (4, 3))], first)
             data = [b"CCCC456789XY", b"DDD3456789XY"]
-            cold = reboot(arch, work / "normal", trial, case, "reused", data)
+            cold = reboot(arch, normal, trial, case, "reused", data)
             require(records(superblock(cold)) == (first, second), cold)
             for ino, content in zip(inos, data):
                 check_disk(cold, ino, content, first)
         print(arch, "reuse-" + cut, "PASS", flush=True)
+
+
+def scenarios(legacy, sector_ack, placement):
+    cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
+    if not legacy:
+        cuts += ["kick", "reply"]
+    if sector_ack:
+        cuts += ["ack1-kick", "ack1-reply", "ack2-kick", "ack2-reply"]
+    if placement:
+        cuts += ["bad-first", "bad-second"]
+    return cuts
 
 
 def main():
@@ -342,14 +357,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         build(args.arch, sha, out, work, lambda k: probe(k, args.placement), args.sector_ack)
-        cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
-        if not args.legacy_redo:
-            cuts += ["kick", "reply"]
-        if args.sector_ack:
-            cuts += ["ack1-kick", "ack1-reply", "ack2-kick", "ack2-reply"]
-        if args.placement:
-            cuts += ["bad-first", "bad-second"]
-        for cut in cuts:
+        for cut in scenarios(args.legacy_redo, args.sector_ack, args.placement):
             case = out / cut
             run(args.arch, work, case, cut)
             verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack, args.placement)
