@@ -28,6 +28,7 @@ BEFORE_PAIR = "be807a4305f358f0770ffa05d1bc2d1b7e1d1526"
 BEFORE_LAYOUT = "43846a9f8f534f3f29fad6dcc204b68c5b96dfe5"
 BEFORE_ACK = "a15bec49f8f157fba41b45e22b9a8aaff9649c22"
 BEFORE_GATE = "c0db93b7cda13c10a2eda6004554d66e94ed9ed2"
+LOOKUP = "5af9fab50ee4a237ddb344869f37ee2b9c3e19d0"
 READS = [("cold", 1024, 1), ("hot", 512, 1), ("hot", 1024, 1), ("hot", 1024, 2)]
 WRITES = [("write", 4, 1), ("write", 4, 2), ("write", 1024, 1)]
 
@@ -77,7 +78,7 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
         with (out / f"{name}.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         kernels[name] = src / "kernel/kernel"
-    with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair)) as g:
+    with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair) or team == LOOKUP) as g:
         require(g.shell("pairbench seed") == b"pairbench seed\nseeded\n$ ", "seed")
     if layout:
         del kernels["buaa"]  # BUAA provides only the application and seed disk.
@@ -222,8 +223,10 @@ def main():
     base.add_argument("--layout-base", action="store_true", help="use be807a4 and 43846a9 as controls")
     base.add_argument("--ack-base", action="store_true", help="compare against a15bec4 and BUAA")
     base.add_argument("--gate-base", action="store_true", help="compare against c0db93b and BUAA")
+    base.add_argument("--lookup-base", action="store_true", help="compare against 5af9fab and BUAA")
     args = parser.parse_args()
-    if (args.hot_read_base or args.redo_base or args.layout_base or args.ack_base or args.gate_base) and not args.candidate:
+    if (args.hot_read_base or args.redo_base or args.layout_base or args.ack_base or
+            args.gate_base or args.lookup_base) and not args.candidate:
         parser.error("a comparison base requires --candidate")
     if args.candidate:
         args.candidate = subprocess.check_output(
@@ -240,6 +243,8 @@ def main():
             team = BEFORE_ACK
         elif args.gate_base:
             team = BEFORE_GATE
+        elif args.lookup_base:
+            team = LOOKUP
         kernels, image, sha = build(arch, work, out, args.candidate, team, args.layout_base)
         writer = None
         for rnd, order in enumerate(permutations(kernels), 1):
@@ -248,7 +253,8 @@ def main():
             for i, cases in enumerate([reads] + [[w] for w in writes]):
                 for slot, name in enumerate(order if i % 2 == 0 else order[::-1], 1):
                     log = out / f"{rnd}-{i}-{name}.log"
-                    rows = sample(arch, name, kernels[name], image, sha, work, log, cases)
+                    rows = sample(arch, name, kernels[name], image, sha, work, log, cases,
+                                  retry_harts=args.lookup_base)
                     for r in rows:
                         row = dict(arch=arch, round=rnd, slot=slot, variant=name,
                                    image=sha, log=log.name, receipt="")
