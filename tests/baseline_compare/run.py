@@ -44,7 +44,7 @@ def digest(path):
 
 
 def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=False, previous_pair=None,
-          sector_ack=False):
+          sector_ack=False, growth=False):
     kernels = {}
     third = ("candidate", candidate) if candidate else ("control", CURRENT)
     versions = [("buaa", BASE), ("team", team), third]
@@ -72,19 +72,25 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
                 text = text.replace(expr, "0 && " + expr)
             path.write_text(text)
         if name == "buaa":
-            shutil.copyfile(HERE / "pairbench.c", src / "user/pairbench.c")
-            cmd += ["UPROGS=user/_init user/_sh user/_pairbench", "fs.img"]
+            program = "growth" if growth else "pairbench"
+            shutil.copyfile(HERE / f"{program}.c", src / f"user/{program}.c")
+            extra = " user/_mkdir user/_mount" if growth else ""
+            cmd += [f"UPROGS=user/_init user/_sh user/_{program}{extra}", "fs.img"]
             image = src / "fs.img"
         with (out / f"{name}.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         kernels[name] = src / "kernel/kernel"
     with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair) or team == LOOKUP) as g:
-        require(g.shell("pairbench seed") == b"pairbench seed\nseeded\n$ ", "seed")
+        if growth:
+            for folder in ("/mnt", "/fat"):
+                require(g.shell(f"mkdir {folder}") == f"mkdir {folder}\n$ ".encode(), "seed")
+        else:
+            require(g.shell("pairbench seed") == b"pairbench seed\nseeded\n$ ", "seed")
     if layout:
         del kernels["buaa"]  # BUAA provides only the application and seed disk.
     hashes = {k: digest(p) for k, p in kernels.items()}
     hashes["image"] = digest(image)
-    hashes["binary"] = digest(image.parent / "user/_pairbench")
+    hashes["binary"] = digest(image.parent / f"user/_{program}")
     (out / "build.json").write_text(json.dumps(dict(base=BEFORE_PAIR if layout else BASE,
         current=team, candidate=candidate, previous_pair=previous_pair, arch=arch,
         cpus=sorted(os.sched_getaffinity(0)), hashes=hashes), indent=2) + "\n")
