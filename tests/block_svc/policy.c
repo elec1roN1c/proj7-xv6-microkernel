@@ -13,6 +13,7 @@ static const struct sample {
   int op;
   uint64 token, dev, block;
   long expected_sector;  // -1 means reject before touching data or the queue
+  uint count;            // omitted for single-block calls
 } cases[] = {
 #ifdef PROJ7_SECTOR_ACK
   { SVC_BLOCK_ACK, IPC_TOKEN_KERNEL, ROOTDEV, 1, 2 },
@@ -23,6 +24,15 @@ static const struct sample {
 #else
   { SVC_BLOCK_ACK, IPC_TOKEN_KERNEL, ROOTDEV, 1, -1 },
 #endif
+  { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, ROOTDEV, FSSIZE-2, 2*(FSSIZE-2), 2 },
+  { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, ROOTDEV, FSSIZE-3, 2*(FSSIZE-3), 3 },
+  { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, ROOTDEV, FSSIZE-4, 2*(FSSIZE-4), 4 },
+  { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, ROOTDEV, FSSIZE-3, -1, 4 },
+  { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, ROOTDEV, 2, -1, 5 },
+  { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, FAT32DEV, 2, -1, 4 },
+  { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, EXT2DEV, 2, -1, 4 },
+  { SVC_BLOCK_WRITE, 0, ROOTDEV, 2, -1, 4 },
+  { SVC_BLOCK_READ, IPC_TOKEN_KERNEL, ROOTDEV, 2, -1, 4 },
   { SVC_BLOCK_READ,  0, ROOTDEV,  0, 0 },
   { SVC_BLOCK_WRITE, 0, ROOTDEV,  0, -1 },
   { SVC_BLOCK_WRITE, IPC_TOKEN_KERNEL, ROOTDEV, FSSIZE-1, 2*(FSSIZE-1) },
@@ -49,13 +59,21 @@ dev_map(int dev, struct dev_info *d)
   return 0;
 }
 
+static int
+bytes(void)
+{
+  if(cases[next].op == SVC_BLOCK_ACK)
+    return 512;
+  return BSIZE * (cases[next].count ? cases[next].count : 1);
+}
+
 int
 dev_kick(int dev)
 {
   assert(dev == DEV_BLOCK && cases[next].expected_sector >= 0);
   assert(req()->sector == (uint64)cases[next].expected_sector);
   assert(req()->type == (cases[next].op == SVC_BLOCK_READ ? VIRTIO_BLK_T_IN : VIRTIO_BLK_T_OUT));
-  assert(desc()[1].len == (cases[next].op == SVC_BLOCK_ACK ? 512 : BSIZE));
+  assert(desc()[1].len == bytes());
   *(uint8 *)(req() + 1) = 0;
   used()->idx++;
   submissions++;
@@ -70,7 +88,7 @@ int svc_ready(void) { return 0; }
 int
 ipc_data(struct ipc_msg *msg, void *buf, int n)
 {
-  assert(cases[next].expected_sector >= 0 && n == (msg->op == SVC_BLOCK_ACK ? 512 : BSIZE));
+  assert(cases[next].expected_sector >= 0 && n == bytes());
   transfers++;
   return 0;
 }
@@ -84,7 +102,7 @@ ipc_recv(struct ipc_msg *m)
   }
   const struct sample *s = &cases[next];
   *m = (struct ipc_msg){ .op = s->op, .token = s->token, .sender = next + 1,
-                         .args = { s->dev, s->block, 1 } };
+                         .args = { s->dev, s->block, s->count ? s->count : 1 } };
   transfers = submissions = 0;
   return 0;
 }

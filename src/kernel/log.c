@@ -210,36 +210,36 @@ end_op(void)
 static void
 write_log(void)
 {
-  int tail;
+  // One committer owns this page. Only adjacent redo slots can share
+  // a request. The header and home writes remain separate barriers.
+  int count = 1;
+  for(int first = 0; first < log.lh.n; first += count){
 #ifdef USER_BLOCK
-  // One committer owns this scratch space. Only coalesce adjacent redo
-  // blocks, never the commit header or the subsequent home writes.
-  static uchar redo[IPC_KERNEL_MAX];
-  int batch = log.exclusive && log.lh.n == 2;
-#ifdef PROJ7_PAIR_WRITES
-  // Two data blocks with the shared superblock receipt between them.
-  if(log.exclusive && log.lh.n == 3 && log.lh.block[1] == 1)
-    batch = 1;
+    static uchar redo[IPC_KERNEL_MAX];
+    if(log.exclusive){
+      count = log.lh.n - first;
+      if(count > IPC_KERNEL_MAX / BSIZE)
+        count = IPC_KERNEL_MAX / BSIZE;
+    }
 #endif
-#endif
-
-  for (tail = 0; tail < log.lh.n; tail++) {
-    struct buf *to = bread(log.dev, log.start+tail+1); // log block
-    struct buf *from = bread(log.dev, log.lh.block[tail]); // cache block
-    memmove(to->data, from->data, BSIZE);
+    for(int i = 0; i < count; i++){
+      struct buf *to = bread(log.dev, log.start + first + i + 1);
+      struct buf *from = bread(log.dev, log.lh.block[first + i]);
+      memmove(to->data, from->data, BSIZE);
 #ifdef USER_BLOCK
-    if(batch)
-      memmove(redo + tail * BSIZE, to->data, BSIZE);
-    else
+      if(count > 1)
+        memmove(redo + i * BSIZE, to->data, BSIZE);
+      else
 #endif
-      bwrite(to);
-    brelse(from);
-    brelse(to);
+        bwrite(to);
+      brelse(from);
+      brelse(to);
+    }
+#ifdef USER_BLOCK
+    if(count > 1)
+      block_write_redo(log.dev, log.start + first + 1, redo, count);
+#endif
   }
-#ifdef USER_BLOCK
-  if(batch)
-    block_write_redo(log.dev, log.start + 1, redo, log.lh.n);
-#endif
 }
 
 static void
