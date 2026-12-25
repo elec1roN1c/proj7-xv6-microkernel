@@ -1,13 +1,43 @@
 # proj7 交付入口
 
-- [技术报告](../../docs/contest/proj7-final-report.md)
-- [答辩演示页](答辩演示.html) · [打印版 PDF](答辩演示.pdf)
-- [视频录制脚本](../../docs/contest/proj7-recording-script.md)
-- [AI 使用说明](../../docs/contest/ai_usage.md)
-- [第三方来源与许可证](../../docs/contest/compliance.md)
-- [双架构验收入口](../../tests/integration/README.md)
-- [源码差异](source.diff)
+**AI 辅助的 xv6 微内核化重构**　2026 操作系统设计赛 · 中西部与华南区域赛 · 功能挑战赛道
 
-演示页可用浏览器打开，用左右方向键翻页，也可通过浏览器打印为 PDF。演示视频需由队员实际录制。仓库根目录 `submit/` 下原有的幻灯片和视频是北航基线的历史材料，不作为本项目最终提交内容。
+| 用途 | 入口 |
+|---|---|
+| 先看运行结果 | [故障回放](../../docs/proj7-defense/result.html) · [普通内核与双架构实跑](../../README.md#快速开始) |
+| 阅读设计与对照 | [技术报告 PDF](技术报告.pdf) · [带源码链接的正文](../../docs/contest/proj7-final-report.md) |
+| 答辩和录像 | [演示网页](答辩演示.html) · [演示 PDF](答辩演示.pdf) · [逐镜头脚本](../../docs/contest/proj7-recording-script.md) · [现场问答](../../docs/proj7-defense/qa-final.md) |
+| 复核测试与性能 | [双架构主验收](../../tests/evidence/proj7-ipc-1225/README.md) · [性能与原始记录](../../tests/evidence/proj7-perf-final-1225/README.md) |
+| 核对修改范围 | [源码差异](source.diff) · [第三方来源及许可证](../../docs/contest/compliance.md) · [AI 参与说明](../../docs/contest/ai_usage.md) · [关键提示词](../../docs/contest/proj7-prompts.md) |
 
-`source.diff` 是相对北航 `41290d3` 的完整 `src/` 差异。用含该提交的仓库执行 `git diff --binary --full-index 41290d3 HEAD -- src > source.diff` 可重新生成。使用前在对应基线检出中执行 `git apply --check`。正式提交时请按平台要求导出指定格式，核对最终版本号并填写队员信息。
+下载或解压后直接用浏览器打开 HTML，无需服务器。演示页用左右键翻页，按 N 打开或隐藏讲稿，按 F 切换全屏。网页地址末尾加 `#5` 可跳到指定页。故障回放用 1、2、3 选择退出时点，点击步骤或用左右键推进。演示讲稿只在网页中显示。PDF 中的在线源码链接要求仓库访问权限，离线阅读时从同包 Markdown 跳转。
+
+## 核对版本
+
+技术报告、演示、故障回放和默认性能表对应 `1946821` 的 `src/`。生产树为 `a6198699cedcbcc65e69cc4dc77ea66f5da827c0`，其他历史和实验配置分别注明。无 Git 历史的交付包在根目录包含 `VERSION` 与 `SHA256SUMS`。在开发容器中执行以下命令。请在解压后的 `proj7/` 根目录运行。
+
+```sh
+set -eu
+cat VERSION
+sha256sum --quiet -c SHA256SUMS
+d=$(mktemp -d)
+bash tests/release/from-export.sh demo "$d/demo"
+```
+
+[从源码重跑回归及总集成](../../README.md#快速开始)不需要访问私有仓库。离线核验旧版实验仅需按相应归档的说明解包。重新构建北航与其他历史版本做性能对照需要保留历史的完整克隆。
+
+## 重新导出与来源
+
+`source.diff` 是相对北航 `41290d3` 的 `src/` 完整差异，含二进制与完整索引。按[独立索引重建](../../docs/contest/compliance.md#核验)检查其结果。交付包只纳入本项目的提交材料目录。完整克隆中，`submit/` 下本目录以外的旧幻灯片与录像均为北航历史材料。
+
+在完整克隆中更新材料并提交后，从项目根目录执行。打包程序只导出给定提交，拒绝覆盖已有输出或引用不匹配的补丁。若生产树变化，需要重新测试并据实更新上述材料。ZIP 文件另存于仓库之外，避免递归打包。
+
+```sh
+set -eu
+d=$(mktemp -d)
+python3 tests/release/package.py HEAD "$d/proj7.zip"
+(cd "$d" && sha256sum proj7.zip > proj7.zip.sha256 && sha256sum -c proj7.zip.sha256)
+echo "$d"
+```
+
+演示视频由队员实录，上传后填写根 README 的百度网盘分享地址及所需提取码，再重新导出。贡献、AI 交互和平台最终声明由参赛成员按事实核验。此工程包未替任何成员作出声明，也未代为提交到赛事平台。
