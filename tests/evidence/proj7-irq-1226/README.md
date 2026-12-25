@@ -85,3 +85,11 @@ for a in riscv loongarch; do
   python3 tests/integration/run_slots.py "$a" "$rev" "$d/slots-$a" --sector-ack
 done
 ```
+
+## 交付包独立启动
+
+从完整提交 [`b5faeb1`](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/b5faeb12e7f6aa04320fd1d7cf73052b79001bce) 连续导出两份 ZIP，逐字节相同，SHA-256 为 `fb3984aa701f6f5e8d64548eaa711e6aee7775132296f2546d124011a685701c`。本节记录的是该提交生成的归档，后续文档提交会改变 ZIP 散列。
+
+从解压内容构建镜像。正式运行时关闭网络、将源码挂成只读，按录制脚本执行普通演示及故障回放，再执行 `matrix`、`integration` 和 `model`。三次临时本地提交的源码树都与 VERSION 一致，结束时再次核对清单。六个故障场景的回放数据除版本标识外与包内页面一致。
+
+[完整控制台输出](zip-console.txt)只去除行尾空格。可在完整克隆中执行 `python3 tests/release/package.py b5faeb12e7f6aa04320fd1d7cf73052b79001bce /tmp/proj7-b5faeb1.zip` 重新生成该包，目标路径需尚不存在。
