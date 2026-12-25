@@ -70,10 +70,10 @@ root_number(uint *addrs, uint index)
 }
 
 static int
-root_fetch(uint *addrs, uint index)
+root_fetch(uint *addrs, uint index, uchar *data)
 {
   int number = root_number(addrs, index);
-  return number > 0 ? fs_read_block(number, block.data, ROOTDEV) : -1;
+  return number > 0 ? fs_read_block(number, data, ROOTDEV) : -1;
 }
 
 // Low word: data block. High word: a new indirect block, only if needed.
@@ -146,7 +146,7 @@ scan_root(struct ipc_msg *request, char *name)
   for(uint i = 0; i <= NDIRECT; i++)
     addrs[i] = inode->addrs[i];
   for(uint off = 0; off < size; off += sizeof(struct dirent)){
-    if(off % BSIZE == 0 && root_fetch(addrs, off / BSIZE) < 0)
+    if(off % BSIZE == 0 && root_fetch(addrs, off / BSIZE, block.data) < 0)
       return -1;
     struct dirent *de = &block.entries[off % BSIZE / sizeof(struct dirent)];
     if(!de->inum)
@@ -175,7 +175,7 @@ scan_root(struct ipc_msg *request, char *name)
 }
 
 static int
-read_request(struct ipc_msg *request)
+read_request(struct ipc_msg *request, uchar *data)
 {
   uint64 offset = request->args[1], len = request->args[2];
   if(offset >= MAXFILE * BSIZE || !len || len > BSIZE - offset % BSIZE)
@@ -183,25 +183,24 @@ read_request(struct ipc_msg *request)
   struct dinode *inode = root_inode(request->args[0]);
   int type = request->op == SVC_FS_READ_DIR ? T_DIR : T_FILE;
   if(!inode || inode->type != type || offset + len > inode->size ||
-     root_fetch(inode->addrs, offset / BSIZE) < 0)
+     root_fetch(inode->addrs, offset / BSIZE, data) < 0)
     return -1;
-  return ipc_data(request, block.data + offset % BSIZE, len);
+  return ipc_data(request, data + offset % BSIZE, len);
 }
 
 static int
-read_data(struct ipc_msg *request, uint dev, uint64 number, uint64 offset)
+read_data(struct ipc_msg *request, uint dev, uint64 number, uint64 offset, uchar *data)
 {
   uint64 len = request->args[2];
   uint limit = dev == EXT2DEV ? EXT2SIZE : FAT32_BLOCKS;
   if(number >= limit || offset >= BSIZE || !len || len > BSIZE - offset)
     return -1;
   if(number == 0){
-    for(uint i = 0; i < len; i++)
-      block.data[offset + i] = 0;
-  } else if(fs_read_block(number, block.data, dev) < 0){
+    memset(data, 0, BSIZE);
+  } else if(fs_read_block(number, data, dev) < 0){
     return -1;
   }
-  return ipc_data(request, block.data + offset, len);
+  return ipc_data(request, data + offset, len);
 }
 
 
@@ -708,7 +707,7 @@ read_directory(struct ipc_msg *request)
 {
   uint64 dev = request->args[3];
   if(dev == ROOTDEV)
-    return read_request(request);
+    return read_request(request, block.data);
   struct dirent de = {0};
   if(request->args[1] % sizeof(de) || request->args[2] != sizeof(de))
     return -1;
@@ -719,24 +718,78 @@ read_directory(struct ipc_msg *request)
   return ipc_data(request, &de, sizeof(de));
 }
 
+// The cache belongs to this single-threaded service. Only successful
+// logical file reads can populate it, never directories or raw requests.
+// The kernel clamps reads to EOF, even after O_TRUNC. Regrowing a file,
+// reusing an inode and modifying data all pass through submit_mutation() below.
+static uint cached;
+
 static int
-mounted_io(struct ipc_msg *request, uint dev, int writing)
+submit_mutation(struct ipc_msg *request)
 {
-  if(writing){
-    if(request->args[3])
-      return -1;
-    request->args[3] = dev;
+  // Invalidate before admission, including paired writes and lost replies.
+  cached = 0;
+  return fs_write_request(request);
+}
+
+static int
+read_file(struct ipc_msg *m, uint dev)
+{
+  // 16 KiB payload budget. FAT sectors can start in either half of a block.
+  enum { SLOTS = 16 };
+  static struct line {
+    uint64 inode, base;
+    uint dev, start;
+    uchar data[BSIZE];
+  } lines[SLOTS];
+  uint64 off = m->args[1], len = m->args[2];
+  uint unit = dev == FAT32DEV ? 512 : BSIZE;
+  uint skip = off % unit;
+  if(m->args[3] != (dev == ROOTDEV ? 0 : dev) || !len || len > unit - skip)
+    return -1;
+  uint index = (m->args[0] + off / unit) % SLOTS;
+  struct line *e = &lines[index];
+  uint bit = 1U << index;
+  if((cached & bit) && e->dev == dev && e->inode == m->args[0] && e->base == off - skip)
+    return ipc_data(m, e->data + e->start + skip, len);
+
+  // Admit a block only once a sector-sized or larger read validates its
+  // last byte. A short tail cannot expose bytes outside the file.
+  int fill = len >= 512 && skip + len == unit;
+  uchar *data = fill ? e->data : block.data;
+  if(fill)
+    cached &= ~bit;
+  uint pos = off;
+  int rc;
+  if(dev == ROOTDEV){
+    rc = read_request(m, data);
+  } else {
+    rc = dev == EXT2DEV ? map_ext2(m, &pos) : map_fat32(m, &pos);
+    if(rc == 0)
+      rc = read_data(m, dev, pos / BSIZE, pos % BSIZE, data);
   }
+  if(rc == 0 && fill){
+    e->inode = m->args[0];
+    e->base = off - skip;
+    e->dev = dev;
+    e->start = pos % BSIZE - skip;
+    cached |= bit;
+  }
+  return rc;
+}
+
+static int
+mounted_write(struct ipc_msg *request, uint dev)
+{
+  if(request->args[3])
+    return -1;
+  request->args[3] = dev;
   uint pos = 0;
   int rc = dev == EXT2DEV ? map_ext2(request, &pos) : map_fat32(request, &pos);
-  if(rc != 0)
-    return -1;
-  if(!writing)
-    return read_data(request, dev, pos / BSIZE, pos % BSIZE);
-  if(pos < BSIZE) // Never turn a hole into a metadata write.
+  if(rc != 0 || pos < BSIZE) // Never turn a hole into a metadata write.
     return -1;
   request->args[3] = pos;
-  int result = fs_write_request(request);
+  int result = submit_mutation(request);
   if(result == SVC_RESULT_UNKNOWN)
     return -1;
   request->args[3] = (long)result;
@@ -798,7 +851,7 @@ create_file(struct ipc_msg *m)
     return -1;
   uint id = dev == FAT32DEV ? query.args[3] >> 32 : query.args[3];
   m->args[3] = id ? SVC_FS_REOPEN | id : new_object(dev);
-  m->args[3] = (long)fs_write_request(m);
+  m->args[3] = (long)submit_mutation(m);
   return 0;
 }
 
@@ -818,7 +871,7 @@ place_data(struct ipc_msg *m)
   if(!target)
     return -1;
   m->args[3] = target;
-  m->args[3] = (long)fs_write_request(m);
+  m->args[3] = (long)submit_mutation(m);
   return 0;
 }
 
@@ -846,7 +899,7 @@ main(void)
     if(!(request.token & IPC_TOKEN_KERNEL))
       request.op = IPC_OP_ERROR;
     else if(request.op == SVC_FS_READ_INODE){
-      if(read_request(&request) < 0)
+      if(read_file(&request, ROOTDEV) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_EMPTY){
       if(empty_directory(&request) < 0)
@@ -866,15 +919,18 @@ main(void)
     } else if(request.op == SVC_FS_LOOKUP_EXT2){
       if(lookup_request(&request, EXT2DEV) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FS_READ_EXT2_LOGICAL || request.op == SVC_FS_WRITE_EXT2){
-      if(mounted_io(&request, EXT2DEV, request.op == SVC_FS_WRITE_EXT2) < 0)
+    } else if(request.op == SVC_FS_READ_EXT2_LOGICAL){
+      if(read_file(&request, EXT2DEV) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FS_READ_FAT32_LOGICAL || request.op == SVC_FS_WRITE_FAT32){
-      if(mounted_io(&request, FAT32DEV, request.op == SVC_FS_WRITE_FAT32) < 0)
+    } else if(request.op == SVC_FS_READ_FAT32_LOGICAL){
+      if(read_file(&request, FAT32DEV) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_WRITE_EXT2 || request.op == SVC_FS_WRITE_FAT32){
+      if(mounted_write(&request, request.op == SVC_FS_WRITE_EXT2 ? EXT2DEV : FAT32DEV) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_READ_EXT2 || request.op == SVC_FS_READ_FAT32){
       uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
-      if(read_data(&request, dev, request.args[0], request.args[1]) < 0)
+      if(read_data(&request, dev, request.args[0], request.args[1], block.data) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_ALLOC){
       request.args[3] = new_object(request.args[2]);
@@ -903,7 +959,7 @@ main(void)
                                         request.args[2] == XV6_APPEND ? XV6_APPEND / BSIZE : 1);
       }
       int result = request.op == SVC_FILE_STATUS ? write_status(&request) :
-                   fs_write_request(&request);
+                   submit_mutation(&request);
       if(result == SVC_RESULT_UNKNOWN)
         request.op = IPC_OP_ERROR;
       else
