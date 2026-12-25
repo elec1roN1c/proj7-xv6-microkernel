@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Measure tracked source deltas and the actual loadable images. No guest execution."""
+import argparse
+from collections import Counter
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+BASE = "41290d31543e3e092c146d0bfd266f3ea16b30ce"
+ORIGINAL = "641c6330369895ecdefd38256eba862221b4a33a"
+PACKED = "448b3f2234e2fd54dd776f55c60f17ca3dcdd9a9"
+SERVICES = ("svcblock", "svcconsole", "svcfs", "svcprobe", "svcsuper")
+TESTS = ("blkfault", "blkinflight", "blkprobe", "consoletest", "ipctest", "proxytest",
+         "svcfiledemo", "svctest", "svcprobe")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT)
+
+
+def build(out):
+    out.mkdir(parents=True)
+    (out / "delta.tsv").write_bytes(git("diff", "--numstat", BASE, PACKED, "--", "src"))
+    for name, sha in (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED)):
+        for arch in ("riscv", "loongarch"):
+            folder = out / arch / name
+            folder.mkdir(parents=True)
+            (folder / "revision").write_bytes(git("rev-parse", sha, sha + ":src"))
+            with tempfile.TemporaryDirectory() as tmp:
+                subprocess.run(["tar", "-xf", "-", "-C", tmp],
+                               input=git("archive", sha, "src"), check=True)
+                src = Path(tmp) / "src"
+                with (folder / "build.log").open("wb") as log:
+                    subprocess.run(["make", "-j4", "ARCH=" + arch, "kernel/kernel"],
+                                   cwd=src, check=True, stdout=log, stderr=subprocess.STDOUT)
+                shutil.copyfile(src / "kernel/kernel", folder / "kernel")
+                if name != "buaa":
+                    for role in SERVICES:
+                        shutil.copyfile(src / f"user/_{role}.elf", folder / role)
+
+
+def group(path):
+    if path.startswith("src/kernel/"):
+        return "kernel paths incl. shared headers"
+    if path.startswith("src/user/"):
+        if Path(path).stem in TESTS:
+            return "guest tests and probe"
+        return "services and user runtime"
+    return "build, mkfs, notices and runner"
+
+
+def loads(image):
+    if image[:6] != b"\x7fELF\x02\x01":
+        raise ValueError("expected little-endian ELF64")
+    machine, entry, phoff = struct.unpack_from("<H4xQQ", image, 18)
+    size, count = struct.unpack_from("<HH", image, 54)
+    segments = []
+    for i in range(count):
+        kind, flags, off, va, pa, filesz, memsz, _ = struct.unpack_from("<II6Q", image, phoff + size*i)
+        if kind == 1:
+            if off + filesz > len(image) or filesz > memsz:
+                raise ValueError("invalid segment")
+            segments.append((flags, va, pa, memsz, image[off:off+filesz]))
+    if not segments:
+        raise ValueError("missing loadable segments")
+    return machine, entry, segments
+
+
+def audit(out):
+    added, removed = Counter(), Counter()
+    for line in (out / "delta.tsv").read_text().splitlines():
+        a, b, path = line.split("\t")
+        added[group(path)] += int(a)
+        removed[group(path)] += int(b)
+    print("src category | insertions | deletions | net physical lines")
+    for k in added:
+        print(k, added[k], removed[k], added[k]-removed[k], sep=" | ")
+    print("all", added.total(), removed.total(), added.total()-removed.total(), sep=" | ")
+    print("architecture | variant | kernel file-backed LOAD | LOAD memsz | embedded ELF bytes")
+    for arch, machine in (("riscv", 243), ("loongarch", 258)):
+        prior = {}
+        for name, sha in (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED)):
+            folder = out / arch / name
+            if (folder / "revision").read_text().splitlines()[0] != sha:
+                raise ValueError(folder)
+            m, _, segments = loads((folder / "kernel").read_bytes())
+            if m != machine:
+                raise ValueError(folder)
+            embedded = 0
+            if name != "buaa":
+                for role in SERVICES:
+                    blob = (folder / role).read_bytes()
+                    embedded += len(blob)
+                    if sum(s[-1].count(blob) for s in segments) != 1:
+                        raise ValueError((folder, role, "embedded copy"))
+                    mapping = loads(blob)
+                    if mapping[0] != machine or any(s[1] % 4096 for s in mapping[2] if s[3]):
+                        raise ValueError((folder, role, "layout"))
+                    if name == "previous":
+                        prior[role] = mapping
+                    elif prior[role] != mapping:
+                        raise ValueError((arch, role, "changed LOAD content or metadata"))
+            print(arch, name, sum(len(s[-1]) for s in segments),
+                  sum(s[3] for s in segments), embedded, sep=" | ")
+        print(arch, "5 matching entry points, LOAD addresses, flags, sizes and bytes PASS")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--build", action="store_true")
+    args = parser.parse_args()
+    if args.build:
+        build(args.out.resolve())
+    audit(args.out)
