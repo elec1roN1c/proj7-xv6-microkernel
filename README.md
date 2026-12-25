@@ -1,4 +1,4 @@
-> **proj7 交付材料**　[技术报告](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-rc-1225/README.md)
+> **proj7 交付材料**　[技术报告](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-append-1225/README.md)
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -14,13 +14,9 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
-> **12 月 25 日 · 双架构集成通过**　[30 组回归与 960 份原始记录](tests/evidence/proj7-rc-1225/README.md) · [服务停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [三版本性能对照](tests/evidence/proj7-perf-1225/README.md) · [A 的进度](docs/team-progress/a.md)
->
-> **12 月 20 日 · 三卷统一验收**　[复审、双架构回归与原始记录](tests/evidence/proj7-a-1220/README.md) · [A 的进度](docs/team-progress/a.md)
->
-> **12 月 17 日 · 文件服务候选**　[双架构验证和回退版本](tests/evidence/proj7-a-fs-1217/README.md) · [A 的进度](docs/team-progress/a.md) · [集成命令](tests/integration/README.md)
->
-> **12 月 15 日 · 原分工**　[ext2 逻辑读接口 v1](docs/proj7-ext2-logical-read.md) · [三人分工与验收表](docs/team-progress/next.md) · [A 的任务](docs/team-progress/a.md) · [B 的任务](docs/team-progress/b.md) · [C 的任务](docs/team-progress/c.md) · [#22 复审记录](tests/evidence/proj7-a-pr22-1215/README.md)
+**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-append-1225/README.md) · [三卷增长性能](tests/evidence/proj7-append-perf-1225/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
+
+**演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
 ## 这 4 个字节写进去了吗？
 
@@ -32,7 +28,7 @@
 | 已提交，写入回复丢失 | `4` | `8` | `headtail!` |
 | 已确认，确认回复丢失 | `4` | `8` | `headtail!` |
 
-两种架构上，已提交的写入都只推进了一次偏移。这项保证限于 **xv6 根盘已有数据块内的小写入**。
+两种架构上，已提交的写入都只推进了一次偏移。本例只验证根盘已有块内的 4 B 写入。另有[对齐追加实验](tests/evidence/proj7-append-1225/README.md)验证根盘一次 4 KiB 追加的确认和重放。ext2、FAT32 与跨多笔事务的写入有各自的恢复边界。
 
 下载 [离线回放](docs/proj7-defense/replay.html) 后用浏览器打开，可切换架构和退出时点，逐条查看串口与磁盘记录。也可以按 [集成测试步骤](tests/integration/README.md) 在 QEMU 中复现。
 
@@ -109,13 +105,33 @@ make verify-all
 
 | 组件 | 职责 | 深入阅读 |
 | :--- | :--- | :--- |
-| [内核代理](src/kernel/svcproxy.c) | 保存逻辑请求号，处理 `dup` 和 `fork` 共享的文件偏移 | [IPC 与恢复协议](docs/proj7-a.md) |
-| [svcfs](src/user/svcfs.c) | 匹配只读路径分量，解析三卷普通文件和 ELF 数据映射，计算挂载盘原地覆写位置，选择 ext2 空文件首写块，参与根盘写入恢复 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
+| [根盘请求与收据](src/kernel/fswrite.c) | 保存逻辑请求号，处理 `dup` 和 `fork` 共享的文件偏移 | [IPC 与恢复协议](docs/proj7-a.md) |
+| [svcfs](src/user/svcfs.c) | 匹配路径分量，解析三卷文件和 ELF 映射，选择新对象和数据位置，提出覆写与增长目标，查询根盘收据 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
 | [svcblock](src/user/svcblock.c) | 提交和回收 virtio 请求，适配 RISC-V MMIO 与 LoongArch PCI | [在途 I/O 验收](tests/block_svc/README.md) |
 | [svcconsole](src/user/svcconsole.c) | 处理普通控制台输出，重启后继续接收请求 | [控制台发送](docs/proj7-service-lifecycle.md#控制台发送服务) |
 | [svcsuper](src/user/svcsuper.c) | 接收服务退出事件，按角色控制重启和退避 | [独立引导与就绪条件](docs/proj7-service-lifecycle.md) |
 
 ## 双架构实测
+
+两架构默认配置均已验证的源码版本为 `900077d`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-append-1225/README.md)
+
+无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 1,046 份文件，重建请求和分区变化，也会复核 6 次停机和 1、3、8 核服务停滞实验。两架构分别执行。压缩归档解开后需要约 1 GiB 临时空间。
+
+```bash
+set -eu
+p=tests/evidence/proj7-append-1225/dual.tar.xz
+echo "255b70ea839bbfabfd849180bf629ccdb491e7999ba9a66c951f589a0d2a3bd7  $p" | sha256sum -c -
+d=$(mktemp -d)
+python3 -m tarfile --filter data -e "$p" "$d"
+bash tests/release/replay.sh "$d"
+```
+
+[4 KiB 追加同机实测](tests/evidence/proj7-append-perf-1225/README.md)中，根盘写入并关闭 128 KiB 文件时，设备写请求从逐块版的 1254 次降到 431 次。相对北航，RISC-V 和 LoongArch 的逐轮吞吐比值中位数分别提高 65.6% 和 57.0%。512 B 小写入分别低 2.0% 和 14.1%。
+
+[同机双客户端实验](tests/evidence/proj7-pair-speed-1225/README.md)使用 `b1e33ef` 的可选配置。配对整块确认相比同版本默认单槽，双客户端 4 B 覆写吞吐的逐轮比值中位数在 RISC-V 提高 39.0%，LoongArch 提高 44.2%。LoongArch 依然低于北航原版 35.3%。[核对双槽实验及跨重启边界](tests/evidence/proj7-paired-1225/README.md)
+
+<details>
+<summary>12 月 13 至 15 日早期基线结果</summary>
 
 2026 年 12 月 13 日的集成验收使用三核 QEMU。下表对应源码树 `a28d23e`，每一项都能追溯到当次记录。[完整结果与串口归档](tests/evidence/proj7-a-integration-1213/README.md)
 
@@ -131,6 +147,8 @@ make verify-all
 **12 月 15 日更新**　[12 月 14 日验收](tests/evidence/proj7-a-integration-1214/README.md)已补齐早期缺失的 7 项接收记录，并通过控制台阻塞输入换代测试。[#22](tests/evidence/proj7-a-pr22-1215/README.md) 将三卷创建、首写、覆写共 9 项的接收与写入记录，以及创建和首写期间的服务换代纳入强制检查。关闭和重开等阶段仍由内核处理。
 
 **性能代价**　与北航基线同机、等缓存比较，当时的实测版本在 84 组配对中吞吐均低于基线。单客户端覆写 4 字节时，RISC-V 的吞吐中位数从每秒 242.8 笔降至 136.3 笔，LoongArch 从 252.6 笔降至 129.9 笔。[原始样本与分析](tests/evidence/proj7-buaa-compare/README.md) · [离线图表](docs/proj7-defense/performance.html)
+
+</details>
 
 ## 项目与团队
 

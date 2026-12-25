@@ -21,7 +21,7 @@ set -eu
 p=tests/evidence/proj7-inodes-1225/dual.tar.xz
 echo "6b2052ab53f311a8d30a78ac10dd7661c4519604693876b9dcf8f5cc7e348268  $p" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p" -C "$d"
+python3 -m tarfile --filter data -e "$p" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 for a in riscv loongarch; do
   python3 tests/capacity/audit.py "$d/$a"

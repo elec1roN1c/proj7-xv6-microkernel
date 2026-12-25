@@ -20,7 +20,7 @@ set -eu
 p=tests/evidence/proj7-gate-1225/dual.tar.xz
 echo "9f356edf07bdcade1cf2f844c1c658087030016311731c7a7b4948f166f3463a  $p" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p" -C "$d"
+python3 -m tarfile --filter data -e "$p" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 # 本包冻结于新增截断用例前，使用当时的审计脚本。
 git archive 7e21bcc tests ':!tests/evidence' | tar -xf - -C "$d"

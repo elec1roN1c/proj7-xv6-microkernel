@@ -35,7 +35,7 @@ set -eu
 p=tests/evidence/proj7-perf-1225
 echo "d5283bdc1ea6840c2ee14953821ba0e283b0e76662cbcf26fea735fec27c3501  $p/measurements.tar.xz" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p/measurements.tar.xz" -C "$d"
+python3 -m tarfile --filter data -e "$p/measurements.tar.xz" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 python3 tests/baseline_compare/analyze.py "$d/root" > "$d/replay.csv"
 cmp "$p/root.csv" "$d/replay.csv"

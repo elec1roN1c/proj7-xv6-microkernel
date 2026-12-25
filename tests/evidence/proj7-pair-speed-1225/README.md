@@ -43,7 +43,7 @@ set -eu
 p=tests/evidence/proj7-pair-speed-1225
 echo "37a53355978ac4f4c1e8b9808f28140d2d1306ab5a060d0d414f3beb42911b6b  $p/dual.tar.xz" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p/dual.tar.xz" -C "$d"
+python3 -m tarfile --filter data -e "$p/dual.tar.xz" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 python3 tests/baseline_compare/analyze_matched.py "$d" > "$d/check.csv"
 cmp "$d/check.csv" "$p/tail.csv"

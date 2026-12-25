@@ -19,14 +19,14 @@
 
 ## 离线复核
 
-在仓库根目录运行，需 Bash、Python 3.12、xz、e2fsprogs 和 coreutils。建议使用 Linux 文件系统。
+在仓库根目录运行，需 Bash、Python 3.12、e2fsprogs 和 coreutils。建议使用 Linux 文件系统。
 
 ```sh
 set -eu
 p=tests/evidence/proj7-rc-1225/dual.tar.xz
 echo "e9c748e774d93dfddc8a39c60213653996d31a8d8d6773887a69294152051b02  $p" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p" -C "$d"
+python3 -m tarfile --filter data -e "$p" "$d"
 bash tests/release/replay.sh "$d"
 ```
 

@@ -11,7 +11,7 @@
 
 ```sh
 d=$(mktemp -d)
-tar -xJf tests/evidence/proj7-cascade-1225/dual.tar.xz -C "$d"
+python3 -m tarfile --filter data -e tests/evidence/proj7-cascade-1225/dual.tar.xz "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 python3 tests/file_block_handoff/audit_cascade.py "$d"/*/run-*
 python3 tests/file_block_handoff/test_cascade.py "$d"/*/run-01

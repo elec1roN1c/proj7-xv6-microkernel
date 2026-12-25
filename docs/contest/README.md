@@ -1,10 +1,22 @@
-# docs/contest
+# proj7 评审导航
+
+| 评审内容 | 本队材料 |
+|---|---|
+| 项目核心设计、问题解决、创新与局限 | [技术报告](proj7-final-report.md) · [源码差异](../../submit/proj7-final/source.diff) |
+| 运行展示与功能证据 | [快速启动](../../README.md#快速开始) · [双架构总集成](../../tests/evidence/proj7-append-1225/README.md) |
+| 性能与可重复性 | [三版本与三卷基准](../../tests/evidence/proj7-perf-1225/README.md) · [对齐追加](../../tests/evidence/proj7-append-perf-1225/README.md) · [重做合并](../../tests/evidence/proj7-redo-growth-1225/README.md) · [双客户端实测](../../tests/evidence/proj7-pair-speed-1225/README.md) |
+| AI 参与、来源与成员记录 | [AI 使用说明](ai_usage.md) · [提示词](proj7-prompts.md) · [代码来源](compliance.md) · [A](../team-progress/a.md) · [B](../team-progress/b.md) · [C](../team-progress/c.md) |
+| 演示、答辩和录制 | [交付入口](../../submit/proj7-final/README.md) · [录制脚本](proj7-recording-script.md) |
+
+## 北航历史文档索引
+
+下方原始索引来自 HandsoMeOS 的技术文档。历史测试、性能数据、视频说明及原团队的分工用于追溯起点。本项目更新过本目录的来源与 AI 记录，其余交付以页首表格为准。
 
 [中文](README.md) | [English](README.en.md)
 
 本目录收录面向赛题提交要求的文档，每篇对应官方文档大纲或提交要求中的具体条目。设计实质以 `../design.md` 为准，本目录不复述。
 
-## 大纲与提交要求映射
+### 北航原始大纲与提交要求映射
 
 | 官方要求 | 对应文档 |
 |---|---|

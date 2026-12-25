@@ -14,7 +14,7 @@
 p=tests/evidence/proj7-capacity-1225/dual.tar.xz
 echo "ad0e99d40cfb9bdbc2782dc045e69b5b6d6eced4bd37ef93c2f532197df5d810  $p" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p" -C "$d"
+python3 -m tarfile --filter data -e "$p" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 for a in riscv loongarch; do
   python3 tests/capacity/audit.py "$d/a98c287/$a"

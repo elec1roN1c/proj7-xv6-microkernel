@@ -20,7 +20,7 @@ set -eu
 p=tests/evidence/proj7-paired-1225/dual.tar.xz
 echo "fce52bedcc9a240a8a48191891b6e211eee8fe88f36ef0c58f54272feacf012f  $p" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p" -C "$d"
+python3 -m tarfile --filter data -e "$p" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 python3 tests/integration/replay_pair.py "$d"
 ```

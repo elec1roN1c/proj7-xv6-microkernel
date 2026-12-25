@@ -20,7 +20,7 @@ set -eu
 p=tests/evidence/proj7-redo-growth-1225
 echo "4e5db693f04a3b3e4686fdfeafdb7b2bec43b1bd079e6fda731a34f0061f296c  $p/dual.tar.xz" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p/dual.tar.xz" -C "$d"
+python3 -m tarfile --filter data -e "$p/dual.tar.xz" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 python3 tests/baseline_compare/analyze_growth.py "$d" > "$d/check.csv"
 cmp "$d/check.csv" "$p/summary.csv"

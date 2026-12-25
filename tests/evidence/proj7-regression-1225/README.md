@@ -15,7 +15,7 @@ set -eu
 p=tests/evidence/proj7-regression-1225/regression.tar.xz
 echo "a1c375036e3e77fa32dbf9f0ff146e0bb6a6f1186c00ac7eb9995031f5a26b84  $p" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p" -C "$d"
+python3 -m tarfile --filter data -e "$p" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 python3 tests/release/verify_matrix.py "$d/matrix"
 python3 tests/namespace/audit.py "$d/namespace/riscv" "$d/namespace/loongarch"

@@ -19,7 +19,7 @@ set -eu
 p=tests/evidence/proj7-redo-1225/dual.tar.xz
 echo "e2ca0e0e6aaa76871d7e045814844eaa6492d632f87657e66867ef901c34a96b  $p" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p" -C "$d"
+python3 -m tarfile --filter data -e "$p" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 python3 tests/redo_growth/audit.py "$d"/{ea82c57,10d9dce}-{riscv,loongarch}
 ```

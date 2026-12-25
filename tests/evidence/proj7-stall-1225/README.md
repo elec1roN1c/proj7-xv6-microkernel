@@ -20,7 +20,7 @@ set -eu
 p=tests/evidence/proj7-stall-1225/stall.tar.xz
 echo "0d0cf14d412e396c9989c8832e5ba6714189972832ee86a32880e6eb414f6a09  $p" | sha256sum -c -
 d=$(mktemp -d)
-tar -xJf "$p" -C "$d"
+python3 -m tarfile --filter data -e "$p" "$d"
 (cd "$d" && sha256sum --quiet -c SHA256SUMS)
 PYTHONPATH=tests python3 - "$d" <<'PY'
 from pathlib import Path
