@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
-  <a href="docs/proj7-defense/replay.html">故障回放</a> ·
+  <a href="docs/proj7-defense/result.html">故障回放</a> ·
   <a href="#系统架构">系统架构</a> ·
   <a href="#双架构实测">双架构实测</a>
 </p>
@@ -30,7 +30,13 @@
 
 两种架构上，已提交的写入都只推进了一次偏移。本例只验证根盘已有块内的 4 B 写入。另有[对齐追加实验](tests/evidence/proj7-ipc-1225/README.md)验证根盘一次 4 KiB 追加的确认和重放。ext2、FAT32 与跨多笔事务的写入有各自的恢复边界。
 
-下载 [离线回放](docs/proj7-defense/replay.html) 后用浏览器打开，可切换架构和退出时点，逐条查看串口与磁盘记录。也可以按 [集成测试步骤](tests/integration/README.md) 在 QEMU 中复现。
+下载 [离线回放](docs/proj7-defense/result.html) 后用浏览器打开，可切换架构和退出时点，逐条查看串口与磁盘记录。下方命令在开发容器中启动两种架构的 QEMU，按 3 个时点分别终止文件服务，用独立解析器核对分区内容并生成这次实跑的回放页。需要一个新的输出目录，录像时选择宿主机可见的挂载路径。
+
+```bash
+python3 tests/release/story.py ./demo-output --run
+```
+
+打开 `demo-output/result.html`，按 1、2、3 切换故障时点，用左右键逐步查看。该目录还有磁盘快照和串口日志，请勿提交临时镜像。完整实验说明见[集成测试步骤](tests/integration/README.md)。
 
 ## 快速开始
 

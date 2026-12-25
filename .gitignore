@@ -44,3 +44,6 @@ plan/
 !tests/**/logs/README.md
 
 ppt_build
+
+# QEMU replay output
+/demo-output/
