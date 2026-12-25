@@ -8,7 +8,7 @@ from statistics import median
 import struct
 import sys
 
-from run import BASE, BEFORE_ACK, BEFORE_GATE, BEFORE_LAYOUT, BEFORE_PAIR, CURRENT, HOT_READ, LOOKUP, READS, WRITES, require
+from run import BASE, BEFORE_ACK, BEFORE_GATE, BEFORE_LAYOUT, BEFORE_PAIR, CURRENT, HOT_READ, BEFORE_MEMORY, LOOKUP, READS, WRITES, require
 
 
 def load(folder, arch):
@@ -20,7 +20,7 @@ def load(folder, arch):
     first = "unpaired" if layout else "buaa"
     require((config["arch"], config["base"]) == (arch, BEFORE_PAIR if layout else BASE), config)
     require(config["current"] == CURRENT or
-            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR, BEFORE_LAYOUT, BEFORE_ACK, BEFORE_GATE, LOOKUP)), config)
+            (third == "candidate" and config["current"] in (HOT_READ, BEFORE_PAIR, BEFORE_LAYOUT, BEFORE_ACK, BEFORE_GATE, LOOKUP, BEFORE_MEMORY)), config)
     groups = {c: {} for c in READS + WRITES}
     for row in rows:
         mode, chunk, clients = row["mode"], int(row["chunk"]), int(row["clients"])

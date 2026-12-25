@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import time
 
-from run import LOOKUP, boot, build, counters, digest, request, require
+from run import BEFORE_MEMORY, LOOKUP, boot, build, counters, digest, request, require
 from service.fat_snapshot import FatImage, snapshot_fat
 from stream_write.audit import root_file, ext_file, fat_file
 from stream_write.run import mount
@@ -111,6 +111,8 @@ def main():
                           help="use 7e21bcc as the middle control")
     controls.add_argument("--before-append", dest="control", action="store_const", const=BEFORE_APPEND,
                           help="use b1e33ef as the middle control")
+    controls.add_argument("--before-memory", dest="control", action="store_const", const=BEFORE_MEMORY,
+                          help="use 641c633 as the middle control")
     args = ap.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], text=True).strip()
