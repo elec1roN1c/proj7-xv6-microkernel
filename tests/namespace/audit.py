@@ -55,8 +55,8 @@ def choices(out):
             vol, fs, pid, token, reads, step, proposal, applied = map(int, parts)
             check(label == "choice" and (vol, pid, step) == (dev, app, i) and fs > 0 and
                   fs != app and reads > 0 and 0 < proposal < 2**32, line)
-            check(applied == [directory, file, file, 0, 0, proposal | 1 << 32][i], line)
-            check((proposal == applied) == (i < 2), line)
+            check(applied == [directory, file, file, 0, (1 << 31) | file, proposal | 1 << 32][i], line)
+            check((proposal == applied) == (i < 2 or i == 4), line)
             tokens.append(token)
     check(tokens == sorted(set(tokens)) and all(t >> 63 == 1 for t in tokens), "choice tokens")
     print("choice PASS: 6 new IDs match fstat, 9 invalid creates refused, 3 reopens with no free ID")

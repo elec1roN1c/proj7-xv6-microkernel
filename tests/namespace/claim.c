@@ -93,8 +93,9 @@ __wrap_sys_fs_write_request(void)
       used = proposed;
     else if(step == 2)
       m.args[3] = used;            // already occupied
-    else if(step == 3 || step == 4)
+    else if(step == 3)
       m.args[3] = 0;               // no free object
+    // Step 4 keeps the service's tagged existing identity, even when full.
     else if(step == 5)
       m.args[3] |= 1UL << 32;      // truncated identity would look valid
     observe(&m, proposed);
