@@ -15,6 +15,7 @@ from service.fat_snapshot import FatImage, snapshot_fat
 from stream_write.audit import root_file, ext_file, fat_file
 from stream_write.run import mount
 
+BEFORE_REDO = "7e21bcc350e0f1fb7ae768e053a85c11ac1464ab"
 CASES = [(d, n) for d in (1, 2, 3) for n in (512, 4096)]
 SIZE = 128 * 1024
 
@@ -104,6 +105,7 @@ def main():
     ap.add_argument("arch", choices=("riscv", "loongarch"))
     ap.add_argument("candidate")
     ap.add_argument("out", type=Path)
+    ap.add_argument("--before-redo", action="store_true", help="use 7e21bcc as the middle control")
     args = ap.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], text=True).strip()
@@ -111,7 +113,8 @@ def main():
     out.mkdir(parents=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        kernels, image, disk_sha = build(args.arch, work, out, sha, LOOKUP, growth=True)
+        control = BEFORE_REDO if args.before_redo else LOOKUP
+        kernels, image, disk_sha = build(args.arch, work, out, sha, control, growth=True)
         for rnd, variants in enumerate(permutations(kernels), 1):
             order = CASES[rnd-1:] + CASES[:rnd-1]
             for name in variants:

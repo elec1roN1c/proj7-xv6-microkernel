@@ -80,7 +80,7 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
         with (out / f"{name}.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         kernels[name] = src / "kernel/kernel"
-    with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair) or team == LOOKUP) as g:
+    with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair) or growth or team == LOOKUP) as g:
         if growth:
             for folder in ("/mnt", "/fat"):
                 require(g.shell(f"mkdir {folder}") == f"mkdir {folder}\n$ ".encode(), "seed")
