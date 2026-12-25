@@ -3,7 +3,7 @@
 | 评审内容 | 本队材料 |
 |---|---|
 | 项目核心设计、问题解决、创新与局限 | [技术报告](proj7-final-report.md) · [源码差异](../../submit/proj7-final/source.diff) |
-| 运行展示与功能证据 | [快速启动](../../README.md#快速开始) · [双架构总集成](../../tests/evidence/proj7-release-1225/README.md) |
+| 运行展示与功能证据 | [快速启动](../../README.md#快速开始) · [双架构总集成](../../tests/evidence/proj7-ipc-1225/README.md) |
 | 性能与可重复性 | [三版本与三卷基准](../../tests/evidence/proj7-perf-1225/README.md) · [对齐追加](../../tests/evidence/proj7-append-perf-1225/README.md) · [重做合并](../../tests/evidence/proj7-redo-growth-1225/README.md) · [双客户端实测](../../tests/evidence/proj7-pair-speed-1225/README.md) |
 | AI 参与、来源与成员记录 | [AI 使用说明](ai_usage.md) · [提示词](proj7-prompts.md) · [代码来源](compliance.md) · [A](../team-progress/a.md) · [B](../team-progress/b.md) · [C](../team-progress/c.md) |
 | 演示、答辩和录制 | [交付入口](../../submit/proj7-final/README.md) · [录制脚本](proj7-recording-script.md) |

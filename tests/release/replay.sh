@@ -55,6 +55,11 @@ if (d / "pressure").exists():
     if (d / "pressure/revision").read_text().split() != (d / "revision.txt").read_text().split() + ["check"]:
         raise ValueError("pressure revision")
     check_pressure(d / "pressure")
+    control = d / "pressure-control"
+    if control.is_dir():
+        if (control / "revision").read_text().split() != [d.name, "448b3f2234e2fd54dd776f55c60f17ca3dcdd9a9", "control"]:
+            raise ValueError("unexpected pre-optimization control")
+        check_pressure(control)
 check_stall(d / "stall")
 if (d / "stream/append.txt").exists():
     check_stall(d / "stall-page", page=True)
@@ -70,5 +75,12 @@ done
 if test -d "$out/paired"; then
   cmp "$out/matrix/version" "$out/paired/version"
   python3 tests/integration/replay_pair.py "$out/paired"
+fi
+if test -d "$out/footprint"; then
+  for arch in riscv loongarch; do
+    test "$(tail -1 "$out/footprint/$arch/ipc/revision")" = "$(tail -1 "$out/matrix/version")"
+  done
+  python3 tests/release/footprint.py "$out/footprint" |
+    cmp - <(sed '$d' "$out/footprint.log")
 fi
 echo "Replay PASS $sha"
