@@ -28,6 +28,7 @@ BEFORE_PAIR = "be807a4305f358f0770ffa05d1bc2d1b7e1d1526"
 BEFORE_LAYOUT = "43846a9f8f534f3f29fad6dcc204b68c5b96dfe5"
 BEFORE_ACK = "a15bec49f8f157fba41b45e22b9a8aaff9649c22"
 BEFORE_GATE = "c0db93b7cda13c10a2eda6004554d66e94ed9ed2"
+BEFORE_SLOTS = "2f35705a05ab12e5d2aeeffa84e55cddb57cca50"
 BEFORE_MEMORY = "641c6330369895ecdefd38256eba862221b4a33a"
 LOOKUP = "5af9fab50ee4a237ddb344869f37ee2b9c3e19d0"
 READS = [("cold", 1024, 1), ("hot", 512, 1), ("hot", 1024, 1), ("hot", 1024, 2)]
@@ -81,7 +82,7 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
         with (out / f"{name}.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         kernels[name] = src / "kernel/kernel"
-    with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair) or growth or team == LOOKUP) as g:
+    with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair) or growth or team in (LOOKUP, BEFORE_SLOTS)) as g:
         if growth:
             for folder in ("/mnt", "/fat"):
                 require(g.shell(f"mkdir {folder}") == f"mkdir {folder}\n$ ".encode(), "seed")
@@ -231,10 +232,11 @@ def main():
     base.add_argument("--ack-base", action="store_true", help="compare against a15bec4 and BUAA")
     base.add_argument("--gate-base", action="store_true", help="compare against c0db93b and BUAA")
     base.add_argument("--lookup-base", action="store_true", help="compare against 5af9fab and BUAA")
+    base.add_argument("--before-slots", action="store_true", help="compare with 2f35705 and BUAA")
     base.add_argument("--before-memory", action="store_true", help="compare with 641c633 and BUAA")
     args = parser.parse_args()
     if (args.hot_read_base or args.redo_base or args.layout_base or args.ack_base or
-            args.gate_base or args.lookup_base or args.before_memory) and not args.candidate:
+            args.gate_base or args.lookup_base or args.before_memory or args.before_slots) and not args.candidate:
         parser.error("a comparison base requires --candidate")
     if args.candidate:
         args.candidate = subprocess.check_output(
@@ -253,6 +255,8 @@ def main():
             team = BEFORE_GATE
         elif args.lookup_base:
             team = LOOKUP
+        elif args.before_slots:
+            team = BEFORE_SLOTS
         elif args.before_memory:
             team = BEFORE_MEMORY
         kernels, image, sha = build(arch, work, out, args.candidate, team, args.layout_base)
@@ -264,7 +268,7 @@ def main():
                 for slot, name in enumerate(order if i % 2 == 0 else order[::-1], 1):
                     log = out / f"{rnd}-{i}-{name}.log"
                     rows = sample(arch, name, kernels[name], image, sha, work, log, cases,
-                                  retry_harts=args.lookup_base or args.before_memory)
+                                  retry_harts=args.lookup_base or args.before_memory or args.before_slots)
                     for r in rows:
                         row = dict(arch=arch, round=rnd, slot=slot, variant=name,
                                    image=sha, log=log.name, receipt="")
