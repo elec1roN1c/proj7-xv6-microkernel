@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Export a pinned tree, excluding inherited submission assets and local builds."""
+import argparse
+from datetime import datetime, timezone
+from hashlib import sha256
+import io
+from pathlib import Path
+import subprocess
+import tarfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+PATHS = (".dockerignore", ".gitattributes", ".gitignore", "Makefile", "Dockerfile",
+         "LICENSE", "LICENSES", "README.md", "README.buaa.md", "src", "tests",
+         "docs", "submit/proj7-final")
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT)
+
+
+def package(revision, output):
+    sha = git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
+    tree = git("rev-parse", sha + ":src").decode().strip()
+    diff = git("diff", "--binary", "--full-index", "41290d3", sha, "--", "src")
+    if diff != git("show", sha + ":submit/proj7-final/source.diff"):
+        raise ValueError("source.diff does not match the exported revision")
+    timestamp = int(git("show", "-s", "--format=%ct", sha))
+    date = datetime.fromtimestamp(timestamp, timezone.utc).timetuple()[:6]
+    manifest = []
+    archive = io.BytesIO(git("archive", "--format=tar", sha, "--", *PATHS))
+    with tarfile.open(fileobj=archive) as source, zipfile.ZipFile(output, "x") as z:
+        def put(name, data, executable=False):
+            info = zipfile.ZipInfo("proj7/" + name, date)
+            info.create_system = 3
+            info.external_attr = (0o100755 if executable else 0o100644) << 16
+            z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+            manifest.append(f"{sha256(data).hexdigest()}  {name}\n")
+
+        for item in source:
+            if item.isdir():
+                continue
+            if not item.isfile():
+                raise ValueError(item.name)
+            put(item.name, source.extractfile(item).read(), item.mode & 0o111)
+        put("VERSION", f"revision {sha}\nsource-tree {tree}\n".encode())
+        put("SHA256SUMS", "".join(manifest).encode())
+
+    with zipfile.ZipFile(output) as z:
+        for line in z.read("proj7/SHA256SUMS").decode().splitlines():
+            digest, name = line.split("  ", 1)
+            if digest != sha256(z.read("proj7/" + name)).hexdigest():
+                raise ValueError(name)
+        if len(z.namelist()) != len(manifest):
+            raise ValueError("incomplete archive")
+    print(sha, tree, len(manifest), "files")
+    print(sha256(output.read_bytes()).hexdigest(), output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("revision")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    package(args.revision, args.output)

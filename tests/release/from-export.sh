@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Run the same git-archive based harness from a ZIP, without remote history.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+case ${1-} in
+  demo|integration|matrix) ;;
+  *) echo "usage: bash tests/release/from-export.sh demo|integration|matrix NEW_OUTPUT" >&2; exit 2 ;;
+esac
+export PYTHONDONTWRITEBYTECODE=1
+sha256sum --quiet -c SHA256SUMS
+cat VERSION
+out=$(realpath -m "$2")
+if [[ $1 = demo ]]; then
+  exec python3 tests/release/demo.py "$out"
+fi
+
+# Only recorded inputs are copied, even if make has been run in the export.
+mkdir "$out"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+awk -F '  ' '$2 ~ /^(Makefile$|src\/|tests\/)/ && $2 !~ /^tests\/evidence\// {print $2}' SHA256SUMS |
+  tar -cf - -T - | tar -xf - -C "$work"
+tree=$(awk '$1 == "source-tree" {print $2}' VERSION)
+cp VERSION "$out/"
+cd "$work"
+git init --quiet --object-format=sha1
+git add -f Makefile src tests
+git -c user.name="Export verification" -c user.email="offline@example.invalid" \
+  commit -qm "Local verification snapshot without project history"
+test "$(git rev-parse HEAD:src)" = "$tree"
+echo "Verified source tree $tree, temporary local commit $(git rev-parse HEAD)"
+if [[ $1 = matrix ]]; then
+  bash tests/release/matrix.sh HEAD "$out/matrix"
+else
+  for arch in riscv loongarch; do
+    python3 tests/integration/run.py "$arch" HEAD "$out/$arch" --ack --two-writers
+  done
+fi
