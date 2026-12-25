@@ -1,6 +1,10 @@
 # 北航原版与团队版本的同机对照
 
-[实测结果与原始记录](../evidence/proj7-buaa-compare/README.md) · [答辩图表](../../docs/proj7-defense/performance.html)
+[当前源码的结果、复算与重跑步骤](../evidence/proj7-perf-final-1225/README.md)
+
+以下保留早期版本的实验与命令。
+
+[早期实测结果与原始记录](../evidence/proj7-buaa-compare/README.md) · [答辩图表](../../docs/proj7-defense/performance.html)
 
 ## 重跑
 
