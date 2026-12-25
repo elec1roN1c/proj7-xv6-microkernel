@@ -1,4 +1,4 @@
-> **proj7 交付材料**　[技术报告](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-append-1225/README.md)
+> **proj7 交付材料**　[技术报告](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-release-1225/README.md)
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -14,7 +14,7 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
-**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-append-1225/README.md) · [三卷增长性能](tests/evidence/proj7-append-perf-1225/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
+**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-release-1225/README.md) · [三卷增长性能](tests/evidence/proj7-append-perf-1225/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
 
 **演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
@@ -28,13 +28,25 @@
 | 已提交，写入回复丢失 | `4` | `8` | `headtail!` |
 | 已确认，确认回复丢失 | `4` | `8` | `headtail!` |
 
-两种架构上，已提交的写入都只推进了一次偏移。本例只验证根盘已有块内的 4 B 写入。另有[对齐追加实验](tests/evidence/proj7-append-1225/README.md)验证根盘一次 4 KiB 追加的确认和重放。ext2、FAT32 与跨多笔事务的写入有各自的恢复边界。
+两种架构上，已提交的写入都只推进了一次偏移。本例只验证根盘已有块内的 4 B 写入。另有[对齐追加实验](tests/evidence/proj7-release-1225/README.md)验证根盘一次 4 KiB 追加的确认和重放。ext2、FAT32 与跨多笔事务的写入有各自的恢复边界。
 
 下载 [离线回放](docs/proj7-defense/replay.html) 后用浏览器打开，可切换架构和退出时点，逐条查看串口与磁盘记录。也可以按 [集成测试步骤](tests/integration/README.md) 在 QEMU 中复现。
 
 ## 快速开始
 
-需要 Git、可运行 Linux 容器的 Docker 和仓库读取权限。以下命令使用 Bash。Windows 上建议在 WSL2 Ubuntu 的 `~/src` 下克隆仓库。
+**拿到源码 ZIP 时**，解压进入 `proj7/`，用下面相同的 Docker 构建和运行命令，跳过克隆与切换目录两行。容器内运行以下命令。在只读的源码目录也能执行。每次选一个新的输出目录，完整回归与总集成可以分开运行。
+
+```bash
+set -eu
+d=$(mktemp -d)
+bash tests/release/from-export.sh demo "$d/demo"
+bash tests/release/from-export.sh matrix "$d/check"
+bash tests/release/from-export.sh integration "$d/verify"
+```
+
+演示会清洁构建两个普通内核，实跑三卷复制、块服务换代、同盘重启和复读。其余两项先核对压缩包清单，再在临时目录生成一次本地提交供测试脚本导出。用 `VERSION` 中的生产源码树标识核对版本，临时提交号只用于本次复验。无需访问私有仓库。已有克隆可直接运行 `python3 tests/release/demo.py "$(mktemp -d)/demo"`。
+
+**从 GitHub 开发时**，需要 Git、可运行 Linux 容器的 Docker 和仓库读取权限。以下命令使用 Bash。Windows 上建议在 WSL2 Ubuntu 的 `~/src` 下克隆仓库。
 
 ```bash
 git clone https://github.com/elec1roN1c/proj7-xv6-microkernel.git
@@ -108,19 +120,19 @@ make verify-all
 | [根盘请求与收据](src/kernel/fswrite.c) | 保存逻辑请求号，处理 `dup` 和 `fork` 共享的文件偏移 | [IPC 与恢复协议](docs/proj7-a.md) |
 | [svcfs](src/user/svcfs.c) | 匹配路径分量，解析三卷文件和 ELF 映射，选择新对象和数据位置，提出覆写与增长目标，查询根盘收据 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
 | [svcblock](src/user/svcblock.c) | 提交和回收 virtio 请求，适配 RISC-V MMIO 与 LoongArch PCI | [在途 I/O 验收](tests/block_svc/README.md) |
-| [svcconsole](src/user/svcconsole.c) | 处理普通控制台输出，重启后继续接收请求 | [控制台发送](docs/proj7-service-lifecycle.md#控制台发送服务) |
+| [svcconsole](src/user/svcconsole.c) | 处理普通输出、输入行编辑和回显，重启后继续接收请求 | [控制台发送](docs/proj7-service-lifecycle.md#控制台发送服务) |
 | [svcsuper](src/user/svcsuper.c) | 接收服务退出事件，按角色控制重启和退避 | [独立引导与就绪条件](docs/proj7-service-lifecycle.md) |
 
 ## 双架构实测
 
-两架构默认配置均已验证的源码版本为 `900077d`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-append-1225/README.md)
+两架构默认配置均已验证的源码版本为 `641c633`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-release-1225/README.md)
 
-无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 1,046 份文件，重建请求和分区变化，也会复核 6 次停机和 1、3、8 核服务停滞实验。两架构分别执行。压缩归档解开后需要约 1 GiB 临时空间。
+无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 1,798 份文件，重建请求和分区变化，也会复核 6 次停机和 1、3、8 核服务停滞实验。两架构分别执行。压缩归档解开后需要最多约 2 GiB 临时空间。
 
 ```bash
 set -eu
-p=tests/evidence/proj7-append-1225/dual.tar.xz
-echo "255b70ea839bbfabfd849180bf629ccdb491e7999ba9a66c951f589a0d2a3bd7  $p" | sha256sum -c -
+p=tests/evidence/proj7-release-1225/dual.tar.xz
+echo "2c36f1601c6cd5231465e848b71fff604676949eb929a0c2966dbddee81e2958  $p" | sha256sum -c -
 d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 bash tests/release/replay.sh "$d"

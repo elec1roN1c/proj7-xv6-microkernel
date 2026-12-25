@@ -1,0 +1,135 @@
+revision b45b681fe7c7f2f8bea6a0f8b2a55940b08f05f8
+source-tree 93f90aceebe427bd08f4794fbd8b22fdd9e0565d
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ blkprobe
+blkprobe: service=5 capacity=143264 sectors
+blkprobe: xv6 magic=0x10203040 size=2000
+blkprobe: ext2 magic=0xEF53
+blkprobe: fat32 sig=0xAA55
+blkprobe: PASS
+$ mkdir /mnt
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mkdir /fat
+$ mount fat32 /fat
+mount: fat32 on /fat dev 3
+$ echo proj7 > /rootdemo
+$ cat /rootdemo > /mnt/demo
+$ cat /mnt/demo > /fat/demo
+$ blkfault
+blkfault: old=5 magic=0x10203040
+svc: svcblock: mapped
+svc: svcblock: ready
+blkfault: new=17 magic=0x10203040
+blkfault: PASS
+$ cat /rootdemo
+proj7
+$ cat /mnt/demo
+proj7
+$ cat /fat/demo
+proj7
+$
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcconsole: mapped
+svc: svcblock: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mount fat32 /fat
+mount: fat32 on /fat dev 3
+$ cat /rootdemo
+proj7
+$ cat /mnt/demo
+proj7
+$ cat /fat/demo
+proj7
+$
+riscv three volumes, block service replacement and cold boot PASS
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ blkprobe
+blkprobe: service=5 capacity=0 sectors
+blkprobe: xv6 magic=0x10203040 size=2000
+blkprobe: ext2 magic=0xEF53
+blkprobe: fat32 sig=0xAA55
+blkprobe: PASS
+$ mkdir /mnt
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mkdir /fat
+$ mount fat32 /fat
+mount: fat32 on /fat dev 3
+$ echo proj7 > /rootdemo
+$ cat /rootdemo > /mnt/demo
+$ cat /mnt/demo > /fat/demo
+$ blkfault
+blkfault: old=5 magic=0x10203040
+svc: svcblock: mapped
+svc: svcblock: ready
+blkfault: new=17 magic=0x10203040
+blkfault: PASS
+$ cat /rootdemo
+proj7
+$ cat /mnt/demo
+proj7
+$ cat /fat/demo
+proj7
+$
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mount fat32 /fat
+mount: fat32 on /fat dev 3
+$ cat /rootdemo
+proj7
+$ cat /mnt/demo
+proj7
+$ cat /fat/demo
+proj7
+$
+loongarch three volumes, block service replacement and cold boot PASS
+EXIT:0
