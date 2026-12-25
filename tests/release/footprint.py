@@ -16,7 +16,7 @@ VERSIONS = (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED),
             ("ipc", "51eb29bb38a7d3442410131fef0e832c2d13c38c"))
 STAGES = (("irq", "2f35705a05ab12e5d2aeeffa84e55cddb57cca50"),
           ("slots", "4cd1984c1f3c985ad0f539f046e1cd825eecb30a"),
-          ("readcache", "78c1f27bf68f8ec2628811ab886191dc6f97421a"))
+          ("readcache", "e841c4da0854b19acc23e07c4ff2af32af2b1867"))
 SERVICES = ("svcblock", "svcconsole", "svcfs", "svcprobe", "svcsuper")
 TESTS = ("blkfault", "blkinflight", "blkprobe", "consoletest", "ipctest", "proxytest",
          "svcfiledemo", "svctest", "svcprobe")
