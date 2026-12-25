@@ -772,7 +772,11 @@ create_file(struct ipc_msg *m)
   if(!m->args[1] || m->args[2] != sizeof(name) || m->args[3] ||
      ipc_data(m, name, sizeof(name)) < 0 || !name[0])
     return -1;
-  struct ipc_msg query = { .op = SVC_FS_CREATE, .args = {m->args[1]} };
+  struct ipc_msg query;
+  query.op = SVC_FS_CREATE;
+  query.args[0] = m->args[1];
+  query.args[1] = 0;
+  query.args[3] = 0;
   int rc = dev == ROOTDEV ? scan_root(&query, name) :
            dev == EXT2DEV ? scan_ext2(&query, name, 0) :
            dev == FAT32DEV ? scan_fat32(&query, name, 0) : -1;
