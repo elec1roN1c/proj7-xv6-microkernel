@@ -1,5 +1,5 @@
 diff --git a/src/Makefile b/src/Makefile
-index b523e668179ca07f3db21dc15313715c1ea337b7..97cf50c278150d37b10fed2ae1fa209876d9e623 100644
+index b523e668179ca07f3db21dc15313715c1ea337b7..e9c71d1909b1e6a3daf26b42c883cc4dac8ca189 100644
 --- a/src/Makefile
 +++ b/src/Makefile
 @@ -1,8 +1,11 @@
@@ -114,7 +114,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..97cf50c278150d37b10fed2ae1fa2098
  _%: %.o $(ULIB) $(USER_LD)
  	$(LD) $(LDFLAGS) -T $(USER_LD) -o $@ $< $(ULIB)
  	$(OBJDUMP) -S $@ > $*.asm
-@@ -181,6 +226,15 @@ $U/usys.S : $U/usys.pl
+@@ -181,6 +226,17 @@ $U/usys.S : $U/usys.pl
  $U/usys.o : $U/usys.S
  	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
  
@@ -122,7 +122,9 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..97cf50c278150d37b10fed2ae1fa2098
 +SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf $U/_svcblock.elf $U/_svcfs.elf
 +$U/svcprobe.o $U/svcsuper.o $U/svcconsole.o $U/svcblock.o $U/svcfs.o: $(ARCH_STAMP)
 +$U/_%.elf: $U/%.o $U/usys.o $U/service.ld
-+	$(LD) $(LDFLAGS) -s --build-id=none -T $U/service.ld -o $@ $< $U/usys.o
++	# resetimage copies LOAD bytes. Keep virtual pages aligned in service.ld
++	# but avoid embedding a page of file padding for each segment.
++	$(LD) $(LDFLAGS) -z max-page-size=16 -s --build-id=none -T $U/service.ld -o $@ $< $U/usys.o
 +
 +$K/serviceimages.o: $K/serviceimages.S $(SERVICE_ELFS)
 +	$(CC) $(ARCH_ASFLAGS) -c -o $@ $<
@@ -130,7 +132,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..97cf50c278150d37b10fed2ae1fa2098
  $U/_forktest: $U/forktest.o $(ULIB)
  	# forktest has less library code linked in - needs to be small
  	# in order to be able to max out the proc table.
-@@ -190,7 +244,7 @@ $U/_forktest: $U/forktest.o $(ULIB)
+@@ -190,7 +246,7 @@ $U/_forktest: $U/forktest.o $(ULIB)
  mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
  	gcc -I. -o mkfs/mkfs mkfs/mkfs.c
  
@@ -139,7 +141,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..97cf50c278150d37b10fed2ae1fa2098
  	gcc -Wall -Werror -O -o mkfs/mkfat32 mkfs/mkfat32.c
  
  # Prevent deletion of intermediate files, e.g. cat.o, after first build, so
-@@ -200,11 +254,19 @@ mkfs/mkfat32: mkfs/mkfat32.c
+@@ -200,11 +256,19 @@ mkfs/mkfat32: mkfs/mkfat32.c
  .PRECIOUS: %.o
  
  UPROGS=\
@@ -159,7 +161,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..97cf50c278150d37b10fed2ae1fa2098
  	$U/_kill\
  	$U/_ln\
  	$U/_ls\
-@@ -269,14 +331,14 @@ clean:
+@@ -269,14 +333,14 @@ clean:
  	rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
  	*/*.o */*/*.o */*/*/*.o */*.d */*/*.d */*/*/*.d \
  	*/*.asm */*/*.asm */*/*/*.asm */*.sym */*/*.sym */*/*/*.sym \
@@ -5205,10 +5207,10 @@ index a39bb743f18f2df9269e7c9880dc20432ae3a128..edba281e90f1b8f9b26a572a271c936c
  }
 diff --git a/src/kernel/ipc.c b/src/kernel/ipc.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..acb7dd23ddfbe1409c4e0b097f340215098d5449
+index 0000000000000000000000000000000000000000..79828193399deeef650c042f0677a48e535b215c
 --- /dev/null
 +++ b/src/kernel/ipc.c
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,398 @@
 +#include "types.h"
 +#include "param.h"
 +#include "riscv.h"
@@ -5234,8 +5236,6 @@ index 0000000000000000000000000000000000000000..acb7dd23ddfbe1409c4e0b097f340215
 +  char *data;
 +  struct endpoint *next;
 +} endpoints[NPROC];
-+// Keep payloads out of the table scanned by findpid.
-+static char staging[NPROC][IPC_DATA_MAX];
 +static struct spinlock ipclock;
 +// Only call() links and unlinks its endpoint under ipclock. A cancelled
 +// call stays linked until its caller wakes, but is no longer QUEUED.
@@ -5334,6 +5334,15 @@ index 0000000000000000000000000000000000000000..acb7dd23ddfbe1409c4e0b097f340215
 +  return result;
 +}
 +
++// One outstanding call per process. The kernel-only trapframe page stays
++// allocated until after ipcclose. Neither trampoline touches its last KiB.
++static char*
++ipc_slot(struct proc *p)
++{
++  _Static_assert(sizeof(struct trapframe) + IPC_DATA_MAX <= PGSIZE, "IPC overlaps saved registers");
++  return (char *)p->trapframe + (PGSIZE - IPC_DATA_MAX);
++}
++
 +static int
 +call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
 +     int direction, int *closed)
@@ -5359,13 +5368,13 @@ index 0000000000000000000000000000000000000000..acb7dd23ddfbe1409c4e0b097f340215
 +  own->direction = direction;
 +  own->received = 0;
 +  own->transferred = 0;
-+  own->data = staging[p - proc];
++  own->data = ipc_slot(p);
 +  // Only synchronous kernel sends can exceed the normal slot. The log
 +  // committer or root writer pins the batch until return. All accesses
 +  // require a live DELIVERED request under ipclock, including cancellation.
 +  if(size > IPC_DATA_MAX)
 +    own->data = buf;
-+  else if(direction == IPC_TO_SERVER)
++  else if(direction == IPC_TO_SERVER && buf != own->data)
 +    memmove(own->data, buf, size);
 +  own->next = active;
 +  active = own;
@@ -5377,7 +5386,7 @@ index 0000000000000000000000000000000000000000..acb7dd23ddfbe1409c4e0b097f340215
 +  if(!own->received)
 +    result = IPC_UNDELIVERED;
 +  else if(own->state == REPLIED && (!size || own->transferred || own->msg.op == IPC_OP_ERROR)){
-+    if(direction == IPC_FROM_SERVER && own->msg.op != IPC_OP_ERROR)
++    if(direction == IPC_FROM_SERVER && own->msg.op != IPC_OP_ERROR && buf != own->data)
 +      memmove(buf, own->data, size);
 +    *msg = own->msg;
 +    result = 0;
@@ -5465,23 +5474,17 @@ index 0000000000000000000000000000000000000000..acb7dd23ddfbe1409c4e0b097f340215
 +    return -1;
 +  // Validate both ends before dispatch. This process has one user thread.
 +  // A cancelled call must leave the caller's output unchanged.
-+  char *data = kalloc();
-+  if(!data)
-+    return -1;
-+  int rc = -1;
++  char *data = ipc_slot(p);
 +  if(copyin(p->pagetable, data, addr, size) < 0)
-+    goto out;
++    return -1;
 +  if(dir == IPC_FROM_SERVER && copyout(p->pagetable, addr, data, size) < 0)
-+    goto out;
++    return -1;
 +  if(call(pid, &msg, 0, data, size, dir, 0) < 0)
-+    goto out;
++    return -1;
 +  if(dir == IPC_FROM_SERVER && msg.op != IPC_OP_ERROR &&
 +     copyout(p->pagetable, addr, data, size) < 0)
-+    goto out;
-+  rc = copyout(p->pagetable, request, (char *)&msg, sizeof(msg));
-+out:
-+  kfree(data);
-+  return rc;
++    return -1;
++  return copyout(p->pagetable, request, (char *)&msg, sizeof(msg));
 +}
 +
 +uint64
