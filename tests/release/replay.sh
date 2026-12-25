@@ -78,7 +78,7 @@ if test -d "$out/paired"; then
 fi
 if test -d "$out/footprint"; then
   last=ipc
-  for variant in irq slots; do
+  for variant in irq slots readcache; do
     if test -d "$out/footprint/riscv/$variant"; then last=$variant; fi
   done
   for arch in riscv loongarch; do
@@ -96,5 +96,11 @@ if test -d "$out/footprint/riscv/slots" || test -d "$out/procslots"; then
   python3 tests/ipc/procslots.py "$out/procslots"
   python3 tests/block_svc/handoff.py "$out/handoff"
   python3 tests/fs_model/audit.py --full "$out/model/riscv" "$out/model/loongarch"
+fi
+if test -d "$out/footprint/riscv/readcache" || test -d "$out/readcache"; then
+  for arch in riscv loongarch; do
+    test "$(cat "$out/readcache/$arch/after/revision")" = "$sha"
+  done
+  python3 tests/read_path/cache.py "$out/readcache"
 fi
 echo "Replay PASS $sha"

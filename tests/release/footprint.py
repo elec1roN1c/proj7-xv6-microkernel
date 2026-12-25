@@ -15,7 +15,8 @@ PACKED = "448b3f2234e2fd54dd776f55c60f17ca3dcdd9a9"
 VERSIONS = (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED),
             ("ipc", "51eb29bb38a7d3442410131fef0e832c2d13c38c"))
 STAGES = (("irq", "2f35705a05ab12e5d2aeeffa84e55cddb57cca50"),
-          ("slots", "4cd1984c1f3c985ad0f539f046e1cd825eecb30a"))
+          ("slots", "4cd1984c1f3c985ad0f539f046e1cd825eecb30a"),
+          ("readcache", "e841c4da0854b19acc23e07c4ff2af32af2b1867"))
 SERVICES = ("svcblock", "svcconsole", "svcfs", "svcprobe", "svcsuper")
 TESTS = ("blkfault", "blkinflight", "blkprobe", "consoletest", "ipctest", "proxytest",
          "svcfiledemo", "svctest", "svcprobe")
@@ -75,7 +76,7 @@ def loads(image):
 
 
 def audit(out):
-    # Earlier evidence ends at the IPC or IRQ change.
+    # Earlier evidence stops before one or more stages.
     versions = VERSIONS + tuple(s for s in STAGES if (out / "riscv" / s[0]).is_dir())
     added, removed = Counter(), Counter()
     for line in (out / "delta.tsv").read_text().splitlines():
@@ -108,11 +109,20 @@ def audit(out):
                         raise ValueError((folder, role, "layout"))
                     if name == "previous":
                         prior[role] = mapping
+                    elif name == "readcache" and role == "svcfs":
+                        if mapping == prior[role]:
+                            raise ValueError("unchanged file service")
+                        # The loader allocates up to the last segment, rounded
+                        # to a page. Stack, guard and spare pages are unchanged.
+                        for label, image in (("slots", prior[role]), ("readcache", mapping)):
+                            end = max(s[1] + s[3] for s in image[2] if s[3])
+                            print(arch, label, "svcfs image pages", (end+4095)//4096)
                     elif prior[role] != mapping:
                         raise ValueError((arch, role, "changed LOAD content or metadata"))
             print(arch, name, sum(len(s[-1]) for s in segments),
                   sum(s[3] for s in segments), embedded, sep=" | ")
-        print(arch, "5 services with matching entry points, LOAD addresses, flags, sizes and bytes PASS")
+        count = 4 if versions[-1][0] == "readcache" else 5
+        print(arch, count, "services with matching entry points, LOAD addresses, flags, sizes and bytes PASS")
 
 
 if __name__ == "__main__":

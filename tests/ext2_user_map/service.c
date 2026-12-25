@@ -544,6 +544,43 @@ fat_cursor_cost(void)
   assert(warm == 2047 && cold == 9223);
 }
 
+// Validate the full wire key even after a hit. The second half proves the
+// block ends before EOF. Block 16 is a hole colliding with block zero.
+static void
+cached_slices(struct ipc_msg m)
+{
+  static char zero[1024];
+  m.args[1] = 512;
+  m.args[2] = 512;
+  check(m, (char *)disk[23] + 512);
+  assert(reads);
+  m.args[1] = 0;
+  m.args[2] = 1024;
+  check(m, (char *)disk[23]);
+  assert(!reads);
+  for(int i = 0; i < 4; i++){
+    struct ipc_msg wide = m;
+    wide.args[i] += 1UL << 32;
+    check(wide, 0);
+  }
+  struct ipc_msg user = m;
+  user.token = 1;
+  check(user, 0);
+  assert(!reads);
+  m.args[1] = 16*1024 + 512;
+  m.args[2] = 512;
+  check(m, zero);
+  assert(reads);
+  m.args[1] -= 512;
+  m.args[2] = 1024;
+  check(m, zero);
+  assert(!reads);
+  m.args[1] = 0;
+  fail_block = 23;
+  check(m, 0);
+  fail_block = 0;
+}
+
 int
 main(void)
 {
@@ -631,6 +668,7 @@ main(void)
   invalid.token = 1;
   check(invalid, 0);
   assert(!reads);
+  cached_slices(m);
   m.args[2] = 0;
   check(m, 0);
   m.args[2] = 2;
