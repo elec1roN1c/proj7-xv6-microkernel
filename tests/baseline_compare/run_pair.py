@@ -92,21 +92,26 @@ def main():
                       help="compare independent 512-byte and full-block ACKs")
     mode.add_argument("--redo", action="store_true",
                       help="compare coalesced redo against the previous paired kernel")
+    mode.add_argument("--matched", action="store_true",
+                      help="BUAA plus the same revision as serial, paired and paired with sector ACK")
     args = parser.parse_args()
+    sector = args.matched or args.sector_ack
     paired = ("previous", "candidate")
     arch, out = args.arch, args.out.resolve()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], cwd=HERE, text=True).strip()
     out.mkdir(parents=True)
     previous = FULL_ACK if args.sector_ack else PREVIOUS_PAIR if args.redo else None
+    if args.matched:
+        previous = sha
     with tempfile.TemporaryDirectory() as tmp, (out / "samples.csv").open("w", newline="") as f:
         work = Path(tmp)
-        kernels, image, fixture = build(arch, work, out, sha, SERIAL, paired=True,
-                                        previous_pair=previous, sector_ack=args.sector_ack)
+        kernels, image, fixture = build(arch, work, out, sha, sha if args.matched else SERIAL, paired=True,
+                                        previous_pair=previous, sector_ack=sector)
         if args.sector_ack:
             kernels = {k: kernels[k] for k in paired}
             orders = [paired, paired[::-1], paired[::-1], paired]*2
-        elif args.redo:
+        elif args.redo or args.matched:
             # Two balanced four-round blocks. Each kernel occupies every
             # position twice and follows every other kernel twice.
             names = list(kernels)
@@ -116,13 +121,13 @@ def main():
             orders = list(permutations(kernels))
         for name in kernels:
             log = (out / f"{name}.build.log").read_text()
-            require(("-DPROJ7_SECTOR_ACK" in log) == (args.sector_ack and name == "candidate"), name)
+            require(("-DPROJ7_SECTOR_ACK" in log) == (sector and name == "candidate"), name)
             for flag in FLAGS.split("=")[1].split():
                 require((flag in log) == (name in paired), (name, flag))
         writer = None
         for phase in ("speed", "latency"):
             if phase == "latency":
-                instrument(arch, kernels, out, paired, args.sector_ack)
+                instrument(arch, kernels, out, paired, sector)
             for number, order in enumerate(orders, 1):
                 for clients in (1, 2) if number % 2 else (2, 1):
                     for name in order:
@@ -130,7 +135,7 @@ def main():
                         row, = sample(arch, name, kernels[name], image, fixture, work, log,
                                       [("write", 4, clients)], retry_harts=True)
                         row.update(phase=phase, round=number, name=name, log=log.name,
-                                   pairs=audit(row, name, work / "trial.img", paired, args.redo, args.sector_ack),
+                                   pairs=audit(row, name, work / "trial.img", paired, args.redo, sector),
                                    ops="", p95="", p99="")
                         if phase == "speed":
                             row["ops"] = round(row["calls"]*1e9/row["host_ns"], 2)

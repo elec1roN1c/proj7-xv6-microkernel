@@ -195,8 +195,13 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False):
             if fault == "reply":
                 require(events[0][1:] == events[1][1:], events)
 
+    # Seeding the files also emits three-block redo on page-batched kernels.
+    # Keep every retry after the clients start, including before-reply exits.
+    active = log.split("\npair start ", 1)[1]
     if not legacy and cut != "before":
-        check_block(log, "redo", "3", cut)
+        check_block(active, "redo", "3", cut)
+    else:
+        require("\nredo " not in active, case)
     if cut.startswith(("ack1-", "ack2-")):
         target, fault = cut.split("-")
         for j, rid in enumerate(ids, 1):

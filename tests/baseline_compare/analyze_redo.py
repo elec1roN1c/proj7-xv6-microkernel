@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 from statistics import median
+import struct
 import sys
 
 from run import BASE, require
@@ -37,12 +38,23 @@ def check_order(rows, sector_ack=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--sector-ack", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sector-ack", action="store_true")
+    mode.add_argument("--matched", action="store_true")
     args = parser.parse_args()
     folder = args.folder
     meta = json.loads((folder / "build.json").read_text())
-    require((meta["base"], meta["current"], meta["previous_pair"]) ==
-            (BASE, SERIAL, FULL_ACK if args.sector_ack else PREVIOUS_PAIR), meta)
+    sector = args.matched or args.sector_ack
+    team = meta["candidate"] if args.matched else SERIAL
+    previous = team if args.matched else FULL_ACK if sector else PREVIOUS_PAIR
+    require((meta["base"], meta["current"], meta["previous_pair"]) == (BASE, team, previous), meta)
+    if args.matched:
+        for name in NAMES:
+            for suffix in ("build.log", "latency.build.log"):
+                cmd = (folder / f"{name}.{suffix}").read_text()
+                for flag in ("DUAL_RECEIPTS", "PAIR_WRITES", "SECTOR_ACK"):
+                    enabled = name == "candidate" or (name == "previous" and flag != "SECTOR_ACK")
+                    require((f"-DPROJ7_{flag}" in cmd) == enabled, (name, flag, suffix))
     with (folder / "samples.csv").open() as f:
         rows = list(csv.DictReader(f))
     check_order(rows, args.sector_ack)
@@ -64,10 +76,22 @@ def main():
                 pairs = int(r["pairs"])
                 if name != "buaa":
                     cap = 128 if clients == "2" and name in ("previous", "candidate") else 0
-                    saving = 4 if args.sector_ack or name == "candidate" else 2
-                    solo_kib = 1664 if args.sector_ack and name == "candidate" else 1792
+                    saving = 4 if sector or name == "candidate" else 2
+                    solo_kib = 1664 if sector and name == "candidate" else 1792
                     require(0 <= pairs <= cap and int(r["wr_operations"]) == 1536-saving*pairs
                             and int(r["wr_bytes"]) == (solo_kib-4*pairs)*1024, log)
+                if args.matched:
+                    for i, field in enumerate(("receipt", "second")):
+                        raw = bytes.fromhex(r[field])
+                        if name == "buaa" or (i and not pairs):
+                            require(raw == bytes(32), log)
+                            continue
+                        magic, state, req, ino, off, n, size = struct.unpack("<IIQIIIi", raw)
+                        pos = req & 0xffffffff
+                        limit = 256 // int(clients)
+                        require(req >> 32 and ino > 1 and (magic, state, off, n, size) ==
+                                (0x31525746, 2, (pos-1)*4, 4, 4), log)
+                        require(pairs <= pos <= limit if i else pos == limit, log)
                 if r["phase"] == "speed":
                     require(float(r["ops"]) == round(256e9/int(r["host_ns"]), 2), log)
                 else:
