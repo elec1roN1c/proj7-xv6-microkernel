@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // A sibling runs while the caller is blocked. It never kills a service.
 #include "kernel/types.h"
+#include "kernel/param.h"
+#include "kernel/fs.h"
 #include "kernel/fcntl.h"
 #include "kernel/stat.h"
 #include "kernel/ipc.h"
@@ -74,9 +76,10 @@ main(int argc, char **argv)
     monitor(SVC_BLOCK, block);
     check(ipc_call(block, &m) < 0);
     int next = changed(SVC_BLOCK, block);
-    m.op = SVC_BLOCK_PROBE;
-    m.args[0] = 1;
-    check(ipc_call(next, &m) >= 0 && !m.args[0] && m.args[1]);
+    static uint data[BSIZE / sizeof(uint)];
+    m = (struct ipc_msg){ .op = SVC_BLOCK_READ, .args = {ROOTDEV, 1, 1} };
+    check(ipc_xfer(next, &m, data, BSIZE, IPC_FROM_SERVER) >= 0 &&
+          !m.args[0] && data[0] == FSMAGIC && data[1] == FSSIZE);
     block = next;
     printf("stall block PASS\n");
   }

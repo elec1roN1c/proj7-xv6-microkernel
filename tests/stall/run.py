@@ -24,9 +24,11 @@ def inject(path, marker, before):
 
 
 def audit(out):
+    _, arch, cpus = (out / "revision.txt").read_text().split()
     log = (out / "live.log").read_text()
     cold = (out / "cold.log").read_text()
     for text in (log, cold):
+        require(f"qemu-system-{arch}64 " in text and f"-smp {cpus} " in text, out)
         require(not any(s in text for s in ("FAIL", "panic:", "kerneltrap", "stall waiting")), out)
     require(log.count("stall block PASS") == log.count("stall before refused size 4") ==
             cold.count("stall cold PASS") == 1, out)
