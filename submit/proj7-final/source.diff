@@ -221,7 +221,7 @@ index ef393db54930138b4d44a07f244b07580f9dfa4e..2fc967eb17b8e6e287ecc8e53f8f0784
 +  *(volatile uint64*)(LS7A_INT_MASK_REG) = m & ~irq;
 +}
 diff --git a/src/kernel/arch/loongarch/extioi.c b/src/kernel/arch/loongarch/extioi.c
-index 8534b995716471583d6289207e3915edf83a9d34..4d070f4564239d125eb20f602a549e11cf5f73e4 100644
+index 8534b995716471583d6289207e3915edf83a9d34..7ea85bdb956978adcd2d3306fb4ef5c0908a5173 100644
 --- a/src/kernel/arch/loongarch/extioi.c
 +++ b/src/kernel/arch/loongarch/extioi.c
 @@ -1,3 +1,4 @@
@@ -229,24 +229,8 @@ index 8534b995716471583d6289207e3915edf83a9d34..4d070f4564239d125eb20f602a549e11
  #include "types.h"
  #include "param.h"
  #include "memlayout.h"
-@@ -32,3 +33,15 @@ void extioi_complete(uint64 irq)
- {
-     iocsr_writeq(irq, LOONGARCH_IOCSR_EXTIOI_ISR_BASE);
- }
-+
-+void extioi_mask(uint64 irq)
-+{
-+    uint64 en = iocsr_readq(LOONGARCH_IOCSR_EXTIOI_EN_BASE);
-+    iocsr_writeq(en & ~irq, LOONGARCH_IOCSR_EXTIOI_EN_BASE);
-+}
-+
-+void extioi_unmask(uint64 irq)
-+{
-+    uint64 en = iocsr_readq(LOONGARCH_IOCSR_EXTIOI_EN_BASE);
-+    iocsr_writeq(en | irq, LOONGARCH_IOCSR_EXTIOI_EN_BASE);
-+}
 diff --git a/src/kernel/arch/loongarch/hal.c b/src/kernel/arch/loongarch/hal.c
-index 36b9abaff2756aa8aafdad434c80872b5947f7f0..4e03b932ed1d9605086e330af095610a03b6dea8 100644
+index 36b9abaff2756aa8aafdad434c80872b5947f7f0..8d584f8aab334679804e7e9960a1590653a2cab2 100644
 --- a/src/kernel/arch/loongarch/hal.c
 +++ b/src/kernel/arch/loongarch/hal.c
 @@ -1,3 +1,4 @@
@@ -254,22 +238,37 @@ index 36b9abaff2756aa8aafdad434c80872b5947f7f0..4e03b932ed1d9605086e330af095610a
  #include "types.h"
  #include "param.h"
  #include "memlayout.h"
-@@ -39,14 +40,38 @@ hal_irq_complete(int irq)
+@@ -8,9 +9,13 @@
+ #include "fs.h"
+ #include "buf.h"
+ 
++// Both device slots modify the same LS7A mask register.
++static struct spinlock mask_lock;
++
+ void
+ hal_intr_init(void)
+ {
++  initlock(&mask_lock, "irq mask");
+   apicinit();
+   extioiinit();
+ }
+@@ -39,14 +44,39 @@ hal_irq_complete(int irq)
    extioi_complete(irq);
  }
  
 +void
 +hal_irq_mask(int irq, int mask)
 +{
-+  // dev.c passes the IRQ number; APIC/EXTIOI use a bitmask.
++  // A driver can acknowledge on any hart. QEMU 8.2 exposes the EXTIOI
++  // window only on harts 0..3, so leave its boot routes enabled and
++  // mask the source at the globally accessible LS7A controller.
 +  uint64 bit = 1UL << irq;
-+  if(mask){
++  acquire(&mask_lock);
++  if(mask)
 +    apic_mask(bit);
-+    extioi_mask(bit);
-+  } else {
-+    extioi_unmask(bit);
++  else
 +    apic_unmask(bit);
-+  }
++  release(&mask_lock);
 +}
 +
  void
@@ -909,7 +908,7 @@ index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..a5da2197ca3b1fb61cc1a60dfcec0d42
    uartinit();
  
 diff --git a/src/kernel/defs.h b/src/kernel/defs.h
-index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb0570144805f86f6d 100644
+index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..5459f9cd478861264c471d3cb55b8d3fdd3a0de0 100644
 --- a/src/kernel/defs.h
 +++ b/src/kernel/defs.h
 @@ -1,3 +1,4 @@
@@ -948,7 +947,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  // block.c
  int             block_read_bytes(uint, uint, uchar*, uint);
  int             block_write_bytes(uint, uint, uchar*, uint);
-@@ -29,13 +47,39 @@ void            hal_intr_init(void);
+@@ -29,13 +47,37 @@ void            hal_intr_init(void);
  void            hal_intr_inithart(void);
  int             hal_irq_claim(void);
  void            hal_irq_complete(int);
@@ -974,8 +973,6 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
 +void            apic_unmask(uint64);
  uint64          extioi_claim(void);
  void            extioi_complete(uint64);
-+void            extioi_mask(uint64);
-+void            extioi_unmask(uint64);
  void            extioiinit(void);
 +void            virtio_pci_init(void);
 +uint8           virtio_pci_get_status(void);
@@ -988,7 +985,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  
  // console.c
  void            consoleinit(void);
-@@ -46,19 +90,28 @@ void            consputc(int);
+@@ -46,19 +88,28 @@ void            consputc(int);
  int             kexec(char*, char**);
  
  // file.c
@@ -1019,7 +1016,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  struct inode*   iget(uint, uint);
  struct inode*   idup(struct inode*);
  void            iinit();
-@@ -69,9 +122,12 @@ void            iunlockput(struct inode*);
+@@ -69,9 +120,12 @@ void            iunlockput(struct inode*);
  void            iupdate(struct inode*);
  int             namecmp(const char*, const char*);
  struct inode*   namei(char*);
@@ -1032,7 +1029,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  int             writei(struct inode*, int, uint64, uint, uint);
  void            itrunc(struct inode*);
  void            ireclaim(int);
-@@ -85,20 +141,48 @@ int             vfs_umount(char*);
+@@ -85,20 +139,48 @@ int             vfs_umount(char*);
  struct mount*   vfs_mountpoint(struct inode*);
  struct inode*   vfs_mounted_root(struct inode*);
  struct inode*   vfs_lookup(struct inode*, char*);
@@ -1085,7 +1082,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  // kalloc.c
  void*           kalloc(void);
  void            kfree(void *);
-@@ -108,6 +192,7 @@ void            kinit(void);
+@@ -108,6 +190,7 @@ void            kinit(void);
  void            initlog(int, struct superblock*);
  void            log_write(struct buf*);
  void            begin_op(void);
@@ -1093,7 +1090,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  void            end_op(void);
  
  // pipe.c
-@@ -122,6 +207,9 @@ void            panic(char*) __attribute__((noreturn));
+@@ -122,6 +205,9 @@ void            panic(char*) __attribute__((noreturn));
  void            printfinit(void);
  
  // proc.c
@@ -1103,7 +1100,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  int             cpuid(void);
  void            kexit(int);
  int             kfork(void);
-@@ -138,6 +226,7 @@ void            procinit(void);
+@@ -138,6 +224,7 @@ void            procinit(void);
  void            scheduler(void) __attribute__((noreturn));
  void            sched(void);
  void            sleep(void*, struct spinlock*);
@@ -1111,7 +1108,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  void            userinit(void);
  int             kwait(uint64);
  void            wakeup(void*);
-@@ -190,7 +279,6 @@ void            prepare_return(void);
+@@ -190,7 +277,6 @@ void            prepare_return(void);
  // uart.c
  void            uartinit(void);
  void            uartintr(void);
@@ -1119,7 +1116,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  void            uartputc_sync(int);
  int             uartgetc(void);
  
-@@ -198,7 +286,7 @@ int             uartgetc(void);
+@@ -198,7 +284,7 @@ int             uartgetc(void);
  void            kvminit(void);
  void            kvminithart(void);
  void            kvmmap(pagetable_t, uint64, uint64, uint64, int);
@@ -1128,7 +1125,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..1e02b0a67c285d6a1c94d4eb05701448
  pagetable_t     uvmcreate(void);
  uint64          uvmalloc(pagetable_t, uint64, uint64, int);
  uint64          uvmdealloc(pagetable_t, uint64, uint64);
-@@ -219,6 +307,8 @@ void            plicinit(void);
+@@ -219,6 +305,8 @@ void            plicinit(void);
  void            plicinithart(void);
  int             plic_claim(void);
  void            plic_complete(int);
