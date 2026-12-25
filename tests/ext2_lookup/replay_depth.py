@@ -13,7 +13,8 @@ from depth import CASES, COUNT, require
 def replay(folder):
     identity = json.loads((folder / "identity.json").read_text())
     versions = ("before", "inline", "cache")
-    require(identity["count"] == COUNT and identity["cpus"] == 3 and
+    count = identity["count"]
+    require(count in (256, COUNT) and identity["cpus"] == 3 and
             len(set(identity["versions"].values())) == 3, identity)
     with (folder / "samples.csv").open() as f:
         rows = list(csv.DictReader(f))
@@ -35,16 +36,17 @@ def replay(folder):
                     a, b, c, d = map(int, batch.splitlines()[4].split()[1:])
                     require(all(0 < (end-start) % 2**32 < 2**31
                                 for start in (a, c) for end in (b, d)), log)
-                raw, = re.findall(r"(?m)^[a-f0-9]{2048}$", batch)
+                raw, = re.findall(r"(?m)^[a-f0-9]+$", batch)
+                require(len(raw) == count * 8, log)
                 ticks = sorted(int(raw[j:j+8], 16) for j in range(0, len(raw), 8))
                 r = next(it)
                 require((int(r["round"]), r["version"], r["backend"], int(r["depth"]), int(r["clients"]))
                         == (i, v, *case), log)
                 require(r["reads_before"] == r["reads_after"] and r["writes_before"] == r["writes_after"], log)
-                ranks = [ticks[(p*COUNT - 1)//100] for p in (50, 95, 99)]
+                ranks = [ticks[(p*count - 1)//100] for p in (50, 95, 99)]
                 require(min(ticks) > 0 and ranks == [int(r[k]) for k in ("p50", "p95", "p99")], log)
-                data[case, v].append((COUNT * 1e9 / int(r["host_ns"]), *ranks))
-    print(identity["arch"], len(rows), "batches", COUNT*len(rows), "opens verified")
+                data[case, v].append((count * 1e9 / int(r["host_ns"]), *ranks))
+    print(identity["arch"], len(rows), "batches", count*len(rows), "opens verified")
     for case in CASES:
         print(*case, end=" ")
         for v in versions:

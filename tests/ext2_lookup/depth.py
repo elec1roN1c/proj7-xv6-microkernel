@@ -12,9 +12,10 @@ import subprocess
 import tempfile
 import time
 
-from bench import Guest, build, counters, digest, request, require
+from bench import build, counters, digest, request, require
+from baseline_compare.run import boot
 
-COUNT = 256
+COUNT = 1024
 MOUNTS = (("ext2", "/mnt", 2), ("fat32", "/fat", 3))
 CASES = {(fs, depth, clients): (prefix + "/d" * (depth - 1) + "/q", chr(97 + 2*i + (depth == 6)))
          for i, (fs, prefix, _) in enumerate((("xv6", "", 1), *MOUNTS))
@@ -52,7 +53,8 @@ def measure(g, stream, case):
     output = g.output[pos:].replace(b"\r", b"")
     require(b"verified\n$ " in output and b"FAIL" not in g.output, g.serial)
     require(output.count(b"overlap ") == case[2] - 1, g.serial)
-    raw, = re.findall(rb"(?m)^[0-9a-f]{2048}$", output)
+    raw, = re.findall(rb"(?m)^[0-9a-f]+$", output)
+    require(len(raw) == COUNT * 8, g.serial)
     samples = sorted(int(raw[j:j+8], 16) for j in range(0, len(raw), 8))
     require(len(samples) == COUNT and min(samples) > 0, g.serial)
     ranks = [samples[(COUNT * p - 1) // 100] for p in (50, 95, 99)]
@@ -79,7 +81,7 @@ def main():
         work = Path(tmp)
         kernels = {k: build(work, out, args.arch, k, v, depth=True) for k, v in versions.items()}
         image = work / "before/src/fs.img"
-        with Guest(args.arch, kernels["before"], image, out / "seed.log", cpus=3) as g:
+        with boot(args.arch, kernels["before"], image, out / "seed.log", retry_harts=True) as g:
             mount(g, True)
         hashes = {k: digest(v) for k, v in kernels.items()}
         hashes.update(image=digest(image), program=digest(work / "before/src/user/_lookup"))
@@ -93,7 +95,7 @@ def main():
                 sock = work / f"{i}-{label}.sock"
                 shutil.copyfile(image, disk)
                 require(digest(disk) == hashes["image"], log)
-                with Guest(args.arch, kernels[label], disk, log, cpus=3, qmp=sock) as g:
+                with boot(args.arch, kernels[label], disk, log, True, hashes["image"], qmp=sock) as g:
                     mount(g)
                     with socket.socket(socket.AF_UNIX) as client:
                         client.connect(str(sock))

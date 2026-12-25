@@ -20,7 +20,8 @@ verify(char *path, char expect)
   check(fd >= 0 && read(fd, &c, 1) == 1 && c == expect && close(fd) == 0);
 }
 
-#define COUNT 256
+// Short runs may finish before the second client gets a scheduler turn.
+#define COUNT 1024
 static uint ticks[COUNT];
 static char hex[8 * COUNT + 1];
 
@@ -105,7 +106,10 @@ main(int argc, char **argv)
     uint child[2];
     check(read(done[0], child, sizeof(child)) == sizeof(child));
     // Both loops must be in flight together. The low clock word may wrap.
-    check((int)(span[1] - child[0]) > 0 && (int)(child[1] - span[0]) > 0);
+    if((int)(span[1] - child[0]) <= 0 || (int)(child[1] - span[0]) <= 0){
+      printf("serial spans %u %u %u %u\n", span[0], span[1], child[0], child[1]);
+      check(0);
+    }
     printf("overlap %u %u %u %u\n", span[0], span[1], child[0], child[1]);
     int pos = sizeof(ticks) / 2;
     while(pos < sizeof(ticks)){
