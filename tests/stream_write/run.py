@@ -60,6 +60,8 @@ def main():
         with tarfile.open(fileobj=io.BytesIO(tree)) as t:
             t.extractall(tmp, filter="data")
         src = Path(tmp) / "src"
+        if "#define XV6_APPEND " in (src / "kernel/fs.h").read_text():
+            (out / "append.txt").write_text("4096\n")
         shutil.copyfile(HERE / "guest.c", src / "user/stream.c")
         make = ["make", "-j4", "-f", "Makefile", "-f", str(HERE / "test.mk"), f"ARCH={args.arch}"]
         with (out / "build.log").open("wb") as log:

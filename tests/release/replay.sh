@@ -25,6 +25,10 @@ for arch in riscv loongarch; do
   python3 tests/file_block_handoff/audit_cascade.py "$d/cascade"
   python3 tests/file_block_handoff/test_cascade.py "$d/cascade"
   python3 tests/redo_growth/audit.py "$d/redo-growth"
+  if test -f "$d/stream/append.txt"; then
+    grep -Fx "capacity page refused without new bytes" "$d/capacity/reject.log"
+    python3 tests/redo_growth/audit.py "$d/redo-extent"
+  fi
   PYTHONPATH=tests python3 - "$d" <<'PY'
 from pathlib import Path
 import sys

@@ -85,15 +85,17 @@ def fat_file(volume, name):
     return ino, data[:size], clusters
 
 
-def spans(unit, off, length):
+def spans(unit, off, length, batch=False):
     while length:
         n = min(length, unit - off % unit)
+        if batch and off % 4096 == 0 and length >= 4096:
+            n = 4096
         yield off, n
         off += n
         length -= n
 
 
-def audit_case(lines, dev, tail, ino, targets, fat, large=False):
+def audit_case(lines, dev, tail, ino, targets, fat, large=False, batch=False):
     unit = 512 if dev == 3 else 1024
     boundary = unit * (12 if tail >= 53 else 1)
     n = boundary + tail if tail else (269 * 1024 + 35 if large else 13 * 1024 + 37)
@@ -128,6 +130,9 @@ def audit_case(lines, dev, tail, ino, targets, fat, large=False):
                     "rejected FAT cluster leaked")
         else:
             require(original == targets[off // unit], line)
+            if dev == 1 and size == 4096:
+                b = off // unit
+                require(targets[b+1:b+4] == [original+i for i in range(1, 4)], line)
         data = original & 0xffffffff
         changed = {3: original + 1, 43: original | (1 << 32), 47: targets[0],
                    53: data << 32 | data, 59: targets[0] << 32 | data}
@@ -138,7 +143,7 @@ def audit_case(lines, dev, tail, ino, targets, fat, large=False):
     token, _ = rx(old, FIRST, ino, unit, dev)
     admission(token, 0, unit, 0)
     pieces = [(GROW[dev], off, size, tail if off == boundary else 0)
-              for off, size in spans(unit, unit, n-unit)]
+              for off, size in spans(unit, unit, n-unit, batch and dev == 1)]
     if tail and tail != 31:
         pieces.append((GROW[dev], boundary, tail, 0))
     if not tail:
@@ -175,6 +180,9 @@ def audit_case(lines, dev, tail, ino, targets, fat, large=False):
 
 
 def audit(out):
+    batch = (out / "append.txt").exists()
+    if batch:
+        require((out / "append.txt").read_text() == "4096\n", out)
     for mode in ("normal", "fault", "cold", "large", "largecold"):
         text = (out / f"{mode}.log").read_text()
         require(text.count(f"stream PASS {mode}\n") == 1 and
@@ -194,7 +202,7 @@ def audit(out):
                 ino, actual, targets = fat_file(fat, name)
             require(contents(dev, tail) == actual, f"{dev}/{name}: disk bytes")
             finish = next(i+1 for i, row in enumerate(rows) if row.startswith(("stream end ", "stream patched ")))
-            tokens.extend(audit_case(rows[:finish], dev, tail, ino, targets, fat))
+            tokens.extend(audit_case(rows[:finish], dev, tail, ino, targets, fat, batch=batch))
             del rows[:finish]
     require(rows == ["stream PASS fault"] and tokens == sorted(set(tokens)), "unexpected events or reused token")
     ino, data, blocks = ext_file(out / "largecold.ext2", "flow")

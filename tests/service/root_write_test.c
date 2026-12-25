@@ -360,6 +360,33 @@ test_collision(void)
         "negative recovery must release the pin before resuming");
 }
 
+static void
+test_aligned_append(void)
+{
+  static char page[XV6_APPEND];
+  struct inode ip = { .dev = ROOTDEV, .inum = 73, .fstype = FS_XV6, .type = T_FILE, .size = 12*BSIZE };
+  struct file f = { .ip = &ip, .ref = 1, .off = ip.size };
+  check(fs_write_eligible(&ip, f.off, sizeof(page)) &&
+        !fs_write_eligible(&ip, f.off - BSIZE, sizeof(page)) &&
+        !fs_write_eligible(&ip, f.off - sizeof(page), sizeof(page)) &&
+        !receipt_span(0, sizeof(page)) && !receipt_span(f.off, sizeof(page)-1) &&
+        !receipt_span(MAXFILE*BSIZE, sizeof(page)), "append shape");
+  int before = writes;
+  collisions = 1;
+  lose_ack = 2;
+  check(fs_write_request(&f, (uint64)page, sizeof(page)) == SVC_RESULT_UNKNOWN &&
+        writes == before && f.off == ip.size && f.ref == 2, "no split after missing ACK");
+  lose_ack = 0;
+  collisions = 1;
+  check(fs_write_request(&f, (uint64)page, sizeof(page)) == FS_SPLIT &&
+        writes == before && f.off == ip.size && f.ref == 1, "split only after verified refusal");
+  check(fs_write_request(&f, (uint64)page, sizeof(page)) == sizeof(page) && writes == before+1 &&
+        f.off == ip.size + sizeof(page) && f.ref == 1, "one receipt for the entire append");
+  struct receipt rec = read_receipt();
+  check(valid_receipt(&rec) && rec.state == RECEIPT_ACKED && rec.offset == 12*BSIZE &&
+        rec.count == sizeof(page) && rec.inum == ip.inum, "append identity");
+}
+
 int
 main(int argc, char **argv)
 {
@@ -367,6 +394,7 @@ main(int argc, char **argv)
   if(argc == 1 || argv[1][0] == 'd'){
     test_dual();
     test_collision();
+    test_aligned_append();
     return 0;
   }
 #endif
@@ -375,6 +403,7 @@ main(int argc, char **argv)
   if(argc == 1 || argv[1][0] == 'c')
     test_cross_caller_recovery();
   test_collision();
+  test_aligned_append();
   puts("root write tests passed");
   return 0;
 }

@@ -5,7 +5,7 @@
 #include "kernel/fcntl.h"
 #include "user/user.h"
 
-static char buf[1024], expected[1024];
+static char buf[1024], expected[1024], page[4096];
 static int blocks[] = {0, 12, 268, 1};
 static char *volume[] = {0, "/", "/mnt", "/fat"};
 
@@ -106,6 +106,11 @@ boundary(int dev, char *phase)
   for(int i = 0; i < blocks[dev]; i++){
     pattern(dev, i);
     check(read(alias, buf, unit) == unit && !memcmp(buf, expected, unit), "old bytes");
+  }
+  if(reject && dev == 1){
+    check(write(fd, page, sizeof(page)) == -1 && !fstat(alias, &st) &&
+          st.size == size && !read(alias, buf, 1), "shortage at page boundary");
+    printf("capacity page refused without new bytes\n");
   }
   if(reject)
     check(write(fd, "X", 1) == -1 && !fstat(alias, &st) && st.size == size, "shortage");

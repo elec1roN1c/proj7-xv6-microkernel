@@ -326,6 +326,12 @@ root_directory_checks(void)
   assert(!root_target(2, 12 * BSIZE));
   disk[5][6] &= ~1;
   assert(root_target(2, 12 * BSIZE) == (48UL << 32 | 35));
+  // Scattered bits allow a single block but no aligned append transaction.
+  disk[5][6] = 0xf0;
+  assert(!root_extent(2, 12 * BSIZE, 4)); // no fifth bit for the new index
+  disk[5][6] = 0xe0;
+  assert(root_extent(2, 12 * BSIZE, 4) == (52UL << 32 | 48));
+  disk[5][6] = 0xfe;
   assert(!root_target(2, 12 * BSIZE + 1));
   assert(!root_target(2, 0)); // Existing hole is not a fresh extent.
   put32(file + 12, 8);

@@ -17,16 +17,21 @@ from file_block_handoff.run import snapshot
 from audit import audit
 
 
-def instrument(path):
+def instrument(path, extent):
     text = path.read_text()
     page = "block_write_redo(log.dev, log.start + first + 1, redo, count);"
     stages = [("write_log();", "staged"), ("write_head();    // Write header to disk -- the real commit", "header"),
               ("install_trans(0); // Now install writes to home locations", "home")]
+    if extent:
+        require(page in text, "kernel does not batch redo")
+        stages.insert(2, ("bwrite(dbuf);  // write dst to disk", "partial"))
+        text = "static void stop_growth(char *);\n" + text
     if page in text:
         stages.insert(0, (page, "page"))
     for marker, label in stages:
         require(text.count(marker) == 1, marker)
-        guard = "if(count == 4) " if label == "page" else ""
+        guard = {"page": "if(first == 0 && count == 4) ",
+                 "partial": "if(!recovering && tail == 3) "}.get(label, "")
         text = text.replace(marker, marker + f'\n    {guard}stop_growth("{label}");')
     marker = "static void\nwrite_log(void)\n{"
     require(text.count(marker) == 1, marker)
@@ -46,12 +51,15 @@ static void
 write_log(void)
 {
   stop_growth("before");''')
+    if extent:
+        text = text.replace("log.lh.n != 5 || log.lh.block[4]", "log.lh.n != 8 || log.lh.block[7]")
     path.write_text(text)
     return ["before"] + [s for _, s in stages]
 
 
 def capture(arch, src, out, stages):
     disk, sock = src / "fs.img", src / "qmp"
+    growth = 16 if "partial" in stages else 13
     raw = {}
     with boot(arch, src/"kernel/kernel", disk, out/"live.log", True, qmp=sock) as g:
         with socket.socket(socket.AF_UNIX) as client:
@@ -61,7 +69,7 @@ def capture(arch, src, out, stages):
                 require("QMP" in json.loads(stream.readline()), sock)
                 request(stream, "qmp_capabilities")
                 pos = len(g.output)
-                g.proc.stdin.write(b"redo grow\n")
+                g.proc.stdin.write(b"redo extent\n" if growth == 16 else b"redo grow\n")
                 g.proc.stdin.flush()
                 for stage in stages:
                     g.wait_for(f"growth cut {stage}\n".encode(), pos)
@@ -73,14 +81,14 @@ def capture(arch, src, out, stages):
                         (out / f"{stage}.xv6").write_bytes(f.read(2000 * 1024))
                     g.proc.stdin.write(b"g\n")
                     g.proc.stdin.flush()
-                g.wait_for(b"redo 13 blocks PASS\n$ ", pos)
+                g.wait_for(f"redo {growth} blocks PASS\n$ ".encode(), pos)
                 raw["done"] = counters(stream)
     (out / "counters.json").write_text(json.dumps(raw, indent=2) + "\n")
     with disk.open("rb") as f:
         (out / "done.xv6").write_bytes(f.read(2000 * 1024))
     for stage in stages:
         image = src / f"{stage}.img"
-        blocks = 13 if stage in ("header", "home") else 12
+        blocks = growth if stage in ("header", "partial", "home") else 12
         with boot(arch, src/"normal", image, out/f"{stage}.log", True) as g:
             require(f"redo {blocks} blocks PASS\n$ ".encode() in g.shell(f"redo {blocks}"), g.serial)
         with image.open("rb") as f:
@@ -92,6 +100,7 @@ def main():
     ap.add_argument("arch", choices=("riscv", "loongarch"))
     ap.add_argument("candidate")
     ap.add_argument("out", type=Path)
+    ap.add_argument("--extent", action="store_true", help="one four-block append after the direct blocks")
     args = ap.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -109,10 +118,10 @@ def main():
             subprocess.run([*make, "kernel/kernel", "fs.img"], cwd=src, stdout=log,
                            stderr=subprocess.STDOUT, check=True)
             shutil.copyfile(src / "kernel/kernel", src / "normal")
-            stages = instrument(src / "kernel/log.c")
+            stages = instrument(src / "kernel/log.c", args.extent)
             subprocess.run([*make, "kernel/kernel"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         capture(args.arch, src, out, stages)
-        audit(out)
+        audit(out, args.extent)
 
 
 if __name__ == "__main__":
