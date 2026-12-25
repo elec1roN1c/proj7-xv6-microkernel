@@ -196,6 +196,6 @@ python3 tests/release/story.py "$d" --check
 
 </details>
 
-本项目基于北航 HandsoMeOS [`41290d3`](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/commit/41290d31543e3e092c146d0bfd266f3ea16b30ce)，保留原提交历史。双架构与三种文件系统由基线提供。开发代码在 [src/kernel](src/kernel/) 和 [src/user](src/user/)，[xv6-riscv-src](xv6-riscv-src/) 为 MIT 参考副本，[submit](submit/) 为基线材料。
+本项目基于北航 HandsoMeOS [`41290d3`](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/commit/41290d31543e3e092c146d0bfd266f3ea16b30ce)，双架构与三种文件系统由基线提供。开发代码在 [src/kernel](src/kernel/) 和 [src/user](src/user/)，本项目材料在 [submit/proj7-final](submit/proj7-final/)。完整克隆保留原提交历史、[MIT 参考副本](https://github.com/mit-pdos/xv6-riscv/tree/7d7adbb1b0acbd67c9766a20d0f9900fef2789fa)和基线历史演示。交付包排除了副本与基线演示。
 
 [北航原 README](README.buaa.md) · [原始设计](docs/design.md) · [许可证与来源](docs/contest/compliance.md) · [基线许可证](LICENSE) · [MIT xv6 许可证](src/LICENSE)
