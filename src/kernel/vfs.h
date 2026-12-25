@@ -11,6 +11,8 @@ struct mount;
 // Internal-only. The selected data block or cluster was occupied under the volume
 // lock and no state was changed. Never infer this result from a reply.
 #define FS_RESELECT (-4)
+// No part of the aligned append was written. Try individual blocks.
+#define FS_SPLIT (-5)
 
 enum fs_type {
   FS_NONE = 0,

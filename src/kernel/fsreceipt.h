@@ -51,13 +51,21 @@ struct receipt_query {
 };
 
 static inline int
+receipt_span(uint64 off, uint64 n)
+{
+  if(!n || off >= MAXFILE * BSIZE)
+    return 0;
+  return n <= BSIZE - off % BSIZE ||
+         (n == XV6_APPEND && off && !(off % XV6_APPEND) && n <= MAXFILE * BSIZE - off);
+}
+
+static inline int
 valid_receipt(struct receipt *receipt)
 {
   return receipt->magic == RECEIPT_MAGIC &&
          (receipt->state == RECEIPT_COMMITTED || receipt->state == RECEIPT_ACKED) &&
          SVC_FILE_KEY(receipt->id) && (uint)receipt->id && receipt->inum &&
-         receipt->offset / BSIZE < MAXFILE &&
-         receipt->count && receipt->count <= BSIZE - receipt->offset % BSIZE &&
+         receipt_span(receipt->offset, receipt->count) &&
          receipt->result == (int)receipt->count;
 }
 
@@ -84,8 +92,7 @@ receipt_result(struct receipts *table, struct receipt_query *q,
                uint64 id, uint64 offset, uint64 count)
 {
   if(!valid_table(table) || q->slot >= RECEIPT_SLOTS || !q->inum ||
-     !SVC_FILE_KEY(id) || !(uint)id || offset / BSIZE >= MAXFILE ||
-     !count || count > BSIZE - offset % BSIZE)
+     !SVC_FILE_KEY(id) || !(uint)id || !receipt_span(offset, count))
     return SVC_RESULT_UNKNOWN;
   struct receipt *r = &table->slot[q->slot];
   if(r->id == id){

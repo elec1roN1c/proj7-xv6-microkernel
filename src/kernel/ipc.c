@@ -150,7 +150,7 @@ call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
   own->transferred = 0;
   own->data = staging[p - proc];
   // Only synchronous kernel sends can exceed the normal slot. The log
-  // committer owns the immutable batch until call returns. All accesses
+  // committer or root writer pins the batch until return. All accesses
   // require a live DELIVERED request under ipclock, including cancellation.
   if(size > IPC_DATA_MAX)
     own->data = buf;

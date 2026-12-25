@@ -326,7 +326,9 @@ write_chunk(struct file *f, uint64 addr, uint n)
   if(ip->fstype == FS_XV6){
     int ok = fs_write_eligible(ip, f->off, n);
     iunlock(ip);
-    return ok ? fs_write_request(f, addr, n) : -1;
+    if(!ok)
+      return n == XV6_APPEND ? FS_SPLIT : -1;
+    return fs_write_request(f, addr, n);
   }
 
   if(f->off < ip->size && n <= ip->size - f->off){
@@ -382,14 +384,22 @@ filewrite(struct file *f, uint64 addr, int n)
 #endif
       root_io_enter(1);
 
-    // Never cross a logical block (FAT: sector) in one service request.
+    // Try one aligned page at EOF. Only an unstarted call or a verified
+    // rejection without a free run can fall back to individual blocks.
     int unit = f->ip->dev == FAT32DEV ? 512 : BSIZE;
+    int batch = root;
     while(ret < n){
       int count = unit - f->off % unit;
+      if(batch && f->off && !(f->off % XV6_APPEND) && n - ret >= XV6_APPEND)
+        count = XV6_APPEND;
       if(count > n - ret)
         count = n - ret;
       int r = write_chunk(f, addr + ret, count);
       if(r != count){
+        if(r == FS_SPLIT && count == XV6_APPEND){
+          batch = 0;
+          continue;
+        }
         // An acknowledged prefix has already advanced the shared offset.
         if(!ret || r == SVC_RESULT_UNKNOWN)
           ret = r;

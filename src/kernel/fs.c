@@ -623,33 +623,37 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
   return tot;
 }
 
-// svcfs resolves a single regular-file span. Validate both allocations
-// before modifying either bit. The competition root fits one bitmap block.
+// A full aligned run cannot cross the direct/indirect boundary. Its largest
+// transaction has four data blocks, a bitmap, an inode, an index and a receipt.
+_Static_assert((NDIRECT * BSIZE) % XV6_APPEND == 0 && XV6_APPEND / BSIZE + 4 <= MAXOPBLOCKS,
+               "append must fit one mapping and one transaction");
 int
 xv6_check_span(struct inode *ip, uint off, uint64 target, uint n)
 {
   uint data = target, index = target >> 32, bn = off / BSIZE;
   uint first = sb.size - sb.nblocks;
+  uint blocks = n == XV6_APPEND ? XV6_APPEND / BSIZE : 1;
   if(!fs_write_eligible(ip, off, n) || sb.size > BPB ||
-     data < first || data >= sb.size ||
-     (index && (index < first || index >= sb.size || index == data)))
+     data < first || data >= sb.size || blocks > sb.size - data ||
+     (index && (index < first || index >= sb.size ||
+                (index >= data && index < data + blocks))))
     return -1;
 
   int fresh = off == ip->size && off % BSIZE == 0;
   uint ind = ip->addrs[NDIRECT];
   if((index != 0) != (bn == NDIRECT && !ind && fresh))
     return -1;
-  struct buf *bp;
-  uint old = 0;
-  if(bn < NDIRECT)
-    old = ip->addrs[bn];
-  else if(ind){
-    bp = bread(ip->dev, ind);
-    old = ((uint*)bp->data)[bn - NDIRECT];
+  if(bn >= NDIRECT && !ind)
+    return index ? 0 : -1;
+  struct buf *bp = bn < NDIRECT ? 0 : bread(ip->dev, ind);
+  uint *map = bp ? (uint*)bp->data + (bn - NDIRECT) : ip->addrs + bn;
+  int ok = 1;
+  for(uint i = 0; i < blocks; i++)
+    if(map[i] != (fresh ? 0 : data + i))
+      ok = 0;
+  if(bp)
     brelse(bp);
-  } else if(!index)
-    return -1;
-  return old == (fresh ? 0 : data) ? 0 : -1;
+  return ok ? 0 : -1;
 }
 
 int
@@ -659,38 +663,47 @@ xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint n)
     return -1;
   uint data = target, index = target >> 32, bn = off / BSIZE;
   int fresh = off == ip->size && off % BSIZE == 0;
+  uint blocks = n == XV6_APPEND ? XV6_APPEND / BSIZE : 1;
   struct buf *bp;
   if(fresh){
     bp = bread(ip->dev, sb.bmapstart);
-    if((bp->data[data/8] & (1 << (data%8))) ||
-       (index && (bp->data[index/8] & (1 << (index%8))))){
-      brelse(bp);
-      return FS_RESELECT;
+    // Reserve all or none. Even the last data bit can race another allocation.
+    for(uint i = 0; i < blocks + (index != 0); i++){
+      uint b = i == blocks ? index : data + i;
+      if(bp->data[b/8] & (1 << (b%8))){
+        brelse(bp);
+        return FS_RESELECT;
+      }
     }
-    bp->data[data/8] |= 1 << (data%8);
+    for(uint b = data; b < data + blocks; b++)
+      bp->data[b/8] |= 1 << (b%8);
     if(index)
       bp->data[index/8] |= 1 << (index%8);
     log_write(bp);
     brelse(bp);
-    if(bn < NDIRECT)
-      ip->addrs[bn] = data;
-    else {
+    if(bn < NDIRECT){
+      for(uint i = 0; i < blocks; i++)
+        ip->addrs[bn+i] = data + i;
+    } else {
       if(index)
         ip->addrs[NDIRECT] = index;
       bp = bread(ip->dev, ip->addrs[NDIRECT]);
       if(index)
         memset(bp->data, 0, BSIZE);
-      ((uint*)bp->data)[bn - NDIRECT] = data;
+      for(uint i = 0; i < blocks; i++)
+        ((uint*)bp->data)[bn - NDIRECT + i] = data + i;
       log_write(bp);
       brelse(bp);
     }
   }
-  bp = bread(ip->dev, data);
-  memmove(bp->data + off % BSIZE, src, n);
-  if(fresh && n < BSIZE)
-    memset(bp->data + n, 0, BSIZE - n);
-  log_write(bp);
-  brelse(bp);
+  for(uint i = 0; i < blocks; i++){
+    bp = bread(ip->dev, data + i);
+    memmove(bp->data + off % BSIZE, src + i*BSIZE, n < BSIZE ? n : BSIZE);
+    if(fresh && n < BSIZE)
+      memset(bp->data + n, 0, BSIZE - n);
+    log_write(bp);
+    brelse(bp);
+  }
   if(off + n > ip->size){
     ip->size = off + n;
     iupdate(ip);

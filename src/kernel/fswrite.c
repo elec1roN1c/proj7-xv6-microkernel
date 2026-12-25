@@ -54,7 +54,8 @@ struct mutation {
   int result;
 };
 static struct mutation current;
-static char snapshot[BSIZE];
+_Static_assert(XV6_APPEND <= IPC_KERNEL_MAX, "append exceeds the kernel IPC buffer");
+static char snapshot[XV6_APPEND];
 
 void
 fs_write_init(void)
@@ -94,14 +95,14 @@ fs_write_seed(void)
   }
 }
 
-// The receipt covers one chunk, including growth at the next block.
+// Only full, aligned runs at EOF can use one receipt for several blocks.
 // Paired submissions apply the tighter no-allocation check below.
 int
 fs_write_eligible(struct inode *ip, uint offset, uint count)
 {
   return ip->dev == ROOTDEV && ip->fstype == FS_XV6 && ip->type == T_FILE &&
-         count && offset <= ip->size && offset / BSIZE < MAXFILE &&
-         count <= BSIZE - offset % BSIZE;
+         offset <= ip->size && receipt_span(offset, count) &&
+         (count <= BSIZE || offset == ip->size);
 }
 
 // The caller owns the exclusive transaction and the inode lock.
@@ -172,6 +173,8 @@ commit_write(struct root_write *request, struct root_write *peer, uint64 target)
 #endif
   if(target)
     result = store_write(request, snapshot, target);
+  else if(request->count == XV6_APPEND)
+    result = FS_RESELECT; // svcfs found no suitable run, nothing was written.
   iunlock(ip);
   end_op();
   return result;
@@ -625,11 +628,16 @@ int
 fs_write_request(struct file *file, uint64 addr, int count)
 {
   char data[BSIZE];
+  if(count <= 0 || (count > BSIZE && count != XV6_APPEND))
+    return -1;
   int slot = select_slot(file);
   if(slot < 0)
     return SVC_RESULT_UNKNOWN;
-  if(copyin(myproc()->pagetable, data, addr, count) < 0)
-    return -1;
+  // The writer gate pins the large attachment until the guarded call and
+  // any admitted operation have both stopped. Never put a page on the stack.
+  char *payload = count == XV6_APPEND ? snapshot : data;
+  if(copyin(myproc()->pagetable, payload, addr, count) < 0)
+    return count == XV6_APPEND ? FS_SPLIT : -1;
   // A concurrent directory allocation may claim the proposed bit first.
   // Retry once with a new ID only after a verified negative ACK. Neither a
   // lost reply nor the service's untrusted result can cause a second write.
@@ -641,12 +649,14 @@ fs_write_request(struct file *file, uint64 addr, int count)
 #ifdef PROJ7_PAIR_WRITES
     request->partner = peer = join_next(request);
 #endif
-    int result = exchange(request, SVC_FILE_WRITE, peer ? peer : file->ip->inum, data);
+    int result = exchange(request, SVC_FILE_WRITE, peer ? peer : file->ip->inum, payload);
     result = finish_write(request, result);
     if(result != SVC_NOT_COMMITTED)
       return result;
     if(request->written != FS_RESELECT)
       break;
+    if(count == XV6_APPEND)
+      return FS_SPLIT;
   }
   return -1;
 }

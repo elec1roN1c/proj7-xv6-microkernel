@@ -79,7 +79,7 @@ root_fetch(uint *addrs, uint index)
 // Low word: data block. High word: a new indirect block, only if needed.
 // xv6 files are dense. Never turn a broken mapping below EOF into growth.
 static uint64
-root_target(uint64 inum, uint64 off)
+root_extent(uint64 inum, uint64 off, uint blocks)
 {
   struct dinode *ip = root_inode(inum);
   if(!ip || ip->type != T_FILE || off > ip->size || off >= MAXFILE * BSIZE)
@@ -88,14 +88,21 @@ root_target(uint64 inum, uint64 off)
   int index = off / BSIZE >= NDIRECT && !ip->addrs[NDIRECT];
   int number = root_number(ip->addrs, off / BSIZE);
   if(number > 0)
-    return number;
+    return blocks == 1 ? number : 0;
   if(number < 0 || off != size || off % BSIZE || root.size > BPB ||
      fs_read_block(root.bmapstart, block.data, ROOTDEV) < 0)
     return 0;
-  uint data = 0;
+  uint data = 0, run = 0;
   for(uint b = root.size - root.nblocks; b < root.size; b++){
-    if(block.data[b / 8] & (1 << (b % 8)))
+    if(block.data[b / 8] & (1 << (b % 8))){
+      run = 0;
       continue;
+    }
+    if(blocks > 1){
+      if(++run == blocks + index)
+        return (index ? (uint64)b << 32 : 0) | (b + 1 - run);
+      continue;
+    }
     if(!index)
       return b;
     if(data)
@@ -103,6 +110,12 @@ root_target(uint64 inum, uint64 off)
     data = b;
   }
   return 0;
+}
+
+static uint64
+root_target(uint64 inum, uint64 off)
+{
+  return root_extent(inum, off, 1);
 }
 
 // Consume the inline component before reusing the last two words for the reply.
@@ -886,7 +899,8 @@ main(void)
           request.args[3] = first < FSSIZE && second < FSSIZE ? first | (second << 32) : 0;
         } else
 #endif
-          request.args[3] = root_target(request.args[3], request.args[1]);
+          request.args[3] = root_extent(request.args[3], request.args[1],
+                                        request.args[2] == XV6_APPEND ? XV6_APPEND / BSIZE : 1);
       }
       int result = request.op == SVC_FILE_STATUS ? write_status(&request) :
                    fs_write_request(&request);

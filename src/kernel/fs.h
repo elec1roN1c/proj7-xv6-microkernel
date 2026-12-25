@@ -1,3 +1,4 @@
+// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 // On-disk file system format.
 // Both the kernel and user programs use this header file.
 
@@ -27,6 +28,7 @@ struct superblock {
 #define NDIRECT 12
 #define NINDIRECT (BSIZE / sizeof(uint))
 #define MAXFILE (NDIRECT + NINDIRECT)
+#define XV6_APPEND (4 * BSIZE) // aligned append unit, no on-disk format change
 
 // On-disk inode structure
 struct dinode {
