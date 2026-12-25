@@ -9,9 +9,13 @@
 #include "fs.h"
 #include "buf.h"
 
+// Both device slots modify the same LS7A mask register.
+static struct spinlock mask_lock;
+
 void
 hal_intr_init(void)
 {
+  initlock(&mask_lock, "irq mask");
   apicinit();
   extioiinit();
 }
@@ -43,15 +47,16 @@ hal_irq_complete(int irq)
 void
 hal_irq_mask(int irq, int mask)
 {
-  // dev.c passes the IRQ number; APIC/EXTIOI use a bitmask.
+  // A driver can acknowledge on any hart. QEMU 8.2 exposes the EXTIOI
+  // window only on harts 0..3, so leave its boot routes enabled and
+  // mask the source at the globally accessible LS7A controller.
   uint64 bit = 1UL << irq;
-  if(mask){
+  acquire(&mask_lock);
+  if(mask)
     apic_mask(bit);
-    extioi_mask(bit);
-  } else {
-    extioi_unmask(bit);
+  else
     apic_unmask(bit);
-  }
+  release(&mask_lock);
 }
 
 void

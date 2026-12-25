@@ -69,8 +69,6 @@ void            apic_mask(uint64);
 void            apic_unmask(uint64);
 uint64          extioi_claim(void);
 void            extioi_complete(uint64);
-void            extioi_mask(uint64);
-void            extioi_unmask(uint64);
 void            extioiinit(void);
 void            virtio_pci_init(void);
 uint8           virtio_pci_get_status(void);
