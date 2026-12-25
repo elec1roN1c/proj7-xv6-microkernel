@@ -1,3 +1,4 @@
+// Virtio protocol adapted from MIT xv6 rev5 and BUAA HandsoMeOS 41290d3 (PCI). See src/NOTICE.md.
 // User-mode virtio-blk service.  The kernel maps a bounded MMIO window
 // and a fixed DMA arena; this process initializes the device, submits
 // descriptor chains, consumes used-ring completions, and never touches

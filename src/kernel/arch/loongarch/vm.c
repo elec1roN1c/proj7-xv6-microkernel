@@ -1,3 +1,4 @@
+// Based on the BUAA HandsoMeOS 41290d3 port derived from xv6-loongarch-exp. See src/NOTICE.md.
 #include "param.h"
 #include "types.h"
 #include "memlayout.h"

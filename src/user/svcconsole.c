@@ -1,3 +1,4 @@
+// UART and editing semantics adapted from MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 // User-mode console driver.  The kernel maps the UART register window
 // to this service; input, line editing and echo run here.  The kernel
 // keeps a bounded output ring (drained here), injects completed lines

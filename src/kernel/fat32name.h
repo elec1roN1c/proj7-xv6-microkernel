@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+// Name handling adapted from BUAA HandsoMeOS 41290d3, kernel/fat32.c. See src/NOTICE.md.
 // Pure FAT name decoding shared by the service and kernel namespace operations.
 #ifndef XV6_FAT32NAME_H
 #define XV6_FAT32NAME_H

@@ -1,3 +1,4 @@
+// Disk layouts and lookup rules from BUAA HandsoMeOS 41290d3 and MIT xv6 rev5. See src/NOTICE.md.
 #include "kernel/types.h"
 #include "kernel/fs.h"
 #include "kernel/fat32name.h"

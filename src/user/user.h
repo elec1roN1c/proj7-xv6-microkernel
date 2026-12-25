@@ -1,3 +1,4 @@
+// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 #define SBRK_ERROR ((char *)-1)
 
 struct stat;

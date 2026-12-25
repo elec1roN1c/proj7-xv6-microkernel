@@ -1,4 +1,5 @@
 #!/usr/bin/perl -w
+# Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 
 # Generate usys.S, the stubs for syscalls.
 

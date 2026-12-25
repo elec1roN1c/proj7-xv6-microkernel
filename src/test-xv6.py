@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 
 #
 # python script that tests xv6 without having to boot it and type to its shell

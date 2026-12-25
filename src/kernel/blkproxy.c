@@ -1,3 +1,4 @@
+// Uses the three-volume layout of BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 #include "types.h"
 #include "param.h"
 #include "riscv.h"

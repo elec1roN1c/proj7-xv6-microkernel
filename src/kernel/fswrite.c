@@ -1,3 +1,4 @@
+// Uses the MIT xv6 rev5 redo journal and BUAA HandsoMeOS 41290d3 inode formats. See src/NOTICE.md.
 #include "types.h"
 #include "riscv.h"
 #include "defs.h"

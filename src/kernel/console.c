@@ -1,3 +1,4 @@
+// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 //
 // Console input and output, to the uart.
 // Reads are line at a time.

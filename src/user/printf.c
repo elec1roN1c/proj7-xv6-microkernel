@@ -1,3 +1,4 @@
+// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 #include "kernel/types.h"
 #include "kernel/stat.h"
 #include "user/user.h"

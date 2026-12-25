@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

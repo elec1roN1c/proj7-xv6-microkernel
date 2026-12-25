@@ -1,3 +1,4 @@
+// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 //
 // driver for qemu's virtio disk device.
 // uses qemu's mmio interface to virtio.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 #ifndef XV6_VFS_H
 #define XV6_VFS_H
 
