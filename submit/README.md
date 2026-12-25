@@ -1,3 +1,5 @@
+> **proj7 当前交付入口**　[技术报告、答辩演示与源码差异](proj7-final/README.md)。本目录其余原有文件保留为北航基线的历史材料。
+
 # submit
 
 [中文](README.md) | [English](README.en.md)

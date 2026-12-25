@@ -734,3 +734,13 @@ python3 tests/journal/run.py loongarch /tmp/proj7-ab-loongarch --service-recover
 | 已收到 ACK，尚未回复 ACK | `4` | 8 | `headtail!` |
 
 **验收**　两个架构共六例均通过。核对替换服务收到的请求顺序、重启后的文件内容及两条磁盘收据，确认旧 `WRITE(tail)` 没有重放、共享偏移只结算一次。A 归档被测提交、运行命令和六例输出；若有差异，把首个失败窗口及日志交给 B。通过后，A、B 再用同一组断言验收由监管器拉起的正式 `SVC_FS`。[B 的进度](b.md)
+
+## 2026-12-25 · CREATE 重开校验与双架构集成
+
+已修复服务端 CREATE 构造局部消息时引入的用户程序链接问题。服务先解析原名称，返回新对象候选或带标记的已有身份。内核在父目录锁内重新核对身份，避免过期候选触发错误截断。原请求的名称附件由内核从 IPC 快照取回。
+
+RISC-V 和 LoongArch 均通过完整集成。三卷满盘拒绝前后分区一致，释放空间后续写及冷启动通过。目录混合并发、服务退出和连续接替均通过。归档中的满盘、命名空间与连续接替已离线复核。生产源码为 `2de45b4`，测试修订为 `7e21bcc`。[验收证据](../../tests/evidence/proj7-gate-1225/README.md)
+
+已整理[技术报告](../contest/proj7-final-report.md)、[视频录制脚本](../contest/proj7-recording-script.md)和[交付入口](../../submit/proj7-final/README.md)。旧版 submit 材料来自北航基线，保留为历史记录。AI 使用范围已按实际工作更新。
+
+下一步运行双架构完整回归矩阵，随后在无其他 QEMU 测试竞争时执行同机性能对照。验收通过后合入 main，并补齐性能结果与最终交付索引。

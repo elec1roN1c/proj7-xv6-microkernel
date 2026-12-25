@@ -1,48 +1,17 @@
-# 合规与来源说明
+# 来源与许可证说明
 
-本文件记录项目的许可证安排与全部第三方来源。
+## 基线
 
-## 1. 基础版本
+项目基于北航 HandsoMeOS 提交 `41290d31543e3e092c146d0bfd266f3ea16b30ce`。该版本已包含 xv6、ext2、FAT32、VFS、HAL、RISC-V 与 LoongArch 支持。继承代码和在其基础上的改动保留原有许可证与版权声明。
 
-| 项目 | 内容 |
-|---|---|
-| 上游项目 | MIT xv6-riscv |
-| 基线版本 | xv6-riscv rev5（commit `7d7adbb1b0acbd67c9766a20d0f9900fef2789fa`） |
-| 上游许可证 | MIT License（见 `src/LICENSE`） |
-| 上游来源 | https://github.com/mit-pdos/xv6-riscv/releases/tag/xv6-riscv-rev5 |
+基线中的 MIT xv6 代码见 [src/LICENSE](../../src/LICENSE)。基线项目新增部分的许可证见 [根目录 LICENSE](../../LICENSE)。基线已包含的 LoongArch 移植及第三方来源，见 [北航基线的来源说明](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/blob/41290d31543e3e092c146d0bfd266f3ea16b30ce/docs/contest/compliance.md)。
 
-原始 xv6 代码的 MIT License 完整保留，未做任何去除或修改。
+## 测例
 
-## 2. 新增代码许可证
+官方 VFS 测例来源和固定版本见 [VFS_TESTS_PIN](../../tests/VFS_TESTS_PIN.txt)。其中脚本与 hello.c 按基线原样保留，test1.c 和 test2.c 的基线版本曾去除中文注释并规范化行尾。其他测试的来源和修改可由提交历史与 [源码差异](../../submit/proj7-final/source.diff) 核对。
 
-本队新增代码采用 **BSD-2-Clause License**（全文见仓库根目录 `LICENSE`）。
+## 本项目改动
 
-- 自有新增源文件首行以 `SPDX-License-Identifier: BSD-2-Clause` 单行标注（共 14 个文件；`src/hello.c`、`src/user/vfsbench.c` 及 `arch/loongarch/` 移植层文件未加行内标注，其许可证由仓库根 `LICENSE` 统一覆盖）；
-- 技术文档、汇报幻灯片与演示视频说明采用 CC-BY-SA 4.0。
+用户态服务、代理、IPC、收据恢复、测试与文档的改动见 [技术报告](proj7-final-report.md)。新增代码含 AI 参与内容，具体范围见 [AI 使用说明](ai_usage.md)。差异行数包含迁移、测试适配和注释，不能直接视为原创代码行数。
 
-## 3. 逐文件来源清单
-
-| 文件/目录 | 来源 | 说明 |
-|---|---|---|
-| `src/kernel/vfs.c`、`vfs.h`、`ext2.c`、`fat32.c`、`block.c`、`block.h`、`hal.c` | 本队自有 | SPDX: BSD-2-Clause |
-| `src/mkfs/mkfat32.c`、`src/user/mount.c`、`umount.c`、`umountstress.c`、`unlinkopen.c`、`bigfile.c`、`hello.c` | 本队自有 | SPDX: BSD-2-Clause |
-| `src/user/vfsbench.c`、`src/hello.c` | 本队自有 | 许可证由根 `LICENSE` 覆盖 |
-| `src/kernel/arch/loongarch/` | 衍生自 xv6-loongarch-exp（xv6 系，MIT） | 移植参考后由本队大量修改：HAL 对称化、TLB refill 修复、virtio-pci 接入、中断看门狗等 |
-| `src/user/test1.c`、`test2.c`、`src/tests/hello.c`、`src/tests/cmds.sh` | 官方测例仓库 xv6-extend-vfs（GPL-3，见上游仓库 LICENSE 文件） | cmds.sh 与 hello.c 逐字节引入；test1.c、test2.c 引入时去除中文注释并规范化行尾，代码逻辑与上游一致；版本锚定见 `tests/VFS_TESTS_PIN.txt`（commit `21a6ac68`） |
-| 其余 `src/` 文件 | MIT xv6-riscv rev5 | 保留原许可证，见 `src/LICENSE` |
-
-## 4. 第三方来源总表
-
-| 来源 | 用途 | 是否复制代码 |
-|---|---|---|
-| MIT xv6-riscv rev5 | 基础系统 | 是 |
-| xv6-riscv book | 学习 xv6 结构 | 否 |
-| RISC-V specifications | 架构参考 | 否 |
-| LoongArch Reference Manual | 架构参考 | 否 |
-| xv6-loongarch-exp | LoongArch 移植参考 | 是，后续有修改 |
-| xv6-extend-vfs tests | 赛题指定测例 | 是，脚本逐字节引入，两个 C 测例去除注释后引入 |
-| 2025 年内核赛道参照项目（静春山、RuOK） | 对比分析取证 | 否（仅阅读取证） |
-
-## 5. AI 使用
-
-本项目在保证原创性、符合竞赛规定的基础上合理使用 AI 工具。使用方式与质量保障机制详见 `ai_usage.md`。
+提交前请核对第三方许可证、赛题测例使用条件和赛事要求。对手项目只作为设计比较参照，相关引用见 [实施方案](../proj7-plan.md)。
