@@ -92,6 +92,8 @@ usertrap(void)
 
     syscall();
   } else if((which_dev = devintr()) != 0){
+    if(which_dev == 2)
+      svc_user_tick(p);
   } else if(la_page_fault(ecode, &read) &&
             vmfault(p->pagetable, r_csr_badv(), read) != 0){
   } else {

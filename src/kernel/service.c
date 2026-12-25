@@ -29,6 +29,7 @@ struct service {
   struct proc *process;
   void *spare_stack;
   enum { STARTING, READY, DEAD, APPROVED } state;
+  uint user_ticks;
 };
 
 static struct service services[] = {
@@ -79,8 +80,24 @@ int
 svc_allows(struct proc *p, int num)
 {
   struct service *s = forproc(p);
-  return !s || num == SYS_exit || num == SYS_svc_ready ||
-         (num > 0 && num < 64 && (s->calls & (1ULL << num)));
+  if(!s)
+    return 1;
+  if(num != SYS_exit && num != SYS_svc_ready &&
+     (num <= 0 || num >= 64 || !(s->calls & (1ULL << num))))
+    return 0;
+  s->user_ticks = 0;
+  return 1;
+}
+
+// Only this generation's running process updates the counter. A timer
+// interrupt in user mode charges one sample. Time blocked in the kernel
+// (including console input, disk I/O or a nested IPC) never counts.
+void
+svc_user_tick(struct proc *p)
+{
+  struct service *s = forproc(p);
+  if(s && ++s->user_ticks >= 8)
+    setkilled(p);
 }
 
 static void *
@@ -155,6 +172,7 @@ resetimage(struct service *s, int boot)
     *stack = PA2PTE(s->spare_stack) | PTE_FLAGS(*stack);
     s->spare_stack = retired;
   }
+  s->user_ticks = 0;
   memset(p->trapframe, 0, sizeof(*p->trapframe));
 #ifdef ARCH_LOONGARCH
   p->trapframe->era = elf->entry;

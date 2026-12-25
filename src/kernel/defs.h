@@ -175,6 +175,7 @@ void            svc_boot(void);
 void            svc_wait_boot(void);
 void            svc_exit(struct proc *);
 int             svc_allows(struct proc *, int);
+void            svc_user_tick(struct proc *);
 int             svc_lookup(int);
 int             svc_wait_ready(int);
 int             svc_wait_ready_kernel(int);
