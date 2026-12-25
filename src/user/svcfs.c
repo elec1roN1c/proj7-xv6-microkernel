@@ -738,8 +738,8 @@ read_file(struct ipc_msg *m, uint dev)
   // 16 KiB payload budget. FAT sectors can start in either half of a block.
   enum { SLOTS = 16 };
   static struct line {
-    uint64 inode, base;
-    uint dev, start;
+    uint inode, base; // Only after full-width validation by the volume mapper.
+    ushort dev, start;
     uchar data[BSIZE];
   } lines[SLOTS];
   uint64 off = m->args[1], len = m->args[2];
