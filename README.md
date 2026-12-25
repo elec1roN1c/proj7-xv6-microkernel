@@ -74,7 +74,7 @@ make -C src clean && make -C src ARCH=loongarch CPUS=1 qemu
 <details>
 <summary><strong>日常测试、20 轮故障注入与完整回归</strong></summary>
 
-以下命令在容器的 `/xv6` 下运行。各组可单独选择。同一工作目录和容器内请串行执行，测试会重建共享镜像，完整测试脚本还会清理其 PID 空间中的 QEMU 进程。
+以下命令在容器的 `/xv6` 下运行。各组可单独选择。同一工作目录内请串行执行，测试会重建共享镜像。需要并行回归时，为每个任务准备独立工作目录。
 
 ```bash
 # 快速验收与跨文件系统复制

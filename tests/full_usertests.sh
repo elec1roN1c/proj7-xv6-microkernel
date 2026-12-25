@@ -33,38 +33,16 @@ echo "[full_usertests] building $ARCH kernel and fs.img"
 }
 
 echo "[full_usertests] running complete usertests on $ARCH (CPUS=3, no -q)"
-(
-  cd "$XV6_DIR" || exit 1
-  (
-    # Wait for the shell before typing: a fixed delay loses the
-    # command when the guest boots slowly under a container.
-    for i in $(seq 1 120); do
-      grep -q "init: starting sh" "$LOG" 2>/dev/null && break
-      sleep 0.5
-    done
-    sleep 0.5
-    printf 'usertests\n'
-    sleep 1180
-  ) | timeout 1200 make ARCH="$ARCH" CPUS=3 qemu
-) > "$LOG" 2>&1 &
-runpid=$!
-
-# The guest verdict appears long before the stdin pipe closes; watch
-# the log and stop QEMU as soon as the outcome is known.
-for i in $(seq 1 260); do
-  if grep -Eq "ALL TESTS PASSED|SOME TESTS FAILED|panic:" "$LOG" 2>/dev/null; then
-    break
-  fi
-  if ! kill -0 "$runpid" 2>/dev/null; then
-    break
-  fi
-  sleep 5
-done
-pkill -f "qemu-system" 2>/dev/null
-kill "$runpid" 2>/dev/null
-wait "$runpid" 2>/dev/null
-
-if grep -q "ALL TESTS PASSED" "$LOG" && ! grep -q "panic:" "$LOG"; then
+# Each runner owns one make/QEMU process group. A suite finishing in
+# another checkout must not interrupt an unrelated guest in this container.
+if ARCH="$ARCH" python3 "$SCRIPT_DIR/runner/run_qemu_case.py" \
+    --case full-usertests --xv6-dir "$XV6_DIR" --cpus 3 \
+    --commands <(printf 'usertests\n') --log "$LOG" \
+    --prompt-wait --cmd-timeout 1200 --boot-wait 0 \
+    --expect-count 'usertests slow tests starting' 1 \
+    --expect-count 'ALL TESTS PASSED' 1 \
+    --reject 'SOME TESTS FAILED' --reject 'panic:' --reject 'kerneltrap' &&
+    [ "$(grep -c '^test ' "$LOG")" -eq 69 ]; then
   echo "[full_usertests] $ARCH: PASS"
   echo "[full_usertests] log: $LOG"
   exit 0
