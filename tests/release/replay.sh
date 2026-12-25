@@ -62,4 +62,8 @@ for mode in ("separate", "shared"):
 print(d.name, "both writers, offsets, cutpoints and cold reads PASS")
 PY
 done
+if test -d "$out/paired"; then
+  cmp "$out/matrix/version" "$out/paired/version"
+  python3 tests/integration/replay_pair.py "$out/paired"
+fi
 echo "Replay PASS $sha"
