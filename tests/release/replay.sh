@@ -77,8 +77,10 @@ if test -d "$out/paired"; then
   python3 tests/integration/replay_pair.py "$out/paired"
 fi
 if test -d "$out/footprint"; then
+  last=ipc
+  if test -d "$out/footprint/riscv/irq"; then last=irq; fi
   for arch in riscv loongarch; do
-    test "$(tail -1 "$out/footprint/$arch/ipc/revision")" = "$(tail -1 "$out/matrix/version")"
+    test "$(tail -1 "$out/footprint/$arch/$last/revision")" = "$(tail -1 "$out/matrix/version")"
   done
   python3 tests/release/footprint.py "$out/footprint" |
     cmp - <(sed '$d' "$out/footprint.log")

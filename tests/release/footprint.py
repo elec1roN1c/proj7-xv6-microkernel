@@ -14,6 +14,7 @@ ORIGINAL = "641c6330369895ecdefd38256eba862221b4a33a"
 PACKED = "448b3f2234e2fd54dd776f55c60f17ca3dcdd9a9"
 VERSIONS = (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED),
             ("ipc", "51eb29bb38a7d3442410131fef0e832c2d13c38c"))
+IRQ = ("irq", "2f35705a05ab12e5d2aeeffa84e55cddb57cca50")
 SERVICES = ("svcblock", "svcconsole", "svcfs", "svcprobe", "svcsuper")
 TESTS = ("blkfault", "blkinflight", "blkprobe", "consoletest", "ipctest", "proxytest",
          "svcfiledemo", "svctest", "svcprobe")
@@ -25,8 +26,9 @@ def git(*args):
 
 def build(out):
     out.mkdir(parents=True)
-    (out / "delta.tsv").write_bytes(git("diff", "--numstat", BASE, VERSIONS[-1][1], "--", "src"))
-    for name, sha in VERSIONS:
+    versions = VERSIONS + (IRQ,)
+    (out / "delta.tsv").write_bytes(git("diff", "--numstat", BASE, versions[-1][1], "--", "src"))
+    for name, sha in versions:
         for arch in ("riscv", "loongarch"):
             folder = out / arch / name
             folder.mkdir(parents=True)
@@ -72,6 +74,8 @@ def loads(image):
 
 
 def audit(out):
+    # Earlier evidence bundles end at the IPC change.
+    versions = VERSIONS + (IRQ,) if (out / "riscv/irq").is_dir() else VERSIONS
     added, removed = Counter(), Counter()
     for line in (out / "delta.tsv").read_text().splitlines():
         a, b, path = line.split("\t")
@@ -84,7 +88,7 @@ def audit(out):
     print("architecture | variant | kernel file-backed LOAD | LOAD memsz | embedded ELF bytes")
     for arch, machine in (("riscv", 243), ("loongarch", 258)):
         prior = {}
-        for name, sha in VERSIONS:
+        for name, sha in versions:
             folder = out / arch / name
             if (folder / "revision").read_text().splitlines()[0] != sha:
                 raise ValueError(folder)
