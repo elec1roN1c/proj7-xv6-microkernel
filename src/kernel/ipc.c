@@ -23,8 +23,6 @@ static struct endpoint {
   char *data;
   struct endpoint *next;
 } endpoints[NPROC];
-// Keep payloads out of the table scanned by findpid.
-static char staging[NPROC][IPC_DATA_MAX];
 static struct spinlock ipclock;
 // Only call() links and unlinks its endpoint under ipclock. A cancelled
 // call stays linked until its caller wakes, but is no longer QUEUED.
@@ -123,6 +121,15 @@ sys_svc_waitexit(void)
   return result;
 }
 
+// One outstanding call per process. The kernel-only trapframe page stays
+// allocated until after ipcclose. Neither trampoline touches its last KiB.
+static char*
+ipc_slot(struct proc *p)
+{
+  _Static_assert(sizeof(struct trapframe) + IPC_DATA_MAX <= PGSIZE, "IPC overlaps saved registers");
+  return (char *)p->trapframe + (PGSIZE - IPC_DATA_MAX);
+}
+
 static int
 call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
      int direction, int *closed)
@@ -148,13 +155,13 @@ call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
   own->direction = direction;
   own->received = 0;
   own->transferred = 0;
-  own->data = staging[p - proc];
+  own->data = ipc_slot(p);
   // Only synchronous kernel sends can exceed the normal slot. The log
   // committer or root writer pins the batch until return. All accesses
   // require a live DELIVERED request under ipclock, including cancellation.
   if(size > IPC_DATA_MAX)
     own->data = buf;
-  else if(direction == IPC_TO_SERVER)
+  else if(direction == IPC_TO_SERVER && buf != own->data)
     memmove(own->data, buf, size);
   own->next = active;
   active = own;
@@ -166,7 +173,7 @@ call(int pid, struct ipc_msg *msg, uint64 origin, void *buf, int size,
   if(!own->received)
     result = IPC_UNDELIVERED;
   else if(own->state == REPLIED && (!size || own->transferred || own->msg.op == IPC_OP_ERROR)){
-    if(direction == IPC_FROM_SERVER && own->msg.op != IPC_OP_ERROR)
+    if(direction == IPC_FROM_SERVER && own->msg.op != IPC_OP_ERROR && buf != own->data)
       memmove(buf, own->data, size);
     *msg = own->msg;
     result = 0;
@@ -254,23 +261,17 @@ sys_ipc_xfer(void)
     return -1;
   // Validate both ends before dispatch. This process has one user thread.
   // A cancelled call must leave the caller's output unchanged.
-  char *data = kalloc();
-  if(!data)
-    return -1;
-  int rc = -1;
+  char *data = ipc_slot(p);
   if(copyin(p->pagetable, data, addr, size) < 0)
-    goto out;
+    return -1;
   if(dir == IPC_FROM_SERVER && copyout(p->pagetable, addr, data, size) < 0)
-    goto out;
+    return -1;
   if(call(pid, &msg, 0, data, size, dir, 0) < 0)
-    goto out;
+    return -1;
   if(dir == IPC_FROM_SERVER && msg.op != IPC_OP_ERROR &&
      copyout(p->pagetable, addr, data, size) < 0)
-    goto out;
-  rc = copyout(p->pagetable, request, (char *)&msg, sizeof(msg));
-out:
-  kfree(data);
-  return rc;
+    return -1;
+  return copyout(p->pagetable, request, (char *)&msg, sizeof(msg));
 }
 
 uint64
