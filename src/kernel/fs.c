@@ -626,7 +626,7 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
 // svcfs resolves a single regular-file span. Validate both allocations
 // before modifying either bit. The competition root fits one bitmap block.
 int
-xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint n)
+xv6_check_span(struct inode *ip, uint off, uint64 target, uint n)
 {
   uint data = target, index = target >> 32, bn = off / BSIZE;
   uint first = sb.size - sb.nblocks;
@@ -649,9 +649,17 @@ xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint n)
     brelse(bp);
   } else if(!index)
     return -1;
-  if(old != (fresh ? 0 : data))
-    return -1;
+  return old == (fresh ? 0 : data) ? 0 : -1;
+}
 
+int
+xv6_commit_span(struct inode *ip, uint off, uint64 target, char *src, uint n)
+{
+  if(xv6_check_span(ip, off, target, n) < 0)
+    return -1;
+  uint data = target, index = target >> 32, bn = off / BSIZE;
+  int fresh = off == ip->size && off % BSIZE == 0;
+  struct buf *bp;
   if(fresh){
     bp = bread(ip->dev, sb.bmapstart);
     if((bp->data[data/8] & (1 << (data%8))) ||

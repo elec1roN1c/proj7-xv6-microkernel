@@ -874,8 +874,20 @@ main(void)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FILE_WRITE ||
               request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
-      if(request.op == SVC_FILE_WRITE && !(request.args[3] >> 32))
-        request.args[3] = root_target(request.args[3], request.args[1]);
+      if(request.op == SVC_FILE_WRITE){
+#ifdef PROJ7_PAIR_WRITES
+        if(request.args[3] >> 32){
+          struct pair_lookup pair;
+          uint64 first = 0, second = 0;
+          if(ipc_data(&request, &pair, sizeof(pair)) == 0){
+            first = root_target(pair.first, request.args[1]);
+            second = root_target(pair.second, pair.offset);
+          }
+          request.args[3] = first < FSSIZE && second < FSSIZE ? first | (second << 32) : 0;
+        } else
+#endif
+          request.args[3] = root_target(request.args[3], request.args[1]);
+      }
       int result = request.op == SVC_FILE_STATUS ? write_status(&request) :
                    fs_write_request(&request);
       if(result == SVC_RESULT_UNKNOWN)

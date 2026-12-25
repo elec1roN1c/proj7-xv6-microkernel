@@ -6,6 +6,7 @@ import socket
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 
@@ -17,7 +18,7 @@ from baseline_compare.run import counters, request
 from service.audit_root_write import MAGIC, check_disk, require
 
 
-def probe(kernel):
+def probe(kernel, placement=False):
     def patch(name, old, new):
         path = kernel / name
         text = path.read_text()
@@ -62,6 +63,7 @@ commit()''')
     # Arm one redo or sector ACK after the kick or just before reply.
     # The replacement service must finish the retry without another cut.
     patch("ipc.c", "static void\npair_event", """int redo_kick_pid;
+int bad_target;
 static int redo_exit;
 static void
 pair_event""")
@@ -83,11 +85,24 @@ pair_event""")
     return;
   }
   if(!(m->token & IPC_TOKEN_KERNEL) ||''')
-    patch("ipc.c", "    if(cmd[0] != 'g')", """    if(cmd[0] == 'k' || cmd[0] == 'r'){
+    patch("ipc.c", "    if(cmd[0] != 'g')", """    if(cmd[0] == 'a' || cmd[0] == 'b'){
+      bad_target = cmd[0];
+      return;
+    }
+    if(cmd[0] == 'k' || cmd[0] == 'r'){
       redo_exit = cmd[0];
       return;
     }
     if(cmd[0] != 'g')""")
+    if placement:
+        patch("fswrite.c", "    msg.args[3] = request->partner;", r"""    extern int bad_target;
+    uint first = target, second = target >> 32;
+    printf("pair targets %u %u %d\n", first, second, bad_target);
+    if(bad_target == 'a')
+      target = second | (uint64)second << 32;
+    if(bad_target == 'b')
+      target = first | (uint64)first << 32;
+    msg.args[3] = request->partner;""")
     patch("dev.c", "  s->inflight = 1;\n  release(&s->lock);", """  s->inflight = 1;
   release(&s->lock);
   extern int redo_kick_pid;
@@ -102,6 +117,9 @@ def run(arch, work, case, cut):
     disk = case / "disk.img"
     shutil.copyfile(work / "src/fs.img", disk)
     phases = ["before", "staged", "published", "installed", "commit", "ack", "second"]
+    bad = {"bad-first": "a", "bad-second": "b"}
+    if cut in bad:
+        phases = ["before", "ack", "second"]
     sock = work / "stats.sock" if cut == "ok" else None
     with ExitStack() as stack:
         g = stack.enter_context(Guest(arch, work / "src/kernel/kernel", disk, case / "run.log",
@@ -127,7 +145,10 @@ def run(arch, work, case, cut):
             if sock:
                 stats[phase] = counters(stream)
             prefix = {"before": "", "commit": "ack1-", "ack": "ack2-"}.get(phase)
-            if prefix is not None and cut in (prefix+"kick", prefix+"reply"):
+            if cut in bad and phase == "before":
+                shutil.copyfile(disk, case / "seed.img")
+                send(g, bad[cut])
+            elif prefix is not None and cut in (prefix+"kick", prefix+"reply"):
                 send(g, "k" if cut.endswith("kick") else "r")
             elif phase == cut:
                 if power:
@@ -145,7 +166,7 @@ def run(arch, work, case, cut):
         (case / "io.json").write_text(json.dumps(stats, indent=2) + "\n")
 
 
-def verify(arch, work, case, cut, legacy=False, sector_ack=False):
+def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=False):
     log = (case / "run.log").read_text()
     start, = re.findall(r"^pair start (\d+) (\d+) (\d+) (\d+)$", log, re.M)
     pids, inos = list(map(int, start[::2])), list(map(int, start[1::2]))
@@ -198,7 +219,23 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False):
     # Seeding the files also emits three-block redo on page-batched kernels.
     # Keep every retry after the clients start, including before-reply exits.
     active = log.split("\npair start ", 1)[1]
-    if not legacy and cut != "before":
+    bad = {"bad-first": ord("a"), "bad-second": ord("b")}
+    rejected = cut == "before" or cut in bad
+    if placement and cut != "before":
+        with disk.open("rb") as f:
+            f.seek(1024 + 24)
+            itable, = struct.unpack("<I", f.read(4))
+            targets = []
+            for lane in order:
+                f.seek(itable * 1024 + inos[lane] * 64 + 12)
+                targets.append(struct.unpack("<I", f.read(4))[0])
+        require(0 < min(targets) and targets[0] != targets[1], targets)
+        trace, = re.findall(r"^pair targets (\d+) (\d+) (\d+)$", active, re.M)
+        require(list(map(int, trace)) == targets + [bad.get(cut, 0)], trace)
+        if cut in bad:
+            with (case / "seed.img").open("rb") as seed, disk.open("rb") as final:
+                require(seed.read(2000*1024) == final.read(2000*1024), "rejected pair changed disk")
+    if not legacy and not rejected:
         check_block(active, "redo", "3", cut)
     else:
         require("\nredo " not in active, case)
@@ -227,7 +264,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False):
         return
 
     require("FAIL" not in log and log.endswith("pair offsets PASS\n$ "), case)
-    results = "-1 -1" if cut == "before" else "4 3"
+    results = "-1 -1" if rejected else "4 3"
     require(re.findall(r"^pair result (.*)$", log, re.M) == [results], case)
     lines = [s for s in log.splitlines() if s.startswith(("pair rx ", "pair tx ", "pair exit "))]
     fs = int(lines[0].split()[2])
@@ -249,9 +286,9 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False):
             require(new != fs, case)
             fs = new
 
-    rpc(0, WRITE, ids[1], sizes[0], cut in ("before", "commit"))
+    rpc(0, WRITE, ids[1], -2 if rejected else sizes[0], cut in ("before", "commit"))
     for j, phase in enumerate(("ack", "second")):
-        result = -2 if cut == "before" else sizes[j]
+        result = -2 if rejected else sizes[j]
         if j or cut in ("before", "commit"):
             rpc(j, STATUS, 0, result)
         if cut == phase:
@@ -261,7 +298,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False):
     snapshot = dict(before=empty, commit=slots(1, 1), ack=slots(2, 1), second=slots(2, 2))
     if cut in snapshot:
         inspect(case / "cut.img", snapshot[cut], "cut")
-    inspect(disk, empty if cut == "before" else slots(2, 2), "final")
+    inspect(disk, empty if rejected else slots(2, 2), "final")
 
     # Reboot an independent copy of a real cut. Two new writers cannot
     # displace either pending ID, even if one slot can now be recycled.
@@ -295,6 +332,7 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--legacy-redo", action="store_true", help="expect three separate redo writes")
     parser.add_argument("--sector-ack", action="store_true")
+    parser.add_argument("--placement", action="store_true", help="verify both svcfs block choices and two false proposals")
     args = parser.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], cwd=HERE, text=True).strip()
@@ -303,16 +341,18 @@ def main():
     print(args.arch, sha, flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        build(args.arch, sha, out, work, probe, args.sector_ack)
+        build(args.arch, sha, out, work, lambda k: probe(k, args.placement), args.sector_ack)
         cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
         if not args.legacy_redo:
             cuts += ["kick", "reply"]
         if args.sector_ack:
             cuts += ["ack1-kick", "ack1-reply", "ack2-kick", "ack2-reply"]
+        if args.placement:
+            cuts += ["bad-first", "bad-second"]
         for cut in cuts:
             case = out / cut
             run(args.arch, work, case, cut)
-            verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack)
+            verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack, args.placement)
             print(args.arch, case.name, "PASS", flush=True)
         for target, window in [(0, "normal")] + [(i, w) for i in (1, 2) for w in WINDOWS]:
             case = out / f"shared-{target}-{window}"

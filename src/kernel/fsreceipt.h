@@ -16,6 +16,15 @@
 #define RECEIPT_SLOTS 1
 #endif
 
+#ifdef PROJ7_PAIR_WRITES
+// Metadata for the peer ID in WRITE. Both clients' bytes stay pinned in the kernel.
+struct pair_lookup {
+  uint first;
+  uint second;
+  uint offset; // peer offset, first offset is in the message
+};
+#endif
+
 struct receipt {
   uint magic;
   uint state;

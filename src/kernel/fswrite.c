@@ -109,13 +109,7 @@ static int
 store_write(struct root_write *request, char *bytes, uint64 target)
 {
   struct inode *ip = request->file->ip;
-  int written;
-#ifdef PROJ7_PAIR_WRITES
-  if(!target) // Only a prevalidated pair can bypass single-write placement.
-    written = writei(ip, 0, (uint64)bytes, request->offset, request->count);
-  else
-#endif
-    written = xv6_commit_span(ip, request->offset, target, bytes, request->count);
+  int written = xv6_commit_span(ip, request->offset, target, bytes, request->count);
   if(written != request->count)
     return written == FS_RESELECT ? FS_RESELECT : SVC_NOT_COMMITTED;
   struct receipt receipt = {
@@ -165,9 +159,12 @@ commit_write(struct root_write *request, struct root_write *peer, uint64 target)
     ilock(other);
     // Neither write can allocate or fault after both checks. xv6 has no
     // transaction rollback, so never publish an unexpected partial write.
-    if(overwrite(request->file, request->count) && overwrite(peer->file, peer->count)){
-      result = store_write(request, snapshot, 0);
-      if(result != request->count || store_write(peer, peer_data, 0) != peer->count)
+    uint first = target, second = target >> 32;
+    if(overwrite(request->file, request->count) && overwrite(peer->file, peer->count) &&
+       xv6_check_span(ip, request->offset, first, request->count) == 0 &&
+       xv6_check_span(other, peer->offset, second, peer->count) == 0){
+      result = store_write(request, snapshot, first);
+      if(result != request->count || store_write(peer, peer_data, second) != peer->count)
         panic("short paired overwrite");
     }
     iunlock(other);
@@ -331,22 +328,25 @@ sys_fs_write_request(void)
     return SVC_RESULT_UNKNOWN;
   }
   struct root_write *peer = 0;
+  uint64 target = msg.args[3];
+  void *attachment = snapshot;
 #ifdef PROJ7_PAIR_WRITES
+  struct pair_lookup pair;
   if(size && request->partner){
     peer = &pending[1];
-    if(request != &pending[0] || !peer->file || peer->id != msg.args[3] ||
+    if(request != &pending[0] || !peer->file || peer->id != request->partner ||
        peer->caller != msg.sender || peer->active || peer->started){
       release(&request_lock);
       return SVC_RESULT_UNKNOWN;
     }
-  }
+    msg.args[3] = request->partner;
+    attachment = &pair;
+    size = sizeof(pair);
+  } else
 #endif
-  uint64 target = 0;
-  if(size && !peer){
-    target = msg.args[3];
+  if(size)
     msg.args[3] = request->file->ip->inum;
-  }
-  if(kipc_accept_request(&msg, snapshot, size, 0) < 0){
+  if(kipc_accept_request(&msg, attachment, size, peer != 0) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
   }
@@ -391,6 +391,16 @@ exchange(struct root_write *request, int op, uint64 arg3, char *data)
     int size = data ? request->count : 0;
     struct receipt_query q;
     void *payload = data;
+#ifdef PROJ7_PAIR_WRITES
+    struct pair_lookup pair;
+    if(data && request->partner){
+      struct root_write *peer = &pending[1];
+      pair = (struct pair_lookup){request->file->ip->inum, peer->file->ip->inum, peer->offset};
+      payload = &pair;
+      size = sizeof(pair);
+      memmove(snapshot, data, request->count);
+    }
+#endif
     if(op == SVC_FILE_STATUS){
       q = query_for(request);
       payload = &q;
