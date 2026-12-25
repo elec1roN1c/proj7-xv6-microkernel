@@ -3492,7 +3492,7 @@ index 0000000000000000000000000000000000000000..d34790bd56527fe00913f046184a82f1
 +
 +#endif
 diff --git a/src/kernel/file.c b/src/kernel/file.c
-index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..2481b71ceeb454ad2d0ff4c832176729cac963cf 100644
+index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..3210f78773ade04c1253ebba9652b2d16269c6b8 100644
 --- a/src/kernel/file.c
 +++ b/src/kernel/file.c
 @@ -1,3 +1,4 @@
@@ -3746,7 +3746,7 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..2481b71ceeb454ad2d0ff4c832176729
    } else {
      panic("fileread");
    }
-@@ -129,52 +307,100 @@ fileread(struct file *f, uint64 addr, int n)
+@@ -129,52 +307,110 @@ fileread(struct file *f, uint64 addr, int n)
    return r;
  }
  
@@ -3769,7 +3769,9 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..2481b71ceeb454ad2d0ff4c832176729
 +  if(ip->fstype == FS_XV6){
 +    int ok = fs_write_eligible(ip, f->off, n);
 +    iunlock(ip);
-+    return ok ? fs_write_request(f, addr, n) : -1;
++    if(!ok)
++      return n == XV6_APPEND ? FS_SPLIT : -1;
++    return fs_write_request(f, addr, n);
 +  }
 +
 +  if(f->off < ip->size && n <= ip->size - f->off){
@@ -3846,14 +3848,22 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..2481b71ceeb454ad2d0ff4c832176729
 +#endif
 +      root_io_enter(1);
 +
-+    // Never cross a logical block (FAT: sector) in one service request.
++    // Try one aligned page at EOF. Only an unstarted call or a verified
++    // rejection without a free run can fall back to individual blocks.
 +    int unit = f->ip->dev == FAT32DEV ? 512 : BSIZE;
++    int batch = root;
 +    while(ret < n){
 +      int count = unit - f->off % unit;
++      if(batch && f->off && !(f->off % XV6_APPEND) && n - ret >= XV6_APPEND)
++        count = XV6_APPEND;
 +      if(count > n - ret)
 +        count = n - ret;
 +      int r = write_chunk(f, addr + ret, count);
 +      if(r != count){
++        if(r == FS_SPLIT && count == XV6_APPEND){
++          batch = 0;
++          continue;
++        }
 +        // An acknowledged prefix has already advanced the shared offset.
 +        if(!ret || r == SVC_RESULT_UNKNOWN)
 +          ret = r;
@@ -3909,7 +3919,7 @@ index 7722a538865a57cc4067ec77fc9f45144704f136..adbfdf7f6898d4b9c37d313b498ffa51
  #define minor(dev)  ((dev) & 0xFFFF)
  #define	mkdev(m,n)  ((uint)((m)<<16| (n)))
 diff --git a/src/kernel/fs.c b/src/kernel/fs.c
-index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6c9297725 100644
+index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a198f9eb1 100644
 --- a/src/kernel/fs.c
 +++ b/src/kernel/fs.c
 @@ -1,3 +1,4 @@
@@ -4000,37 +4010,41 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6
    brelse(bp);
  }
  
-@@ -622,6 +623,81 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
+@@ -622,6 +623,94 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
    return tot;
  }
  
-+// svcfs resolves a single regular-file span. Validate both allocations
-+// before modifying either bit. The competition root fits one bitmap block.
++// A full aligned run cannot cross the direct/indirect boundary. Its largest
++// transaction has four data blocks, a bitmap, an inode, an index and a receipt.
++_Static_assert((NDIRECT * BSIZE) % XV6_APPEND == 0 && XV6_APPEND / BSIZE + 4 <= MAXOPBLOCKS,
++               "append must fit one mapping and one transaction");
 +int
 +xv6_check_span(struct inode *ip, uint off, uint64 target, uint n)
 +{
 +  uint data = target, index = target >> 32, bn = off / BSIZE;
 +  uint first = sb.size - sb.nblocks;
++  uint blocks = n == XV6_APPEND ? XV6_APPEND / BSIZE : 1;
 +  if(!fs_write_eligible(ip, off, n) || sb.size > BPB ||
-+     data < first || data >= sb.size ||
-+     (index && (index < first || index >= sb.size || index == data)))
++     data < first || data >= sb.size || blocks > sb.size - data ||
++     (index && (index < first || index >= sb.size ||
++                (index >= data && index < data + blocks))))
 +    return -1;
 +
 +  int fresh = off == ip->size && off % BSIZE == 0;
 +  uint ind = ip->addrs[NDIRECT];
 +  if((index != 0) != (bn == NDIRECT && !ind && fresh))
 +    return -1;
-+  struct buf *bp;
-+  uint old = 0;
-+  if(bn < NDIRECT)
-+    old = ip->addrs[bn];
-+  else if(ind){
-+    bp = bread(ip->dev, ind);
-+    old = ((uint*)bp->data)[bn - NDIRECT];
++  if(bn >= NDIRECT && !ind)
++    return index ? 0 : -1;
++  struct buf *bp = bn < NDIRECT ? 0 : bread(ip->dev, ind);
++  uint *map = bp ? (uint*)bp->data + (bn - NDIRECT) : ip->addrs + bn;
++  int ok = 1;
++  for(uint i = 0; i < blocks; i++)
++    if(map[i] != (fresh ? 0 : data + i))
++      ok = 0;
++  if(bp)
 +    brelse(bp);
-+  } else if(!index)
-+    return -1;
-+  return old == (fresh ? 0 : data) ? 0 : -1;
++  return ok ? 0 : -1;
 +}
 +
 +int
@@ -4040,38 +4054,47 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6
 +    return -1;
 +  uint data = target, index = target >> 32, bn = off / BSIZE;
 +  int fresh = off == ip->size && off % BSIZE == 0;
++  uint blocks = n == XV6_APPEND ? XV6_APPEND / BSIZE : 1;
 +  struct buf *bp;
 +  if(fresh){
 +    bp = bread(ip->dev, sb.bmapstart);
-+    if((bp->data[data/8] & (1 << (data%8))) ||
-+       (index && (bp->data[index/8] & (1 << (index%8))))){
-+      brelse(bp);
-+      return FS_RESELECT;
++    // Reserve all or none. Even the last data bit can race another allocation.
++    for(uint i = 0; i < blocks + (index != 0); i++){
++      uint b = i == blocks ? index : data + i;
++      if(bp->data[b/8] & (1 << (b%8))){
++        brelse(bp);
++        return FS_RESELECT;
++      }
 +    }
-+    bp->data[data/8] |= 1 << (data%8);
++    for(uint b = data; b < data + blocks; b++)
++      bp->data[b/8] |= 1 << (b%8);
 +    if(index)
 +      bp->data[index/8] |= 1 << (index%8);
 +    log_write(bp);
 +    brelse(bp);
-+    if(bn < NDIRECT)
-+      ip->addrs[bn] = data;
-+    else {
++    if(bn < NDIRECT){
++      for(uint i = 0; i < blocks; i++)
++        ip->addrs[bn+i] = data + i;
++    } else {
 +      if(index)
 +        ip->addrs[NDIRECT] = index;
 +      bp = bread(ip->dev, ip->addrs[NDIRECT]);
 +      if(index)
 +        memset(bp->data, 0, BSIZE);
-+      ((uint*)bp->data)[bn - NDIRECT] = data;
++      for(uint i = 0; i < blocks; i++)
++        ((uint*)bp->data)[bn - NDIRECT + i] = data + i;
 +      log_write(bp);
 +      brelse(bp);
 +    }
 +  }
-+  bp = bread(ip->dev, data);
-+  memmove(bp->data + off % BSIZE, src, n);
-+  if(fresh && n < BSIZE)
-+    memset(bp->data + n, 0, BSIZE - n);
-+  log_write(bp);
-+  brelse(bp);
++  for(uint i = 0; i < blocks; i++){
++    bp = bread(ip->dev, data + i);
++    memmove(bp->data + off % BSIZE, src + i*BSIZE, n < BSIZE ? n : BSIZE);
++    if(fresh && n < BSIZE)
++      memset(bp->data + n, 0, BSIZE - n);
++    log_write(bp);
++    brelse(bp);
++  }
 +  if(off + n > ip->size){
 +    ip->size = off + n;
 +    iupdate(ip);
@@ -4082,7 +4105,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6
  // Directories
  
  int
-@@ -631,9 +707,8 @@ namecmp(const char *s, const char *t)
+@@ -631,9 +720,8 @@ namecmp(const char *s, const char *t)
  }
  
  // Look for a directory entry in a directory.
@@ -4093,7 +4116,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6
  {
    uint off, inum;
    struct dirent de;
-@@ -648,8 +723,6 @@ dirlookup(struct inode *dp, char *name, uint *poff)
+@@ -648,8 +736,6 @@ dirlookup(struct inode *dp, char *name, uint *poff)
        continue;
      if(namecmp(name, de.name) == 0){
        // entry matches path element
@@ -4102,7 +4125,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6
        inum = de.inum;
        return iget(dp->dev, inum);
      }
-@@ -658,27 +731,39 @@ dirlookup(struct inode *dp, char *name, uint *poff)
+@@ -658,27 +744,39 @@ dirlookup(struct inode *dp, char *name, uint *poff)
    return 0;
  }
  
@@ -4157,7 +4180,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6
    }
  
    strncpy(de.name, name, DIRSIZ);
-@@ -728,6 +813,87 @@ skipelem(char *path, char *name)
+@@ -728,6 +826,87 @@ skipelem(char *path, char *name)
    return path;
  }
  
@@ -4245,7 +4268,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6
  // Look up and return the inode for a path name.
  // If parent != 0, return the inode for the parent and copy the final
  // path element into name, which must have room for DIRSIZ bytes.
-@@ -753,7 +919,8 @@ namex(char *path, int nameiparent, char *name)
+@@ -753,7 +932,8 @@ namex(char *path, int nameiparent, char *name)
        iunlock(ip);
        return ip;
      }
@@ -4255,12 +4278,29 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..2f68990e7d12cc5decbca2962f2e10e6
        iunlockput(ip);
        return 0;
      }
+diff --git a/src/kernel/fs.h b/src/kernel/fs.h
+index 139dcc9c37a0c1d64e479a3ba26dc9a0cc6273d3..314c40dabdb302b1e57329c05257238722eff557 100644
+--- a/src/kernel/fs.h
++++ b/src/kernel/fs.h
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ // On-disk file system format.
+ // Both the kernel and user programs use this header file.
+ 
+@@ -27,6 +28,7 @@ struct superblock {
+ #define NDIRECT 12
+ #define NINDIRECT (BSIZE / sizeof(uint))
+ #define MAXFILE (NDIRECT + NINDIRECT)
++#define XV6_APPEND (4 * BSIZE) // aligned append unit, no on-disk format change
+ 
+ // On-disk inode structure
+ struct dinode {
 diff --git a/src/kernel/fsreceipt.h b/src/kernel/fsreceipt.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c4ff99802b1d0a4f61398a8b6dff62e028e5069
+index 0000000000000000000000000000000000000000..7f17483be0b3b09fd7f0e8e1db9b2bd256041aaa
 --- /dev/null
 +++ b/src/kernel/fsreceipt.h
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,111 @@
 +// SPDX-License-Identifier: BSD-2-Clause
 +#ifndef XV6_FSRECEIPT_H
 +#define XV6_FSRECEIPT_H
@@ -4314,13 +4354,21 @@ index 0000000000000000000000000000000000000000..2c4ff99802b1d0a4f61398a8b6dff62e
 +};
 +
 +static inline int
++receipt_span(uint64 off, uint64 n)
++{
++  if(!n || off >= MAXFILE * BSIZE)
++    return 0;
++  return n <= BSIZE - off % BSIZE ||
++         (n == XV6_APPEND && off && !(off % XV6_APPEND) && n <= MAXFILE * BSIZE - off);
++}
++
++static inline int
 +valid_receipt(struct receipt *receipt)
 +{
 +  return receipt->magic == RECEIPT_MAGIC &&
 +         (receipt->state == RECEIPT_COMMITTED || receipt->state == RECEIPT_ACKED) &&
 +         SVC_FILE_KEY(receipt->id) && (uint)receipt->id && receipt->inum &&
-+         receipt->offset / BSIZE < MAXFILE &&
-+         receipt->count && receipt->count <= BSIZE - receipt->offset % BSIZE &&
++         receipt_span(receipt->offset, receipt->count) &&
 +         receipt->result == (int)receipt->count;
 +}
 +
@@ -4347,8 +4395,7 @@ index 0000000000000000000000000000000000000000..2c4ff99802b1d0a4f61398a8b6dff62e
 +               uint64 id, uint64 offset, uint64 count)
 +{
 +  if(!valid_table(table) || q->slot >= RECEIPT_SLOTS || !q->inum ||
-+     !SVC_FILE_KEY(id) || !(uint)id || offset / BSIZE >= MAXFILE ||
-+     !count || count > BSIZE - offset % BSIZE)
++     !SVC_FILE_KEY(id) || !(uint)id || !receipt_span(offset, count))
 +    return SVC_RESULT_UNKNOWN;
 +  struct receipt *r = &table->slot[q->slot];
 +  if(r->id == id){
@@ -4367,10 +4414,10 @@ index 0000000000000000000000000000000000000000..2c4ff99802b1d0a4f61398a8b6dff62e
 +#endif
 diff --git a/src/kernel/fswrite.c b/src/kernel/fswrite.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..c65e98ad703378a0faa7a751f487384486232696
+index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1afcf84173
 --- /dev/null
 +++ b/src/kernel/fswrite.c
-@@ -0,0 +1,733 @@
+@@ -0,0 +1,743 @@
 +// Uses the MIT xv6 rev5 redo journal and BUAA HandsoMeOS 41290d3 inode formats. See src/NOTICE.md.
 +#include "types.h"
 +#include "riscv.h"
@@ -4427,7 +4474,8 @@ index 0000000000000000000000000000000000000000..c65e98ad703378a0faa7a751f4873844
 +  int result;
 +};
 +static struct mutation current;
-+static char snapshot[BSIZE];
++_Static_assert(XV6_APPEND <= IPC_KERNEL_MAX, "append exceeds the kernel IPC buffer");
++static char snapshot[XV6_APPEND];
 +
 +void
 +fs_write_init(void)
@@ -4467,14 +4515,14 @@ index 0000000000000000000000000000000000000000..c65e98ad703378a0faa7a751f4873844
 +  }
 +}
 +
-+// The receipt covers one chunk, including growth at the next block.
++// Only full, aligned runs at EOF can use one receipt for several blocks.
 +// Paired submissions apply the tighter no-allocation check below.
 +int
 +fs_write_eligible(struct inode *ip, uint offset, uint count)
 +{
 +  return ip->dev == ROOTDEV && ip->fstype == FS_XV6 && ip->type == T_FILE &&
-+         count && offset <= ip->size && offset / BSIZE < MAXFILE &&
-+         count <= BSIZE - offset % BSIZE;
++         offset <= ip->size && receipt_span(offset, count) &&
++         (count <= BSIZE || offset == ip->size);
 +}
 +
 +// The caller owns the exclusive transaction and the inode lock.
@@ -4545,6 +4593,8 @@ index 0000000000000000000000000000000000000000..c65e98ad703378a0faa7a751f4873844
 +#endif
 +  if(target)
 +    result = store_write(request, snapshot, target);
++  else if(request->count == XV6_APPEND)
++    result = FS_RESELECT; // svcfs found no suitable run, nothing was written.
 +  iunlock(ip);
 +  end_op();
 +  return result;
@@ -4998,11 +5048,16 @@ index 0000000000000000000000000000000000000000..c65e98ad703378a0faa7a751f4873844
 +fs_write_request(struct file *file, uint64 addr, int count)
 +{
 +  char data[BSIZE];
++  if(count <= 0 || (count > BSIZE && count != XV6_APPEND))
++    return -1;
 +  int slot = select_slot(file);
 +  if(slot < 0)
 +    return SVC_RESULT_UNKNOWN;
-+  if(copyin(myproc()->pagetable, data, addr, count) < 0)
-+    return -1;
++  // The writer gate pins the large attachment until the guarded call and
++  // any admitted operation have both stopped. Never put a page on the stack.
++  char *payload = count == XV6_APPEND ? snapshot : data;
++  if(copyin(myproc()->pagetable, payload, addr, count) < 0)
++    return count == XV6_APPEND ? FS_SPLIT : -1;
 +  // A concurrent directory allocation may claim the proposed bit first.
 +  // Retry once with a new ID only after a verified negative ACK. Neither a
 +  // lost reply nor the service's untrusted result can cause a second write.
@@ -5014,12 +5069,14 @@ index 0000000000000000000000000000000000000000..c65e98ad703378a0faa7a751f4873844
 +#ifdef PROJ7_PAIR_WRITES
 +    request->partner = peer = join_next(request);
 +#endif
-+    int result = exchange(request, SVC_FILE_WRITE, peer ? peer : file->ip->inum, data);
++    int result = exchange(request, SVC_FILE_WRITE, peer ? peer : file->ip->inum, payload);
 +    result = finish_write(request, result);
 +    if(result != SVC_NOT_COMMITTED)
 +      return result;
 +    if(request->written != FS_RESELECT)
 +      break;
++    if(count == XV6_APPEND)
++      return FS_SPLIT;
 +  }
 +  return -1;
 +}
@@ -5148,7 +5205,7 @@ index a39bb743f18f2df9269e7c9880dc20432ae3a128..edba281e90f1b8f9b26a572a271c936c
  }
 diff --git a/src/kernel/ipc.c b/src/kernel/ipc.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..dc68dc69239f13e1dd9c72595a37b0b6f22900a3
+index 0000000000000000000000000000000000000000..acb7dd23ddfbe1409c4e0b097f340215098d5449
 --- /dev/null
 +++ b/src/kernel/ipc.c
 @@ -0,0 +1,397 @@
@@ -5304,7 +5361,7 @@ index 0000000000000000000000000000000000000000..dc68dc69239f13e1dd9c72595a37b0b6
 +  own->transferred = 0;
 +  own->data = staging[p - proc];
 +  // Only synchronous kernel sends can exceed the normal slot. The log
-+  // committer owns the immutable batch until call returns. All accesses
++  // committer or root writer pins the batch until return. All accesses
 +  // require a live DELIVERED request under ipclock, including cancellation.
 +  if(size > IPC_DATA_MAX)
 +    own->data = buf;
@@ -7649,7 +7706,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..b62bd6c1dad895636c0138b16c44718a
  vfs_itrunc(struct inode *ip)
  {
 diff --git a/src/kernel/vfs.h b/src/kernel/vfs.h
-index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..dbfbe6bbe972fbbe09370e86daf436e35de43f33 100644
+index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..f179adaf4b5212510749621dd06bed579ccf00c6 100644
 --- a/src/kernel/vfs.h
 +++ b/src/kernel/vfs.h
 @@ -1,4 +1,5 @@
@@ -7658,7 +7715,7 @@ index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..dbfbe6bbe972fbbe09370e86daf436e3
  #ifndef XV6_VFS_H
  #define XV6_VFS_H
  
-@@ -6,7 +7,10 @@
+@@ -6,7 +7,12 @@
  
  struct inode;
  struct mount;
@@ -7667,10 +7724,12 @@ index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..dbfbe6bbe972fbbe09370e86daf436e3
 +// Internal-only. The selected data block or cluster was occupied under the volume
 +// lock and no state was changed. Never infer this result from a reply.
 +#define FS_RESELECT (-4)
++// No part of the aligned append was written. Try individual blocks.
++#define FS_SPLIT (-5)
  
  enum fs_type {
    FS_NONE = 0,
-@@ -26,12 +30,9 @@ enum mount_state {
+@@ -26,12 +32,9 @@ enum mount_state {
  
  // Per-inode operations. Each filesystem backend provides its own table.
  struct inode_ops {
@@ -10037,10 +10096,10 @@ index 0000000000000000000000000000000000000000..6fd47b9ca7643bfbf090066ceb4345c9
 +}
 diff --git a/src/user/svcfs.c b/src/user/svcfs.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..6262e56213ce0d175f5484e6cf44d6b991d8776c
+index 0000000000000000000000000000000000000000..d0dd874c0864ed1c5cd56f861b7647586b2e2e81
 --- /dev/null
 +++ b/src/user/svcfs.c
-@@ -0,0 +1,901 @@
+@@ -0,0 +1,915 @@
 +// Disk layouts and lookup rules from BUAA HandsoMeOS 41290d3 and MIT xv6 rev5. See src/NOTICE.md.
 +#include "kernel/types.h"
 +#include "kernel/fs.h"
@@ -10122,7 +10181,7 @@ index 0000000000000000000000000000000000000000..6262e56213ce0d175f5484e6cf44d6b9
 +// Low word: data block. High word: a new indirect block, only if needed.
 +// xv6 files are dense. Never turn a broken mapping below EOF into growth.
 +static uint64
-+root_target(uint64 inum, uint64 off)
++root_extent(uint64 inum, uint64 off, uint blocks)
 +{
 +  struct dinode *ip = root_inode(inum);
 +  if(!ip || ip->type != T_FILE || off > ip->size || off >= MAXFILE * BSIZE)
@@ -10131,14 +10190,21 @@ index 0000000000000000000000000000000000000000..6262e56213ce0d175f5484e6cf44d6b9
 +  int index = off / BSIZE >= NDIRECT && !ip->addrs[NDIRECT];
 +  int number = root_number(ip->addrs, off / BSIZE);
 +  if(number > 0)
-+    return number;
++    return blocks == 1 ? number : 0;
 +  if(number < 0 || off != size || off % BSIZE || root.size > BPB ||
 +     fs_read_block(root.bmapstart, block.data, ROOTDEV) < 0)
 +    return 0;
-+  uint data = 0;
++  uint data = 0, run = 0;
 +  for(uint b = root.size - root.nblocks; b < root.size; b++){
-+    if(block.data[b / 8] & (1 << (b % 8)))
++    if(block.data[b / 8] & (1 << (b % 8))){
++      run = 0;
 +      continue;
++    }
++    if(blocks > 1){
++      if(++run == blocks + index)
++        return (index ? (uint64)b << 32 : 0) | (b + 1 - run);
++      continue;
++    }
 +    if(!index)
 +      return b;
 +    if(data)
@@ -10146,6 +10212,12 @@ index 0000000000000000000000000000000000000000..6262e56213ce0d175f5484e6cf44d6b9
 +    data = b;
 +  }
 +  return 0;
++}
++
++static uint64
++root_target(uint64 inum, uint64 off)
++{
++  return root_extent(inum, off, 1);
 +}
 +
 +// Consume the inline component before reusing the last two words for the reply.
@@ -10929,7 +11001,8 @@ index 0000000000000000000000000000000000000000..6262e56213ce0d175f5484e6cf44d6b9
 +          request.args[3] = first < FSSIZE && second < FSSIZE ? first | (second << 32) : 0;
 +        } else
 +#endif
-+          request.args[3] = root_target(request.args[3], request.args[1]);
++          request.args[3] = root_extent(request.args[3], request.args[1],
++                                        request.args[2] == XV6_APPEND ? XV6_APPEND / BSIZE : 1);
 +      }
 +      int result = request.op == SVC_FILE_STATUS ? write_status(&request) :
 +                   fs_write_request(&request);
