@@ -1,8 +1,11 @@
 diff --git a/src/Makefile b/src/Makefile
-index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab308483107161e 100644
+index b523e668179ca07f3db21dc15313715c1ea337b7..97cf50c278150d37b10fed2ae1fa209876d9e623 100644
 --- a/src/Makefile
 +++ b/src/Makefile
-@@ -3,6 +3,8 @@ U=user
+@@ -1,8 +1,11 @@
++# Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ K=kernel
+ U=user
  ARCH ?= riscv
  
  COMMON_OBJS = \
@@ -11,7 +14,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
    $K/console.o \
    $K/printf.o \
    $K/uart.o \
-@@ -12,6 +14,10 @@ COMMON_OBJS = \
+@@ -12,6 +15,10 @@ COMMON_OBJS = \
    $K/main.o \
    $K/syscall.o \
    $K/sysproc.o \
@@ -22,7 +25,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
    $K/bio.o \
    $K/block.o \
    $K/fs.o \
-@@ -21,6 +27,7 @@ COMMON_OBJS = \
+@@ -21,6 +28,7 @@ COMMON_OBJS = \
    $K/log.o \
    $K/sleeplock.o \
    $K/file.o \
@@ -30,7 +33,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
    $K/pipe.o \
    $K/exec.o \
    $K/sysfile.o
-@@ -36,11 +43,10 @@ ARCH_OBJS = \
+@@ -36,11 +44,10 @@ ARCH_OBJS = \
    $K/trap.o \
    $K/kernelvec.o \
    $K/hal.o \
@@ -44,7 +47,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
  ARCH_ASFLAGS =
  QEMU = qemu-system-riscv64
  else ifeq ($(ARCH),loongarch)
-@@ -58,11 +64,10 @@ ARCH_OBJS = \
+@@ -58,11 +65,10 @@ ARCH_OBJS = \
    $K/arch/loongarch/hal.o \
    $K/arch/loongarch/apic.o \
    $K/arch/loongarch/extioi.o \
@@ -58,7 +61,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
  ARCH_ASFLAGS = -DARCH_LOONGARCH -I$K -I$K/arch/loongarch -march=loongarch64 -mabi=lp64s
  QEMU = qemu-system-loongarch64
  else
-@@ -155,6 +160,41 @@ endif
+@@ -155,6 +161,41 @@ endif
  
  LDFLAGS = -z max-page-size=4096
  
@@ -100,7 +103,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
  $K/kernel: $(OBJS) $(KERNEL_LD)
  	$(LD) $(LDFLAGS) -T $(KERNEL_LD) -o $K/kernel $(OBJS) 
  	$(OBJDUMP) -S $K/kernel > $K/kernel.asm
-@@ -170,6 +210,10 @@ ULIB = $U/ulib.o $U/usys.o $U/printf.o $U/umalloc.o
+@@ -170,6 +211,10 @@ ULIB = $U/ulib.o $U/usys.o $U/printf.o $U/umalloc.o
  
  $(ULIB): $(ARCH_STAMP)
  
@@ -111,7 +114,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
  _%: %.o $(ULIB) $(USER_LD)
  	$(LD) $(LDFLAGS) -T $(USER_LD) -o $@ $< $(ULIB)
  	$(OBJDUMP) -S $@ > $*.asm
-@@ -181,6 +225,15 @@ $U/usys.S : $U/usys.pl
+@@ -181,6 +226,15 @@ $U/usys.S : $U/usys.pl
  $U/usys.o : $U/usys.S
  	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
  
@@ -127,7 +130,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
  $U/_forktest: $U/forktest.o $(ULIB)
  	# forktest has less library code linked in - needs to be small
  	# in order to be able to max out the proc table.
-@@ -190,7 +243,7 @@ $U/_forktest: $U/forktest.o $(ULIB)
+@@ -190,7 +244,7 @@ $U/_forktest: $U/forktest.o $(ULIB)
  mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
  	gcc -I. -o mkfs/mkfs mkfs/mkfs.c
  
@@ -136,7 +139,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
  	gcc -Wall -Werror -O -o mkfs/mkfat32 mkfs/mkfat32.c
  
  # Prevent deletion of intermediate files, e.g. cat.o, after first build, so
-@@ -200,11 +253,19 @@ mkfs/mkfat32: mkfs/mkfat32.c
+@@ -200,11 +254,19 @@ mkfs/mkfat32: mkfs/mkfat32.c
  .PRECIOUS: %.o
  
  UPROGS=\
@@ -156,7 +159,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
  	$U/_kill\
  	$U/_ln\
  	$U/_ls\
-@@ -269,14 +330,14 @@ clean:
+@@ -269,14 +331,14 @@ clean:
  	rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
  	*/*.o */*/*.o */*/*/*.o */*.d */*/*.d */*/*/*.d \
  	*/*.asm */*/*.asm */*/*/*.asm */*.sym */*/*.sym */*/*/*.sym \
@@ -174,11 +177,30 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..1c14e3f59e8414e9d9d7ec352ab30848
  
  # try to generate a unique GDB port
  GDBPORT = $(shell expr `id -u` % 5000 + 25000)
+diff --git a/src/NOTICE.md b/src/NOTICE.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ecb3b00a96464a1dbacf96a057a38bef2ef2f6c
+--- /dev/null
++++ b/src/NOTICE.md
+@@ -0,0 +1,8 @@
++# 代码来源
++
++本目录以[北航颜值爆表队的 HandsoMeOS](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/tree/41290d31543e3e092c146d0bfd266f3ea16b30ce)为基线。该版本已含双架构、VFS、HAL、三种文件系统、各自的初始镜像和测试。本项目对这些源码的修改见[可应用的差异文件](../submit/proj7-final/source.diff)。文件头的短提交号均指该固定上游版本。
++
++- MIT xv6 的原始代码来自 [xv6-riscv rev5](https://github.com/mit-pdos/xv6-riscv/releases/tag/xv6-riscv-rev5)，保留 [MIT 许可证及作者声明](LICENSE)。
++- `kernel/arch/loongarch` 由北航项目在 [xv6-loongarch-exp](https://github.com/SKT-CPUOS/xv6-loongarch-exp) 基础上移植和修改。VFS、HAL、ext2、FAT32、镜像工具等北航增量见[根目录许可证](../LICENSE)与[北航来源表](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/blob/41290d31543e3e092c146d0bfd266f3ea16b30ce/docs/contest/compliance.md)。
++- `user/test1.c`、`user/test2.c`、`tests/hello.c` 和 `tests/cmds.sh` 随基线引入，来自 [xv6-extend-vfs 的固定版本](https://github.com/yanjun-wen/xv6-extend-vfs/tree/21a6ac6805e3f7309da5576423eb4feb0efc8566/tests)。保留[版本与处理记录](../tests/VFS_TESTS_PIN.txt)及[上游 GPL 第三版文本](../LICENSES/GPL-3.0.txt)。这四个文件和 `user/usertests.c` 保持基线字节，避免改变评测输入。
++- `user/svcfs.c` 与 `kernel/fat32name.h` 继承三卷格式与名称语义。`user/svcblock.c` 和 `user/svcconsole.c` 继承原有设备协议与控制台行为。新增的服务装载、IPC、服务代理、换代恢复和写入收据在这些基础上实现。详见[来源清单](../docs/contest/compliance.md)与[AI 使用记录](../docs/contest/ai_usage.md)。
 diff --git a/src/kernel/arch/loongarch/apic.c b/src/kernel/arch/loongarch/apic.c
-index ef393db54930138b4d44a07f244b07580f9dfa4e..3ee6b3d6321a89ea8172120971b1acc67eaf9e27 100644
+index ef393db54930138b4d44a07f244b07580f9dfa4e..2fc967eb17b8e6e287ecc8e53f8f07841664e209 100644
 --- a/src/kernel/arch/loongarch/apic.c
 +++ b/src/kernel/arch/loongarch/apic.c
-@@ -31,3 +31,17 @@ apic_complete(uint64 irq)
+@@ -1,3 +1,4 @@
++// Based on the BUAA HandsoMeOS 41290d3 port derived from xv6-loongarch-exp. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -31,3 +32,17 @@ apic_complete(uint64 irq)
  {
    *(volatile uint64*)(LS7A_INT_CLEAR_REG) = (irq);
  }
@@ -197,10 +219,15 @@ index ef393db54930138b4d44a07f244b07580f9dfa4e..3ee6b3d6321a89ea8172120971b1acc6
 +  *(volatile uint64*)(LS7A_INT_MASK_REG) = m & ~irq;
 +}
 diff --git a/src/kernel/arch/loongarch/extioi.c b/src/kernel/arch/loongarch/extioi.c
-index 8534b995716471583d6289207e3915edf83a9d34..19de1e8c034704d5fb744fd1138030d0b6dd072d 100644
+index 8534b995716471583d6289207e3915edf83a9d34..4d070f4564239d125eb20f602a549e11cf5f73e4 100644
 --- a/src/kernel/arch/loongarch/extioi.c
 +++ b/src/kernel/arch/loongarch/extioi.c
-@@ -32,3 +32,15 @@ void extioi_complete(uint64 irq)
+@@ -1,3 +1,4 @@
++// Based on the BUAA HandsoMeOS 41290d3 port derived from xv6-loongarch-exp. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -32,3 +33,15 @@ void extioi_complete(uint64 irq)
  {
      iocsr_writeq(irq, LOONGARCH_IOCSR_EXTIOI_ISR_BASE);
  }
@@ -217,10 +244,15 @@ index 8534b995716471583d6289207e3915edf83a9d34..19de1e8c034704d5fb744fd1138030d0
 +    iocsr_writeq(en | irq, LOONGARCH_IOCSR_EXTIOI_EN_BASE);
 +}
 diff --git a/src/kernel/arch/loongarch/hal.c b/src/kernel/arch/loongarch/hal.c
-index 36b9abaff2756aa8aafdad434c80872b5947f7f0..7a8b897fb3846d3124f0740c04e1bad886c1a6ae 100644
+index 36b9abaff2756aa8aafdad434c80872b5947f7f0..4e03b932ed1d9605086e330af095610a03b6dea8 100644
 --- a/src/kernel/arch/loongarch/hal.c
 +++ b/src/kernel/arch/loongarch/hal.c
-@@ -39,14 +39,38 @@ hal_irq_complete(int irq)
+@@ -1,3 +1,4 @@
++// Based on the BUAA HandsoMeOS 41290d3 port derived from xv6-loongarch-exp. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -39,14 +40,38 @@ hal_irq_complete(int irq)
    extioi_complete(irq);
  }
  
@@ -260,10 +292,15 @@ index 36b9abaff2756aa8aafdad434c80872b5947f7f0..7a8b897fb3846d3124f0740c04e1bad8
 +#endif
  }
 diff --git a/src/kernel/arch/loongarch/trap.c b/src/kernel/arch/loongarch/trap.c
-index 290ab397603e158c50919cfc75612f1e5de231f5..be6f4bfaa08eebf0c2856709d44aca65bc6987f5 100644
+index 290ab397603e158c50919cfc75612f1e5de231f5..08665a26e49d577d65ceda9b79c833f5a316b310 100644
 --- a/src/kernel/arch/loongarch/trap.c
 +++ b/src/kernel/arch/loongarch/trap.c
-@@ -5,6 +5,7 @@
+@@ -1,3 +1,4 @@
++// Based on the BUAA HandsoMeOS 41290d3 port derived from xv6-loongarch-exp. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -5,6 +6,7 @@
  #include "spinlock.h"
  #include "proc.h"
  #include "defs.h"
@@ -271,7 +308,7 @@ index 290ab397603e158c50919cfc75612f1e5de231f5..be6f4bfaa08eebf0c2856709d44aca65
  
  struct spinlock tickslock;
  uint ticks;
-@@ -49,6 +50,11 @@ void
+@@ -49,6 +51,11 @@ void
  trapinit(void)
  {
    initlock(&tickslock, "time");
@@ -283,7 +320,7 @@ index 290ab397603e158c50919cfc75612f1e5de231f5..be6f4bfaa08eebf0c2856709d44aca65
    uint32 ecfg = ( 0U << CSR_ECFG_VS_SHIFT ) | HWI_VEC | TI_VEC;
    uint64 tcfg = 0x1000000UL | CSR_TCFG_EN | CSR_TCFG_PER;
    w_csr_ecfg(ecfg);
-@@ -59,11 +65,6 @@ trapinit(void)
+@@ -59,11 +66,6 @@ trapinit(void)
    intr_on();
  }
  
@@ -295,7 +332,16 @@ index 290ab397603e158c50919cfc75612f1e5de231f5..be6f4bfaa08eebf0c2856709d44aca65
  void
  usertrap(void)
  {
-@@ -186,10 +187,27 @@ devintr()
+@@ -91,6 +93,8 @@ usertrap(void)
+ 
+     syscall();
+   } else if((which_dev = devintr()) != 0){
++    if(which_dev == 2)
++      svc_user_tick(p);
+   } else if(la_page_fault(ecode, &read) &&
+             vmfault(p->pagetable, r_csr_badv(), read) != 0){
+   } else {
+@@ -186,10 +190,27 @@ devintr()
    if(estat & ecfg & HWI_VEC) {
      uint64 irq = hal_irq_claim();
      if(irq & (1UL << UART0_IRQ)){
@@ -325,7 +371,7 @@ index 290ab397603e158c50919cfc75612f1e5de231f5..be6f4bfaa08eebf0c2856709d44aca65
        // With legacy INTx signalling, a completion that arrives while
        // the previous one is being acknowledged can be swallowed by
        // the APIC/EXTIOI chain (the line never drops, so nothing new
-@@ -200,6 +218,7 @@ devintr()
+@@ -200,6 +221,7 @@ devintr()
          virtio_disk_intr();
          hal_irq_complete(1UL << VIRTIO0_IRQ);
        } while(virtio_disk_pending());
@@ -333,7 +379,7 @@ index 290ab397603e158c50919cfc75612f1e5de231f5..be6f4bfaa08eebf0c2856709d44aca65
      } else if(irq){
         printf("unexpected interrupt irq=0x%lx\n", irq);
         hal_irq_complete(irq);
-@@ -210,8 +229,14 @@ devintr()
+@@ -210,8 +232,14 @@ devintr()
      if(cpuid() == 0){
        clockintr();
        // Backstop for lost virtio completion interrupts: the timer
@@ -350,10 +396,15 @@ index 290ab397603e158c50919cfc75612f1e5de231f5..be6f4bfaa08eebf0c2856709d44aca65
  
      w_csr_ticlr(r_csr_ticlr() | CSR_TICLR_CLR);
 diff --git a/src/kernel/arch/loongarch/virtio_pci.c b/src/kernel/arch/loongarch/virtio_pci.c
-index f372c7813a3565975d6a308cf414ed7e5f0a4453..ab402126e34f155eabee2adbf8007031e025e018 100644
+index f372c7813a3565975d6a308cf414ed7e5f0a4453..3e0ff3625c3c2b06169e421fd15324af1df438d9 100644
 --- a/src/kernel/arch/loongarch/virtio_pci.c
 +++ b/src/kernel/arch/loongarch/virtio_pci.c
-@@ -49,6 +49,7 @@ static uint32 notify_off_multiplier;
+@@ -1,3 +1,4 @@
++// Based on the BUAA HandsoMeOS 41290d3 port derived from xv6-loongarch-exp. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -49,6 +50,7 @@ static uint32 notify_off_multiplier;
  
  static uint busno, devno, funcno;
  static uint64 bar_addr[6];
@@ -361,7 +412,7 @@ index f372c7813a3565975d6a308cf414ed7e5f0a4453..ab402126e34f155eabee2adbf8007031
  static uint64 next_mmio = PCI_MMIO_BASE & ~DMWIN_MASK;
  
  static uint64
-@@ -140,6 +141,7 @@ alloc_bars(uint bus, uint dev, uint func)
+@@ -140,6 +142,7 @@ alloc_bars(uint bus, uint dev, uint func)
        pci_write32(bus, dev, func, off, (uint32)addr);
        pci_write32(bus, dev, func, off + 4, (uint32)(addr >> 32));
        bar_addr[i] = addr | DMWIN_MASK;
@@ -369,7 +420,7 @@ index f372c7813a3565975d6a308cf414ed7e5f0a4453..ab402126e34f155eabee2adbf8007031
        i++;
      } else {
        mask = low & ~0xf;
-@@ -147,6 +149,7 @@ alloc_bars(uint bus, uint dev, uint func)
+@@ -147,6 +150,7 @@ alloc_bars(uint bus, uint dev, uint func)
        addr = alloc_mmio(size);
        pci_write32(bus, dev, func, off, (uint32)addr);
        bar_addr[i] = addr | DMWIN_MASK;
@@ -377,7 +428,7 @@ index f372c7813a3565975d6a308cf414ed7e5f0a4453..ab402126e34f155eabee2adbf8007031
      }
    }
  }
-@@ -216,6 +219,43 @@ virtio_pci_init(void)
+@@ -216,6 +220,43 @@ virtio_pci_init(void)
                PCI_COMMAND_IO | PCI_COMMAND_MEMORY | PCI_COMMAND_MASTER);
  }
  
@@ -422,10 +473,15 @@ index f372c7813a3565975d6a308cf414ed7e5f0a4453..ab402126e34f155eabee2adbf8007031
  virtio_pci_get_status(void)
  {
 diff --git a/src/kernel/arch/loongarch/vm.c b/src/kernel/arch/loongarch/vm.c
-index 12753c4b8b193225a20b77b3b6a7a41d53ea2d5d..b420d54fae55d527ee4ed201fd12b561e221e4fd 100644
+index 12753c4b8b193225a20b77b3b6a7a41d53ea2d5d..f0392c43e185a93344be3b2323ec0c8e2e8fca66 100644
 --- a/src/kernel/arch/loongarch/vm.c
 +++ b/src/kernel/arch/loongarch/vm.c
-@@ -8,6 +8,8 @@
+@@ -1,3 +1,4 @@
++// Based on the BUAA HandsoMeOS 41290d3 port derived from xv6-loongarch-exp. See src/NOTICE.md.
+ #include "param.h"
+ #include "types.h"
+ #include "memlayout.h"
+@@ -8,6 +9,8 @@
  #include "fs.h"
  #include "proc.h"
  
@@ -434,7 +490,7 @@ index 12753c4b8b193225a20b77b3b6a7a41d53ea2d5d..b420d54fae55d527ee4ed201fd12b561
  void
  tlbinit(void)
  {
-@@ -20,22 +22,17 @@ tlbinit(void)
+@@ -20,22 +23,17 @@ tlbinit(void)
  void
  kvminit(void)
  {
@@ -463,7 +519,7 @@ index 12753c4b8b193225a20b77b3b6a7a41d53ea2d5d..b420d54fae55d527ee4ed201fd12b561
    tlbinit();
  }
  
-@@ -99,7 +96,7 @@ ismapped(pagetable_t pagetable, uint64 va)
+@@ -99,7 +97,7 @@ ismapped(pagetable_t pagetable, uint64 va)
  }
  
  int
@@ -474,10 +530,11 @@ index 12753c4b8b193225a20b77b3b6a7a41d53ea2d5d..b420d54fae55d527ee4ed201fd12b561
    pte_t *pte;
 diff --git a/src/kernel/blkproxy.c b/src/kernel/blkproxy.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..b5108ca33b03f6732627f3ee9dd3f08e13d3810f
+index 0000000000000000000000000000000000000000..6c345da74b3ac9d86c8d98ec5480f1f3f4222d56
 --- /dev/null
 +++ b/src/kernel/blkproxy.c
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,99 @@
++// Uses the three-volume layout of BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 +#include "types.h"
 +#include "param.h"
 +#include "riscv.h"
@@ -577,10 +634,16 @@ index 0000000000000000000000000000000000000000..b5108ca33b03f6732627f3ee9dd3f08e
 +  transfer(dev, blockno, data, count, SVC_BLOCK_WRITE);
 +}
 diff --git a/src/kernel/block.c b/src/kernel/block.c
-index 24bfe3a674d565508a4fcfe2811e19bbbb32ade3..ffb3efcb9ad93c88626121964822fe7bd8caf816 100644
+index 24bfe3a674d565508a4fcfe2811e19bbbb32ade3..fb053fdf67c6cbca6a6161be4d33165fdb65c1ad 100644
 --- a/src/kernel/block.c
 +++ b/src/kernel/block.c
-@@ -6,6 +6,35 @@
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: BSD-2-Clause
++// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "riscv.h"
+ #include "defs.h"
+@@ -6,6 +7,35 @@
  #include "sleeplock.h"
  #include "fs.h"
  #include "buf.h"
@@ -617,10 +680,15 @@ index 24bfe3a674d565508a4fcfe2811e19bbbb32ade3..ffb3efcb9ad93c88626121964822fe7b
  static uint
  block_min(uint a, uint b)
 diff --git a/src/kernel/console.c b/src/kernel/console.c
-index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..5755d0313e683b82fceb1c302fa86ffb4157c9e6 100644
+index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..a5da2197ca3b1fb61cc1a60dfcec0d429b26b664 100644
 --- a/src/kernel/console.c
 +++ b/src/kernel/console.c
-@@ -21,10 +21,77 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ //
+ // Console input and output, to the uart.
+ // Reads are line at a time.
+@@ -21,10 +22,77 @@
  #include "riscv.h"
  #include "defs.h"
  #include "proc.h"
@@ -698,7 +766,7 @@ index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..5755d0313e683b82fceb1c302fa86ffb
  //
  // send one character to the uart.
  // called by printf(), and to echo input characters,
-@@ -35,9 +102,9 @@ consputc(int c)
+@@ -35,9 +103,9 @@ consputc(int c)
  {
    if(c == BACKSPACE){
      // if the user typed backspace, overwrite with a space.
@@ -710,7 +778,7 @@ index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..5755d0313e683b82fceb1c302fa86ffb
    }
  }
  
-@@ -58,7 +125,8 @@ struct {
+@@ -58,7 +126,8 @@ struct {
  int
  consolewrite(int user_src, uint64 src, int n)
  {
@@ -720,7 +788,7 @@ index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..5755d0313e683b82fceb1c302fa86ffb
    int i = 0;
  
    while(i < n){
-@@ -67,10 +135,21 @@ consolewrite(int user_src, uint64 src, int n)
+@@ -67,10 +136,21 @@ consolewrite(int user_src, uint64 src, int n)
        nn = n - i;
      if(either_copyin(buf, user_src, src+i, nn) == -1)
        break;
@@ -743,7 +811,7 @@ index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..5755d0313e683b82fceb1c302fa86ffb
    return i;
  }
  
-@@ -182,10 +261,94 @@ consoleintr(int c)
+@@ -182,10 +262,94 @@ consoleintr(int c)
    release(&cons.lock);
  }
  
@@ -839,10 +907,15 @@ index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..5755d0313e683b82fceb1c302fa86ffb
    uartinit();
  
 diff --git a/src/kernel/defs.h b/src/kernel/defs.h
-index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f28f008548 100644
+index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..3043d62e6e23df48682bdeda8d1a086362a67311 100644
 --- a/src/kernel/defs.h
 +++ b/src/kernel/defs.h
-@@ -9,6 +9,7 @@ struct spinlock;
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ struct buf;
+ struct context;
+ struct file;
+@@ -9,6 +10,7 @@ struct spinlock;
  struct sleeplock;
  struct stat;
  struct superblock;
@@ -850,7 +923,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  
  // bio.c
  void            binit(void);
-@@ -18,6 +19,22 @@ void            bwrite(struct buf*);
+@@ -18,6 +20,22 @@ void            bwrite(struct buf*);
  void            bpin(struct buf*);
  void            bunpin(struct buf*);
  
@@ -873,7 +946,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  // block.c
  int             block_read_bytes(uint, uint, uchar*, uint);
  int             block_write_bytes(uint, uint, uchar*, uint);
-@@ -29,13 +46,39 @@ void            hal_intr_init(void);
+@@ -29,13 +47,39 @@ void            hal_intr_init(void);
  void            hal_intr_inithart(void);
  int             hal_irq_claim(void);
  void            hal_irq_complete(int);
@@ -913,7 +986,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  
  // console.c
  void            consoleinit(void);
-@@ -46,19 +89,28 @@ void            consputc(int);
+@@ -46,19 +90,28 @@ void            consputc(int);
  int             kexec(char*, char**);
  
  // file.c
@@ -944,7 +1017,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  struct inode*   iget(uint, uint);
  struct inode*   idup(struct inode*);
  void            iinit();
-@@ -69,9 +121,11 @@ void            iunlockput(struct inode*);
+@@ -69,9 +122,11 @@ void            iunlockput(struct inode*);
  void            iupdate(struct inode*);
  int             namecmp(const char*, const char*);
  struct inode*   namei(char*);
@@ -956,7 +1029,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  int             writei(struct inode*, int, uint64, uint, uint);
  void            itrunc(struct inode*);
  void            ireclaim(int);
-@@ -85,20 +139,47 @@ int             vfs_umount(char*);
+@@ -85,20 +140,48 @@ int             vfs_umount(char*);
  struct mount*   vfs_mountpoint(struct inode*);
  struct inode*   vfs_mounted_root(struct inode*);
  struct inode*   vfs_lookup(struct inode*, char*);
@@ -1000,6 +1073,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
 +void            svc_wait_boot(void);
 +void            svc_exit(struct proc *);
 +int             svc_allows(struct proc *, int);
++void            svc_user_tick(struct proc *);
 +int             svc_lookup(int);
 +int             svc_wait_ready(int);
 +int             svc_wait_ready_kernel(int);
@@ -1008,7 +1082,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  // kalloc.c
  void*           kalloc(void);
  void            kfree(void *);
-@@ -108,6 +189,7 @@ void            kinit(void);
+@@ -108,6 +191,7 @@ void            kinit(void);
  void            initlog(int, struct superblock*);
  void            log_write(struct buf*);
  void            begin_op(void);
@@ -1016,7 +1090,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  void            end_op(void);
  
  // pipe.c
-@@ -122,6 +204,9 @@ void            panic(char*) __attribute__((noreturn));
+@@ -122,6 +206,9 @@ void            panic(char*) __attribute__((noreturn));
  void            printfinit(void);
  
  // proc.c
@@ -1026,7 +1100,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  int             cpuid(void);
  void            kexit(int);
  int             kfork(void);
-@@ -138,6 +223,7 @@ void            procinit(void);
+@@ -138,6 +225,7 @@ void            procinit(void);
  void            scheduler(void) __attribute__((noreturn));
  void            sched(void);
  void            sleep(void*, struct spinlock*);
@@ -1034,7 +1108,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  void            userinit(void);
  int             kwait(uint64);
  void            wakeup(void*);
-@@ -190,7 +276,6 @@ void            prepare_return(void);
+@@ -190,7 +278,6 @@ void            prepare_return(void);
  // uart.c
  void            uartinit(void);
  void            uartintr(void);
@@ -1042,7 +1116,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  void            uartputc_sync(int);
  int             uartgetc(void);
  
-@@ -198,7 +283,7 @@ int             uartgetc(void);
+@@ -198,7 +285,7 @@ int             uartgetc(void);
  void            kvminit(void);
  void            kvminithart(void);
  void            kvmmap(pagetable_t, uint64, uint64, uint64, int);
@@ -1051,7 +1125,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..f0761080b34b3c7ed65ee2cb468e14f2
  pagetable_t     uvmcreate(void);
  uint64          uvmalloc(pagetable_t, uint64, uint64, int);
  uint64          uvmdealloc(pagetable_t, uint64, uint64);
-@@ -219,6 +304,8 @@ void            plicinit(void);
+@@ -219,6 +306,8 @@ void            plicinit(void);
  void            plicinithart(void);
  int             plic_claim(void);
  void            plic_complete(int);
@@ -1538,10 +1612,15 @@ index 0000000000000000000000000000000000000000..798c314eca0689c6018d31a8ee2205cf
 +
 +#endif
 diff --git a/src/kernel/exec.c b/src/kernel/exec.c
-index 56c404d661d314da8c5bcac35116fd6e6af4032d..f8d2fba631efa638865b339fba46382edcad5d0f 100644
+index 56c404d661d314da8c5bcac35116fd6e6af4032d..2a7f423991b02b9c50b560c3850ff6db7cf2793f 100644
 --- a/src/kernel/exec.c
 +++ b/src/kernel/exec.c
-@@ -35,6 +35,9 @@ kexec(char *path, char **argv)
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -35,6 +36,9 @@ kexec(char *path, char **argv)
    pagetable_t pagetable = 0, oldpagetable;
    struct proc *p = myproc();
  
@@ -1551,7 +1630,7 @@ index 56c404d661d314da8c5bcac35116fd6e6af4032d..f8d2fba631efa638865b339fba46382e
    begin_op();
  
    // Open the executable file.
-@@ -57,12 +60,13 @@ kexec(char *path, char **argv)
+@@ -57,12 +61,13 @@ kexec(char *path, char **argv)
    }
    if(ip == 0){
      end_op();
@@ -1566,7 +1645,7 @@ index 56c404d661d314da8c5bcac35116fd6e6af4032d..f8d2fba631efa638865b339fba46382e
      goto bad;
  
    // Is this really an ELF file?
-@@ -74,7 +78,7 @@ kexec(char *path, char **argv)
+@@ -74,7 +79,7 @@ kexec(char *path, char **argv)
  
    // Load program into memory.
    for(i=0, off=elf.phoff; i<elf.phnum; i++, off+=sizeof(ph)){
@@ -1575,7 +1654,7 @@ index 56c404d661d314da8c5bcac35116fd6e6af4032d..f8d2fba631efa638865b339fba46382e
        goto bad;
      if(ph.type != ELF_PROG_LOAD)
        continue;
-@@ -93,6 +97,7 @@ kexec(char *path, char **argv)
+@@ -93,6 +98,7 @@ kexec(char *path, char **argv)
    }
    iunlockput(ip);
    end_op();
@@ -1583,7 +1662,7 @@ index 56c404d661d314da8c5bcac35116fd6e6af4032d..f8d2fba631efa638865b339fba46382e
    ip = 0;
  
    p = myproc();
-@@ -164,6 +169,7 @@ kexec(char *path, char **argv)
+@@ -164,6 +170,7 @@ kexec(char *path, char **argv)
    if(ip){
      iunlockput(ip);
      end_op();
@@ -1591,7 +1670,7 @@ index 56c404d661d314da8c5bcac35116fd6e6af4032d..f8d2fba631efa638865b339fba46382e
    }
    return -1;
  }
-@@ -189,7 +195,7 @@ loadseg(pagetable_t pagetable, uint64 va, struct inode *ip, uint offset, uint sz
+@@ -189,7 +196,7 @@ loadseg(pagetable_t pagetable, uint64 va, struct inode *ip, uint offset, uint sz
  #ifdef ARCH_LOONGARCH
      pa |= DMWIN_MASK;
  #endif
@@ -1601,10 +1680,16 @@ index 56c404d661d314da8c5bcac35116fd6e6af4032d..f8d2fba631efa638865b339fba46382e
    }
    
 diff --git a/src/kernel/ext2.c b/src/kernel/ext2.c
-index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7fa681a4e 100644
+index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322eab028cf 100644
 --- a/src/kernel/ext2.c
 +++ b/src/kernel/ext2.c
-@@ -10,6 +10,7 @@
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: BSD-2-Clause
++// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "riscv.h"
+ #include "defs.h"
+@@ -10,6 +11,7 @@
  #include "buf.h"
  #include "file.h"
  #include "vfs.h"
@@ -1612,7 +1697,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  
  #define EXT2_SUPER_OFFSET 1024
  #define EXT2_SUPER_MAGIC  0xEF53
-@@ -61,6 +62,7 @@ struct ext2_group_desc {
+@@ -61,6 +63,7 @@ struct ext2_group_desc {
    uint bg_inode_table;
    ushort bg_free_blocks_count;
    ushort bg_free_inodes_count;
@@ -1620,7 +1705,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  } __attribute__((packed));
  
  struct ext2_dinode {
-@@ -354,45 +356,64 @@ ext2_clear_bit(uchar *buf, uint bit)
+@@ -354,45 +357,64 @@ ext2_clear_bit(uchar *buf, uint bit)
    buf[bit / 8] &= ~(1 << (bit % 8));
  }
  
@@ -1717,7 +1802,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  }
  
  static void
-@@ -420,47 +441,37 @@ ext2_free_block(struct ext2_fs *fs, uint blockno)
+@@ -420,47 +442,37 @@ ext2_free_block(struct ext2_fs *fs, uint blockno)
    releasesleep(&fs->lock);
  }
  
@@ -1787,7 +1872,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  {
    struct buf *bp;
    uchar *bitmap;
-@@ -478,6 +489,8 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
+@@ -478,6 +490,8 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
      bwrite(bp);
      fs->sb.s_free_inodes_count++;
      fs->gd.bg_free_inodes_count++;
@@ -1796,7 +1881,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
      ext2_write_super(fs);
      ext2_write_group(fs);
    }
-@@ -488,104 +501,87 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
+@@ -488,104 +502,87 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
    releasesleep(&fs->lock);
  }
  
@@ -1970,7 +2055,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  }
  
  static struct inode*
-@@ -605,7 +601,7 @@ ext2_lookup(struct inode *dp, char *name)
+@@ -605,7 +602,7 @@ ext2_lookup(struct inode *dp, char *name)
    // an exact short match always wins.
    alias = 0;
    for(off = 0; off < dp->size; off += fs->block_size){
@@ -1979,7 +2064,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
      if(bno == 0)
        continue;
      if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
-@@ -634,42 +630,36 @@ ext2_lookup(struct inode *dp, char *name)
+@@ -634,42 +631,36 @@ ext2_lookup(struct inode *dp, char *name)
    return 0;
  }
  
@@ -2049,7 +2134,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  }
  
  static int
-@@ -683,36 +673,6 @@ ext2_remove_dirent(struct ext2_fs *fs, uint entry_off)
+@@ -683,36 +674,6 @@ ext2_remove_dirent(struct ext2_fs *fs, uint entry_off)
    return block_write_bytes(fs->dev, entry_off, (uchar*)&de, 8) == 8 ? 0 : -1;
  }
  
@@ -2086,7 +2171,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  static int
  ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
  {
-@@ -728,7 +688,7 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
+@@ -728,7 +689,7 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
    need = ext2_align4(8 + namelen);
  
    for(off = 0; off < dp->size; off += fs->block_size){
@@ -2095,7 +2180,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
      if(bno == 0)
        continue;
      bp = bread(fs->dev, bno);
-@@ -772,9 +732,10 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
+@@ -772,9 +733,10 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
        return -1;
    }
  
@@ -2108,7 +2193,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
    bp = bread(fs->dev, bno);
    memset(bp->data, 0, BSIZE);
    de = (struct ext2_dirent*)bp->data;
-@@ -821,20 +782,16 @@ ext2_init_dir(struct ext2_fs *fs, uint inum, uint parent, uint bno)
+@@ -821,20 +783,16 @@ ext2_init_dir(struct ext2_fs *fs, uint inum, uint parent, uint bno)
  }
  
  static struct inode*
@@ -2132,7 +2217,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
      return 0;
  
    memset(&di, 0, sizeof(di));
-@@ -842,14 +799,13 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -842,14 +800,13 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
    di.i_links_count = type == T_DIR ? 2 : 1;
  
    if(type == T_DIR){
@@ -2150,7 +2235,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
        return 0;
      }
      di.i_size = fs->block_size;
-@@ -860,7 +816,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -860,7 +817,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
    if(ext2_write_dinode(fs, inum, &di) < 0){
      if(type == T_DIR)
        ext2_free_block(fs, bno);
@@ -2159,7 +2244,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
      return 0;
    }
  
-@@ -868,7 +824,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -868,7 +825,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
                    type == T_DIR ? EXT2_FT_DIR : EXT2_FT_REG_FILE) < 0){
      if(type == T_DIR)
        ext2_free_block(fs, bno);
@@ -2168,7 +2253,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
      return 0;
    }
  
-@@ -884,19 +840,13 @@ static int
+@@ -884,19 +841,13 @@ static int
  ext2_unlink(struct inode *dp, char *name)
  {
    struct ext2_fs *fs = (struct ext2_fs*)dp->mnt->fs_private;
@@ -2190,7 +2275,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
      iunlockput(ip);
      return -1;
    }
-@@ -930,7 +880,7 @@ ext2_unlink(struct inode *dp, char *name)
+@@ -930,7 +881,7 @@ ext2_unlink(struct inode *dp, char *name)
  static int
  ext2_link(struct inode *ip, struct inode *dp, char *name)
  {
@@ -2199,7 +2284,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  
    if(ip->type != T_FILE || dp->type != T_DIR)
      return -1;
-@@ -945,8 +895,9 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
+@@ -945,8 +896,9 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
    iunlock(ip);
  
    ilock(dp);
@@ -2211,7 +2296,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
      iunlock(dp);
      ilock(ip);
      ip->nlink--;
-@@ -954,6 +905,7 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
+@@ -954,6 +906,7 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
      iunlock(ip);
      return -1;
    }
@@ -2219,7 +2304,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
    if(ext2_dir_add(dp, name, ip->inum, EXT2_FT_REG_FILE) < 0){
      iunlock(dp);
      ilock(ip);
-@@ -967,110 +919,48 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
+@@ -967,110 +920,48 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
    return 0;
  }
  
@@ -2365,7 +2450,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  }
  
  static void
-@@ -1129,7 +1019,7 @@ ext2_itrunc(struct inode *ip)
+@@ -1129,7 +1020,7 @@ ext2_itrunc(struct inode *ip)
    // iput() after the last close of an unlinked file) also releases
    // the inode itself; O_TRUNC on a linked file keeps it.
    if(ip->nlink == 0)
@@ -2374,7 +2459,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
  }
  
  static int
-@@ -1194,9 +1084,6 @@ ext2_unmount(struct mount *mnt)
+@@ -1194,9 +1085,6 @@ ext2_unmount(struct mount *mnt)
  }
  
  static struct inode_ops ext2_inode_ops = {
@@ -2385,10 +2470,16 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..5ef1c4460b982ce8d8b873a232fa8db7
    .lookup = ext2_lookup,
    .create = ext2_create,
 diff --git a/src/kernel/fat32.c b/src/kernel/fat32.c
-index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d4891414082493a 100644
+index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4831a7702 100644
 --- a/src/kernel/fat32.c
 +++ b/src/kernel/fat32.c
-@@ -9,6 +9,8 @@
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: BSD-2-Clause
++// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "riscv.h"
+ #include "defs.h"
+@@ -9,6 +10,8 @@
  #include "sleeplock.h"
  #include "file.h"
  #include "vfs.h"
@@ -2397,7 +2488,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  
  #define FAT32_SIG0       0x55
  #define FAT32_SIG1       0xAA
-@@ -16,11 +18,6 @@
+@@ -16,11 +19,6 @@
  #define FAT32_EOC        0x0ffffff8
  #define FAT32_MASK       0x0fffffff
  
@@ -2409,7 +2500,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  #define BPB_BYTSPERSEC   11
  #define BPB_SECPERCLUS   13
  #define BPB_RSVDSECCNT   14
-@@ -55,21 +52,6 @@ struct fat32_fs {
+@@ -55,21 +53,6 @@ struct fat32_fs {
    struct sleeplock lock;
  };
  
@@ -2431,7 +2522,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  static struct fat32_fs fat32fs;
  static struct inode_ops fat32_inode_ops;
  static struct fs_ops fat32_fs_ops;
-@@ -137,12 +119,6 @@ fat32_is_eoc(uint v)
+@@ -137,12 +120,6 @@ fat32_is_eoc(uint v)
    return (v & FAT32_MASK) >= FAT32_EOC;
  }
  
@@ -2444,7 +2535,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  static void
  fat32_set_cluster(struct fat32_dirent *de, uint clus)
  {
-@@ -182,14 +158,16 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
+@@ -182,14 +159,16 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
  }
  
  static int
@@ -2463,7 +2554,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
      if(block_write_bytes(fs->dev, fat32_clus_offset(fs, clus) + off,
                           zero, n) != n)
        return -1;
-@@ -197,8 +175,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
+@@ -197,8 +176,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
    return 0;
  }
  
@@ -2474,7 +2565,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  {
    uint clus, val, start;
  
-@@ -206,7 +184,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
+@@ -206,7 +185,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
  
    // Next-free hint: continue where the last allocation stopped
    // instead of rescanning the FAT from cluster 2 every time.
@@ -2483,7 +2574,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
    if(start < 2 || start > fs->nclus + 1)
      start = 2;
    clus = start;
-@@ -215,12 +193,16 @@ fat32_alloc_cluster(struct fat32_fs *fs)
+@@ -215,12 +194,16 @@ fat32_alloc_cluster(struct fat32_fs *fs)
        releasesleep(&fs->lock);
        return 0;
      }
@@ -2501,7 +2592,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
          fat32_write_fat(fs, clus, 0);
          releasesleep(&fs->lock);
          return 0;
-@@ -297,7 +279,7 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
+@@ -297,7 +280,7 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
      if(fat32_is_eoc(next)){
        if(!alloc)
          return 0;
@@ -2510,7 +2601,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
        if(next == 0)
          return 0;
        if(fat32_write_fat(fs, clus, next) < 0){
-@@ -314,80 +296,6 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
+@@ -314,80 +297,6 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
    return clus;
  }
  
@@ -2591,7 +2682,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  static void
  fat32_fill_inode(struct inode *ip, struct mount *mnt, struct fat32_dirent *de,
                   uint entry_off)
-@@ -511,12 +419,24 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
+@@ -511,12 +420,24 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
    return -1;
  }
  
@@ -2616,7 +2707,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  
    clus = dp->addrs[0];
    while(clus >= 2){
-@@ -525,9 +445,20 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -525,9 +446,20 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
        if(fat32_read_entry(fs, off, &de) < 0)
          return -1;
        if(de.name[0] == 0x00 || de.name[0] == 0xe5){
@@ -2638,7 +2729,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
      }
      if(fat32_read_fat(fs, clus, &next) < 0)
        return -1;
-@@ -536,7 +467,7 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -536,7 +468,7 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
      clus = next;
    }
  
@@ -2647,7 +2738,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
    if(newclus == 0)
      return -1;
    if(fat32_write_fat(fs, clus, newclus) < 0){
-@@ -547,19 +478,6 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -547,19 +479,6 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
    return 0;
  }
  
@@ -2667,7 +2758,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  static int
  fat32_add_entry(struct inode *dp, uchar name83[11], uchar attr,
                  uint clus, uint size, uint *entry_off)
-@@ -670,137 +588,6 @@ fat32_unmount(struct mount *mnt)
+@@ -670,137 +589,6 @@ fat32_unmount(struct mount *mnt)
    mnt->fs_private = 0;
  }
  
@@ -2805,7 +2896,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  // Long-name fallback of fat32_lookup: scan the directory for an LFN
  // chain whose assembled name matches the query.
  static struct inode*
-@@ -846,125 +633,68 @@ fat32_lookup_lfn(struct inode *dp, char *name)
+@@ -846,125 +634,68 @@ fat32_lookup_lfn(struct inode *dp, char *name)
    return 0;
  }
  
@@ -2982,7 +3073,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  }
  
  static void
-@@ -972,6 +702,8 @@ fat32_itrunc(struct inode *ip)
+@@ -972,6 +703,8 @@ fat32_itrunc(struct inode *ip)
  {
    struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
  
@@ -2991,7 +3082,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
    if(ip->nlink == 0){
      // Called from iput() after the last close of an unlinked file
      // or empty directory: the directory entry is already gone, so
-@@ -990,13 +722,29 @@ fat32_itrunc(struct inode *ip)
+@@ -990,13 +723,29 @@ fat32_itrunc(struct inode *ip)
    acquiresleep(&fs->lock);
    fat32_free_after(fs, ip->addrs[0]);
    releasesleep(&fs->lock);
@@ -3022,7 +3113,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  static struct inode*
  fat32_lookup(struct inode *dp, char *name)
  {
-@@ -1022,27 +770,21 @@ fat32_lookup(struct inode *dp, char *name)
+@@ -1022,27 +771,21 @@ fat32_lookup(struct inode *dp, char *name)
  }
  
  static struct inode*
@@ -3053,7 +3144,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
      return 0;
  
    attr = type == T_DIR ? FAT32_ATTR_DIR : FAT32_ATTR_ARCH;
-@@ -1063,14 +805,14 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -1063,14 +806,14 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
      dotdot[0] = '.';
      dotdot[1] = '.';
      if(fat32_add_entry(&tmp, dot, FAT32_ATTR_DIR, clus, 0, &dot_off) < 0){
@@ -3072,7 +3163,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
        return 0;
      }
    }
-@@ -1083,35 +825,6 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -1083,35 +826,6 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
    return fat32_iget(dp->mnt, &de, entry_off);
  }
  
@@ -3108,7 +3199,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
  static int
  fat32_unlink(struct inode *dp, char *name)
  {
-@@ -1123,7 +836,16 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1123,7 +837,16 @@ fat32_unlink(struct inode *dp, char *name)
  
    if(fat32_name83(name, name83) < 0)
      return -1;
@@ -3126,7 +3217,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
      return -1;
  
    ip = fat32_iget(dp->mnt, &de, entry_off);
-@@ -1131,7 +853,7 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1131,7 +854,7 @@ fat32_unlink(struct inode *dp, char *name)
      return -1;
  
    ilock(ip);
@@ -3135,7 +3226,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
      iunlockput(ip);
      return -1;
    }
-@@ -1142,10 +864,15 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1142,10 +865,15 @@ fat32_unlink(struct inode *dp, char *name)
      return -1;
    }
  
@@ -3154,7 +3245,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
    ip->nlink = 0;
    iunlockput(ip);
    return 0;
-@@ -1161,9 +888,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
+@@ -1161,9 +889,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
  }
  
  static struct inode_ops fat32_inode_ops = {
@@ -3166,11 +3257,12 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d3ccdb134e6fbfb0bd47fd656d489141
    .create = fat32_create,
 diff --git a/src/kernel/fat32name.h b/src/kernel/fat32name.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..d78db537f4344a9e06af77aee5bc2a33adc083dc
+index 0000000000000000000000000000000000000000..d34790bd56527fe00913f046184a82f15e950d9b
 --- /dev/null
 +++ b/src/kernel/fat32name.h
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,229 @@
 +// SPDX-License-Identifier: BSD-2-Clause
++// Name handling adapted from BUAA HandsoMeOS 41290d3, kernel/fat32.c. See src/NOTICE.md.
 +// Pure FAT name decoding shared by the service and kernel namespace operations.
 +#ifndef XV6_FAT32NAME_H
 +#define XV6_FAT32NAME_H
@@ -3399,10 +3491,15 @@ index 0000000000000000000000000000000000000000..d78db537f4344a9e06af77aee5bc2a33
 +
 +#endif
 diff --git a/src/kernel/file.c b/src/kernel/file.c
-index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75fdddfc87 100644
+index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..2481b71ceeb454ad2d0ff4c832176729cac963cf 100644
 --- a/src/kernel/file.c
 +++ b/src/kernel/file.c
-@@ -12,8 +12,26 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ //
+ // Support functions for system calls that involve file descriptors.
+ //
+@@ -12,8 +13,26 @@
  #include "file.h"
  #include "stat.h"
  #include "proc.h"
@@ -3429,7 +3526,7 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75
  struct {
    struct spinlock lock;
    struct file file[NFILE];
-@@ -23,6 +41,79 @@ void
+@@ -23,6 +42,79 @@ void
  fileinit(void)
  {
    initlock(&ftable.lock, "ftable");
@@ -3509,7 +3606,7 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75
  }
  
  // Allocate a file structure.
-@@ -35,6 +126,8 @@ filealloc(void)
+@@ -35,6 +127,8 @@ filealloc(void)
    for(f = ftable.file; f < ftable.file + NFILE; f++){
      if(f->ref == 0){
        f->ref = 1;
@@ -3518,7 +3615,7 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75
        release(&ftable.lock);
        return f;
      }
-@@ -75,6 +168,8 @@ fileclose(struct file *f)
+@@ -75,6 +169,8 @@ fileclose(struct file *f)
  
    if(ff.type == FD_PIPE){
      pipeclose(ff.pipe, ff.writable);
@@ -3527,7 +3624,7 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75
    } else if(ff.type == FD_INODE || ff.type == FD_DEVICE){
      begin_op();
      iput(ff.ip);
-@@ -88,11 +183,11 @@ int
+@@ -88,11 +184,11 @@ int
  filestat(struct file *f, uint64 addr)
  {
    struct proc *p = myproc();
@@ -3542,7 +3639,7 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75
      iunlock(f->ip);
      if(copyout(p->pagetable, addr, (char *)&st, sizeof(st)) < 0)
        return -1;
-@@ -101,6 +196,81 @@ filestat(struct file *f, uint64 addr)
+@@ -101,6 +197,81 @@ filestat(struct file *f, uint64 addr)
    return -1;
  }
  
@@ -3624,7 +3721,7 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75
  // Read from file f.
  // addr is a user virtual address.
  int
-@@ -113,15 +283,22 @@ fileread(struct file *f, uint64 addr, int n)
+@@ -113,15 +284,22 @@ fileread(struct file *f, uint64 addr, int n)
  
    if(f->type == FD_PIPE){
      r = piperead(f->pipe, addr, n);
@@ -3648,7 +3745,7 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75
    } else {
      panic("fileread");
    }
-@@ -129,52 +306,100 @@ fileread(struct file *f, uint64 addr, int n)
+@@ -129,52 +307,100 @@ fileread(struct file *f, uint64 addr, int n)
    return r;
  }
  
@@ -3774,10 +3871,11 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..c4a95bf7ccaa406ac93859a952e38c75
  }
 -
 diff --git a/src/kernel/file.h b/src/kernel/file.h
-index 7722a538865a57cc4067ec77fc9f45144704f136..4a8bc2877454b7e8a9136b002ae647dfdf1ba8d4 100644
+index 7722a538865a57cc4067ec77fc9f45144704f136..adbfdf7f6898d4b9c37d313b498ffa514d894e6a 100644
 --- a/src/kernel/file.h
 +++ b/src/kernel/file.h
-@@ -1,16 +1,30 @@
+@@ -1,16 +1,31 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
  #include "vfs.h"
  
  struct file {
@@ -3810,10 +3908,15 @@ index 7722a538865a57cc4067ec77fc9f45144704f136..4a8bc2877454b7e8a9136b002ae647df
  #define minor(dev)  ((dev) & 0xFFFF)
  #define	mkdev(m,n)  ((uint)((m)<<16| (n)))
 diff --git a/src/kernel/fs.c b/src/kernel/fs.c
-index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8610eca10 100644
+index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..a6e3c693b3f192aea026a38ce343c0be55b7130a 100644
 --- a/src/kernel/fs.c
 +++ b/src/kernel/fs.c
-@@ -20,6 +20,8 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ // File system implementation.  Five layers:
+ //   + Blocks: allocator for raw disk blocks.
+ //   + Log: crash recovery for multi-step updates.
+@@ -20,6 +21,8 @@
  #include "fs.h"
  #include "buf.h"
  #include "file.h"
@@ -3822,7 +3925,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
  
  #define min(a, b) ((a) < (b) ? (a) : (b))
  // there should be one superblock per disk device, but we run with
-@@ -44,6 +46,7 @@ fsinit(int dev) {
+@@ -44,6 +47,7 @@ fsinit(int dev) {
    if(sb.magic != FSMAGIC)
      panic("invalid file system");
    initlog(dev, &sb);
@@ -3830,7 +3933,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
    ireclaim(dev);
  }
  
-@@ -191,31 +194,24 @@ iinit()
+@@ -191,31 +195,24 @@ iinit()
    }
  }
  
@@ -3876,7 +3979,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
  }
  
  // Copy a modified in-memory inode to disk.
-@@ -230,6 +226,7 @@ iupdate(struct inode *ip)
+@@ -230,6 +227,7 @@ iupdate(struct inode *ip)
  
    bp = bread(ip->dev, IBLOCK(ip->inum, sb));
    dip = (struct dinode*)bp->data + ip->inum%IPB;
@@ -3884,7 +3987,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
    dip->type = ip->type;
    dip->major = ip->major;
    dip->minor = ip->minor;
-@@ -240,7 +237,10 @@ iupdate(struct inode *ip)
+@@ -240,7 +238,10 @@ iupdate(struct inode *ip)
    // double-indirect pointer, which must not spill into the next
    // dinode in the block.
    memmove(dip->addrs, ip->addrs, sizeof(dip->addrs));
@@ -3896,7 +3999,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
    brelse(bp);
  }
  
-@@ -622,6 +622,73 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
+@@ -622,6 +623,73 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
    return tot;
  }
  
@@ -3970,7 +4073,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
  // Directories
  
  int
-@@ -631,9 +698,8 @@ namecmp(const char *s, const char *t)
+@@ -631,9 +699,8 @@ namecmp(const char *s, const char *t)
  }
  
  // Look for a directory entry in a directory.
@@ -3981,7 +4084,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
  {
    uint off, inum;
    struct dirent de;
-@@ -648,8 +714,6 @@ dirlookup(struct inode *dp, char *name, uint *poff)
+@@ -648,8 +715,6 @@ dirlookup(struct inode *dp, char *name, uint *poff)
        continue;
      if(namecmp(name, de.name) == 0){
        // entry matches path element
@@ -3990,7 +4093,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
        inum = de.inum;
        return iget(dp->dev, inum);
      }
-@@ -658,27 +722,39 @@ dirlookup(struct inode *dp, char *name, uint *poff)
+@@ -658,27 +723,39 @@ dirlookup(struct inode *dp, char *name, uint *poff)
    return 0;
  }
  
@@ -4045,7 +4148,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
    }
  
    strncpy(de.name, name, DIRSIZ);
-@@ -728,6 +804,87 @@ skipelem(char *path, char *name)
+@@ -728,6 +805,87 @@ skipelem(char *path, char *name)
    return path;
  }
  
@@ -4133,7 +4236,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e654fabec38c52359a10b230dfcdd2c8
  // Look up and return the inode for a path name.
  // If parent != 0, return the inode for the parent and copy the final
  // path element into name, which must have room for DIRSIZ bytes.
-@@ -753,7 +910,8 @@ namex(char *path, int nameiparent, char *name)
+@@ -753,7 +911,8 @@ namex(char *path, int nameiparent, char *name)
        iunlock(ip);
        return ip;
      }
@@ -4246,10 +4349,11 @@ index 0000000000000000000000000000000000000000..813e35cdfe7f1010714a6cb4e26d3945
 +#endif
 diff --git a/src/kernel/fswrite.c b/src/kernel/fswrite.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..8b64cf7af58c4777551d62200af47729c8b9eca3
+index 0000000000000000000000000000000000000000..a7cf6903e9aaa3e6ea9fba834ae026a7692c9277
 --- /dev/null
 +++ b/src/kernel/fswrite.c
-@@ -0,0 +1,722 @@
+@@ -0,0 +1,723 @@
++// Uses the MIT xv6 rev5 redo journal and BUAA HandsoMeOS 41290d3 inode formats. See src/NOTICE.md.
 +#include "types.h"
 +#include "riscv.h"
 +#include "defs.h"
@@ -4973,10 +5077,16 @@ index 0000000000000000000000000000000000000000..8b64cf7af58c4777551d62200af47729
 +                        block * BSIZE + start);
 +}
 diff --git a/src/kernel/hal.c b/src/kernel/hal.c
-index a39bb743f18f2df9269e7c9880dc20432ae3a128..d325d7b82e364bed74020bd31d42e3b2d93e3c07 100644
+index a39bb743f18f2df9269e7c9880dc20432ae3a128..edba281e90f1b8f9b26a572a271c936cef0346f9 100644
 --- a/src/kernel/hal.c
 +++ b/src/kernel/hal.c
-@@ -33,14 +33,31 @@ hal_irq_complete(int irq)
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: BSD-2-Clause
++// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -33,14 +34,31 @@ hal_irq_complete(int irq)
    plic_complete(irq);
  }
  
@@ -5010,7 +5120,7 @@ index a39bb743f18f2df9269e7c9880dc20432ae3a128..d325d7b82e364bed74020bd31d42e3b2
  }
 diff --git a/src/kernel/ipc.c b/src/kernel/ipc.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3590cdfab2c125994a407f325daa5cdb7fe1b7f
+index 0000000000000000000000000000000000000000..dc68dc69239f13e1dd9c72595a37b0b6f22900a3
 --- /dev/null
 +++ b/src/kernel/ipc.c
 @@ -0,0 +1,397 @@
@@ -5166,7 +5276,7 @@ index 0000000000000000000000000000000000000000..d3590cdfab2c125994a407f325daa5cd
 +  own->transferred = 0;
 +  own->data = staging[p - proc];
 +  // Only synchronous kernel sends can exceed the normal slot. The log
-+  // committer owns the immutable pair until call returns. All accesses
++  // committer owns the immutable batch until call returns. All accesses
 +  // require a live DELIVERED request under ipclock, including cancellation.
 +  if(size > IPC_DATA_MAX)
 +    own->data = buf;
@@ -5413,21 +5523,17 @@ index 0000000000000000000000000000000000000000..d3590cdfab2c125994a407f325daa5cd
 +}
 diff --git a/src/kernel/ipc.h b/src/kernel/ipc.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..f91f2360657ad0114b61b843098f709ac5a825ce
+index 0000000000000000000000000000000000000000..6c2eafaed1f25011ed48ad3587cec1458e5d3bd6
 --- /dev/null
 +++ b/src/kernel/ipc.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,32 @@
 +#ifndef XV6_IPC_H
 +#define XV6_IPC_H
 +
 +#define IPC_TOKEN_KERNEL (1UL << 63)
 +#define IPC_DATA_MAX 1024
 +// Larger kernel sends borrow the caller's immutable buffer until return.
-+#ifdef PROJ7_PAIR_WRITES
-+#define IPC_KERNEL_MAX (3 * IPC_DATA_MAX)
-+#else
-+#define IPC_KERNEL_MAX (2 * IPC_DATA_MAX)
-+#endif
++#define IPC_KERNEL_MAX (4 * IPC_DATA_MAX) // one DMA page for journal writes
 +#define IPC_OP_ERROR (-1)
 +
 +// kipc_guarded only: the receiver never successfully received this request.
@@ -5454,10 +5560,15 @@ index 0000000000000000000000000000000000000000..f91f2360657ad0114b61b843098f709a
 +
 +#endif
 diff --git a/src/kernel/log.c b/src/kernel/log.c
-index 68269213e193a074ed7b3f17748b03a342a2638b..aaa687ff8d90b30922e4e678452993eb33cc3441 100644
+index 68269213e193a074ed7b3f17748b03a342a2638b..479fbd1350408ccb662944c814fae3c61452ca60 100644
 --- a/src/kernel/log.c
 +++ b/src/kernel/log.c
-@@ -6,6 +6,7 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "riscv.h"
+ #include "defs.h"
+@@ -6,6 +7,7 @@
  #include "sleeplock.h"
  #include "fs.h"
  #include "buf.h"
@@ -5465,7 +5576,7 @@ index 68269213e193a074ed7b3f17748b03a342a2638b..aaa687ff8d90b30922e4e678452993eb
  
  // Simple logging that allows concurrent FS system calls.
  //
-@@ -42,6 +43,8 @@ struct log {
+@@ -42,6 +44,8 @@ struct log {
    int start;
    int outstanding; // how many FS sys calls are executing.
    int committing;  // in commit(), please wait.
@@ -5474,7 +5585,7 @@ index 68269213e193a074ed7b3f17748b03a342a2638b..aaa687ff8d90b30922e4e678452993eb
    int dev;
    struct logheader lh;
  };
-@@ -129,6 +132,10 @@ begin_op(void)
+@@ -129,6 +133,10 @@ begin_op(void)
  {
    acquire(&log.lock);
    while(1){
@@ -5485,7 +5596,7 @@ index 68269213e193a074ed7b3f17748b03a342a2638b..aaa687ff8d90b30922e4e678452993eb
      if(log.committing){
        sleep(&log, &log.lock);
      } else if(log.lh.n + (log.outstanding+1)*MAXOPBLOCKS > LOGBLOCKS){
-@@ -142,6 +149,29 @@ begin_op(void)
+@@ -142,6 +150,29 @@ begin_op(void)
    }
  }
  
@@ -5515,7 +5626,7 @@ index 68269213e193a074ed7b3f17748b03a342a2638b..aaa687ff8d90b30922e4e678452993eb
  // called at the end of each FS system call.
  // commits if this was the last outstanding operation.
  void
-@@ -170,6 +200,7 @@ end_op(void)
+@@ -170,6 +201,7 @@ end_op(void)
      commit();
      acquire(&log.lock);
      log.committing = 0;
@@ -5523,44 +5634,52 @@ index 68269213e193a074ed7b3f17748b03a342a2638b..aaa687ff8d90b30922e4e678452993eb
      wakeup(&log);
      release(&log.lock);
    }
-@@ -180,15 +211,35 @@ static void
+@@ -179,15 +211,35 @@ end_op(void)
+ static void
  write_log(void)
  {
-   int tail;
-+#ifdef USER_BLOCK
-+  // One committer owns this scratch space. Only coalesce adjacent redo
-+  // blocks, never the commit header or the subsequent home writes.
-+  static uchar redo[IPC_KERNEL_MAX];
-+  int batch = log.exclusive && log.lh.n == 2;
-+#ifdef PROJ7_PAIR_WRITES
-+  // Two data blocks with the shared superblock receipt between them.
-+  if(log.exclusive && log.lh.n == 3 && log.lh.block[1] == 1)
-+    batch = 1;
-+#endif
-+#endif
- 
-   for (tail = 0; tail < log.lh.n; tail++) {
-     struct buf *to = bread(log.dev, log.start+tail+1); // log block
-     struct buf *from = bread(log.dev, log.lh.block[tail]); // cache block
-     memmove(to->data, from->data, BSIZE);
+-  int tail;
+-
+-  for (tail = 0; tail < log.lh.n; tail++) {
+-    struct buf *to = bread(log.dev, log.start+tail+1); // log block
+-    struct buf *from = bread(log.dev, log.lh.block[tail]); // cache block
+-    memmove(to->data, from->data, BSIZE);
 -    bwrite(to);  // write the log
+-    brelse(from);
+-    brelse(to);
++  // One committer owns this page. Only adjacent redo slots can share
++  // a request. The header and home writes remain separate barriers.
++  int count = 1;
++  for(int first = 0; first < log.lh.n; first += count){
 +#ifdef USER_BLOCK
-+    if(batch)
-+      memmove(redo + tail * BSIZE, to->data, BSIZE);
-+    else
++    static uchar redo[IPC_KERNEL_MAX];
++    if(log.exclusive){
++      count = log.lh.n - first;
++      if(count > IPC_KERNEL_MAX / BSIZE)
++        count = IPC_KERNEL_MAX / BSIZE;
++    }
 +#endif
-+      bwrite(to);
-     brelse(from);
-     brelse(to);
++    for(int i = 0; i < count; i++){
++      struct buf *to = bread(log.dev, log.start + first + i + 1);
++      struct buf *from = bread(log.dev, log.lh.block[first + i]);
++      memmove(to->data, from->data, BSIZE);
++#ifdef USER_BLOCK
++      if(count > 1)
++        memmove(redo + i * BSIZE, to->data, BSIZE);
++      else
++#endif
++        bwrite(to);
++      brelse(from);
++      brelse(to);
++    }
++#ifdef USER_BLOCK
++    if(count > 1)
++      block_write_redo(log.dev, log.start + first + 1, redo, count);
++#endif
    }
-+#ifdef USER_BLOCK
-+  if(batch)
-+    block_write_redo(log.dev, log.start + 1, redo, log.lh.n);
-+#endif
  }
  
- static void
-@@ -196,7 +247,14 @@ commit()
+@@ -196,7 +248,14 @@ commit()
  {
    if (log.lh.n > 0) {
      write_log();     // Write modified blocks from cache to log
@@ -5576,10 +5695,15 @@ index 68269213e193a074ed7b3f17748b03a342a2638b..aaa687ff8d90b30922e4e678452993eb
      log.lh.n = 0;
      write_head();    // Erase the transaction from the log
 diff --git a/src/kernel/main.c b/src/kernel/main.c
-index a5363b9d6c680fa48d3b909224d9fbafb12b33b7..8a3070f22d68c5cb0cce7be48b9db52edb5b08e0 100644
+index a5363b9d6c680fa48d3b909224d9fbafb12b33b7..ebffe7c4caef354963c3f0c3d6b001bf4d565f3a 100644
 --- a/src/kernel/main.c
 +++ b/src/kernel/main.c
-@@ -20,6 +20,7 @@ main()
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -20,6 +21,7 @@ main()
      kvminit();       // create kernel page table
      kvminithart();   // turn on paging
      procinit();      // process table
@@ -5587,7 +5711,7 @@ index a5363b9d6c680fa48d3b909224d9fbafb12b33b7..8a3070f22d68c5cb0cce7be48b9db52e
      trapinit();      // trap vectors
      trapinithart();  // install kernel trap vector
      hal_intr_init(); // set up interrupt controller
-@@ -29,6 +30,9 @@ main()
+@@ -29,6 +31,9 @@ main()
      fileinit();      // file table
      vfsinit();       // virtual file system
      hal_disk_init(); // emulated hard disk
@@ -5598,10 +5722,15 @@ index a5363b9d6c680fa48d3b909224d9fbafb12b33b7..8a3070f22d68c5cb0cce7be48b9db52e
      __sync_synchronize();
      started = 1;
 diff --git a/src/kernel/param.h b/src/kernel/param.h
-index aad3051a1ba39f3ea3085aa67b9b58f09a4e81a7..cf9430cf00e9e127faefd06e74cf59f7c00832e3 100644
+index aad3051a1ba39f3ea3085aa67b9b58f09a4e81a7..37fce8585af77ff8c3397b425172bf9f9a2c3b32 100644
 --- a/src/kernel/param.h
 +++ b/src/kernel/param.h
-@@ -8,6 +8,7 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #define NPROC        64  // maximum number of processes
+ #define NCPU          8  // maximum number of CPUs
+ #define NOFILE       16  // open files per process
+@@ -8,6 +9,7 @@
  #define EXT2DEV       2  // logical device number of ext2 disk image
  #define EXT2SIZE   4096  // ext2 image size in xv6 blocks
  #define FAT32DEV      3  // logical device number of fat32 disk image
@@ -5610,10 +5739,15 @@ index aad3051a1ba39f3ea3085aa67b9b58f09a4e81a7..cf9430cf00e9e127faefd06e74cf59f7
  #define MAXOPBLOCKS  10  // max # of blocks any FS op writes
  #define LOGBLOCKS    (MAXOPBLOCKS*3)  // max data blocks in on-disk log
 diff --git a/src/kernel/plic.c b/src/kernel/plic.c
-index 4175db9145091ee9e704c16c8b22b1a976102a20..445adf9e3b80812f5aa2f8b51ca34391f2a0f9ab 100644
+index 4175db9145091ee9e704c16c8b22b1a976102a20..5832bbe1be9ed69784755c8d4d19cd19f6ac7972 100644
 --- a/src/kernel/plic.c
 +++ b/src/kernel/plic.c
-@@ -45,3 +45,20 @@ plic_complete(int irq)
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -45,3 +46,20 @@ plic_complete(int irq)
    int hart = cpuid();
    *(uint32*)PLIC_SCLAIM(hart) = irq;
  }
@@ -5635,10 +5769,15 @@ index 4175db9145091ee9e704c16c8b22b1a976102a20..445adf9e3b80812f5aa2f8b51ca34391
 +    *(uint32*)PLIC_SENABLE(hart) |= (1u << irq);
 +}
 diff --git a/src/kernel/proc.c b/src/kernel/proc.c
-index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa440ccde2 100644
+index edf94b98cbb542f081c27419cc89a4117691ed61..8e5f3297c785b64efc513d8c87c1304c3e5d3611 100644
 --- a/src/kernel/proc.c
 +++ b/src/kernel/proc.c
-@@ -11,7 +11,6 @@ struct cpu cpus[NCPU];
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -11,7 +12,6 @@ struct cpu cpus[NCPU];
  struct proc proc[NPROC];
  
  struct proc *initproc;
@@ -5646,7 +5785,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
  int nextpid = 1;
  struct spinlock pid_lock;
  
-@@ -108,7 +107,7 @@ allocpid()
+@@ -108,7 +108,7 @@ allocpid()
  // If found, initialize state required to run in the kernel,
  // and return with p->lock held.
  // If there are no free procs, or a memory allocation fails, return 0.
@@ -5655,7 +5794,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
  allocproc(void)
  {
    struct proc *p;
-@@ -228,7 +227,7 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
+@@ -228,7 +228,7 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
    uvmfree(pagetable, sz);
  }
  
@@ -5664,7 +5803,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
  void
  userinit(void)
  {
-@@ -237,11 +236,11 @@ userinit(void)
+@@ -237,11 +237,11 @@ userinit(void)
    p = allocproc();
    initproc = p;
    
@@ -5678,7 +5817,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
  }
  
  // Shrink user memory by n bytes.
-@@ -309,6 +308,7 @@ kfork(void)
+@@ -309,6 +309,7 @@ kfork(void)
    release(&wait_lock);
  
    acquire(&np->lock);
@@ -5686,7 +5825,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
    np->state = RUNNABLE;
    release(&np->lock);
  
-@@ -341,6 +341,10 @@ kexit(int status)
+@@ -341,6 +342,10 @@ kexit(int status)
    if(p == initproc)
      panic("init exiting");
  
@@ -5697,7 +5836,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
    // Close all open files.
    for(int fd = 0; fd < NOFILE; fd++){
      if(p->ofile[fd]){
-@@ -354,6 +358,7 @@ kexit(int status)
+@@ -354,6 +359,7 @@ kexit(int status)
    iput(p->cwd);
    end_op();
    p->cwd = 0;
@@ -5705,7 +5844,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
  
    acquire(&wait_lock);
  
-@@ -520,21 +525,23 @@ forkret(void)
+@@ -520,21 +526,23 @@ forkret(void)
  #else
    extern void usertrapret(void);
  #endif
@@ -5734,7 +5873,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
  
      // We can invoke kexec() now that file system is initialized.
      // Put the return value (argc) of kexec into a0.
-@@ -557,8 +564,8 @@ forkret(void)
+@@ -557,8 +565,8 @@ forkret(void)
  
  // Sleep on channel chan, releasing condition lock lk.
  // Re-acquires lk when awakened.
@@ -5745,7 +5884,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
  {
    struct proc *p = myproc();
    
-@@ -570,6 +577,10 @@ sleep(void *chan, struct spinlock *lk)
+@@ -570,6 +578,10 @@ sleep(void *chan, struct spinlock *lk)
    // so it's okay to release lk.
  
    acquire(&p->lock);  //DOC: sleeplock1
@@ -5756,7 +5895,7 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
    release(lk);
  
    // Go to sleep.
-@@ -584,6 +595,19 @@ sleep(void *chan, struct spinlock *lk)
+@@ -584,6 +596,19 @@ sleep(void *chan, struct spinlock *lk)
    // Reacquire original lock.
    release(&p->lock);
    acquire(lk);
@@ -5778,10 +5917,10 @@ index edf94b98cbb542f081c27419cc89a4117691ed61..aaeaa7ac9b898e450c7402a0966d9eaa
  // Wake up all processes sleeping on channel chan.
 diff --git a/src/kernel/service.c b/src/kernel/service.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..b77a91eb5204466fe2c8108f8ea6a9f35d914d30
+index 0000000000000000000000000000000000000000..125817f465cd81d13a68493a1292005410e722da
 --- /dev/null
 +++ b/src/kernel/service.c
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,388 @@
 +#include "types.h"
 +#include "param.h"
 +#include "riscv.h"
@@ -5813,6 +5952,7 @@ index 0000000000000000000000000000000000000000..b77a91eb5204466fe2c8108f8ea6a9f3
 +  struct proc *process;
 +  void *spare_stack;
 +  enum { STARTING, READY, DEAD, APPROVED } state;
++  uint user_ticks;
 +};
 +
 +static struct service services[] = {
@@ -5863,8 +6003,24 @@ index 0000000000000000000000000000000000000000..b77a91eb5204466fe2c8108f8ea6a9f3
 +svc_allows(struct proc *p, int num)
 +{
 +  struct service *s = forproc(p);
-+  return !s || num == SYS_exit || num == SYS_svc_ready ||
-+         (num > 0 && num < 64 && (s->calls & (1ULL << num)));
++  if(!s)
++    return 1;
++  if(num != SYS_exit && num != SYS_svc_ready &&
++     (num <= 0 || num >= 64 || !(s->calls & (1ULL << num))))
++    return 0;
++  s->user_ticks = 0;
++  return 1;
++}
++
++// Only this generation's running process updates the counter. A timer
++// interrupt in user mode charges one sample. Time blocked in the kernel
++// (including console input, disk I/O or a nested IPC) never counts.
++void
++svc_user_tick(struct proc *p)
++{
++  struct service *s = forproc(p);
++  if(s && ++s->user_ticks >= 8)
++    setkilled(p);
 +}
 +
 +static void *
@@ -5939,6 +6095,7 @@ index 0000000000000000000000000000000000000000..b77a91eb5204466fe2c8108f8ea6a9f3
 +    *stack = PA2PTE(s->spare_stack) | PTE_FLAGS(*stack);
 +    s->spare_stack = retired;
 +  }
++  s->user_ticks = 0;
 +  memset(p->trapframe, 0, sizeof(*p->trapframe));
 +#ifdef ARCH_LOONGARCH
 +  p->trapframe->era = elf->entry;
@@ -6172,10 +6329,15 @@ index 0000000000000000000000000000000000000000..4993323e6f03fe5c2945d054f5352cce
 +service svcblock
 +service svcfs
 diff --git a/src/kernel/sleeplock.c b/src/kernel/sleeplock.c
-index 81de58572b85c31b179d2668b6ec99e46c28962c..b9e322ea7315ce78927f3042ad44c6b09bf0016d 100644
+index 81de58572b85c31b179d2668b6ec99e46c28962c..1931fc8b0e533a156ad390eb21efa58a82e42fdc 100644
 --- a/src/kernel/sleeplock.c
 +++ b/src/kernel/sleeplock.c
-@@ -14,6 +14,7 @@ initsleeplock(struct sleeplock *lk, char *name)
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ // Sleeping locks
+ 
+ #include "types.h"
+@@ -14,6 +15,7 @@ initsleeplock(struct sleeplock *lk, char *name)
  {
    initlock(&lk->lk, "sleep lock");
    lk->name = name;
@@ -6183,7 +6345,7 @@ index 81de58572b85c31b179d2668b6ec99e46c28962c..b9e322ea7315ce78927f3042ad44c6b0
    lk->locked = 0;
    lk->pid = 0;
  }
-@@ -23,7 +24,10 @@ acquiresleep(struct sleeplock *lk)
+@@ -23,7 +25,10 @@ acquiresleep(struct sleeplock *lk)
  {
    acquire(&lk->lk);
    while (lk->locked) {
@@ -6194,7 +6356,7 @@ index 81de58572b85c31b179d2668b6ec99e46c28962c..b9e322ea7315ce78927f3042ad44c6b0
    }
    lk->locked = 1;
    lk->pid = myproc()->pid;
-@@ -36,7 +40,8 @@ releasesleep(struct sleeplock *lk)
+@@ -36,7 +41,8 @@ releasesleep(struct sleeplock *lk)
    acquire(&lk->lk);
    lk->locked = 0;
    lk->pid = 0;
@@ -6205,10 +6367,11 @@ index 81de58572b85c31b179d2668b6ec99e46c28962c..b9e322ea7315ce78927f3042ad44c6b0
  }
  
 diff --git a/src/kernel/sleeplock.h b/src/kernel/sleeplock.h
-index 110e6f3d7f0ea289b5907ea4072bd5663d5734b2..c601fb4def936d715b39ad22dda4f5b8891150f2 100644
+index 110e6f3d7f0ea289b5907ea4072bd5663d5734b2..1f313ae3d7e179aa2fb659b51fd41101ef9f7fc9 100644
 --- a/src/kernel/sleeplock.h
 +++ b/src/kernel/sleeplock.h
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,8 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
  // Long-term locks for processes
  struct sleeplock {
    uint locked;       // Is the lock held?
@@ -6217,10 +6380,15 @@ index 110e6f3d7f0ea289b5907ea4072bd5663d5734b2..c601fb4def936d715b39ad22dda4f5b8
    
    // For debugging:
 diff --git a/src/kernel/string.c b/src/kernel/string.c
-index 153536fc11c03cf1dbd968e7f335af9f4d027a09..3c68dd2bc4925c105cf86a573cbe792b6a395c2f 100644
+index 153536fc11c03cf1dbd968e7f335af9f4d027a09..1458004120276178e6e0059ea88e4ee3ebe5f5af 100644
 --- a/src/kernel/string.c
 +++ b/src/kernel/string.c
-@@ -43,6 +43,12 @@ memmove(void *dst, const void *src, uint n)
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ 
+ void*
+@@ -43,6 +44,12 @@ memmove(void *dst, const void *src, uint n)
      d += n;
      while(n-- > 0)
        *--d = *--s;
@@ -6235,7 +6403,7 @@ index 153536fc11c03cf1dbd968e7f335af9f4d027a09..3c68dd2bc4925c105cf86a573cbe792b
        *d++ = *s++;
 diff --git a/src/kernel/svc.h b/src/kernel/svc.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..9f7fdf2e9262bff29deb849baf97313ae2dee486
+index 0000000000000000000000000000000000000000..6df220be6924582c8a49256bffa700790d7647d0
 --- /dev/null
 +++ b/src/kernel/svc.h
 @@ -0,0 +1,61 @@
@@ -6267,7 +6435,7 @@ index 0000000000000000000000000000000000000000..9f7fdf2e9262bff29deb849baf97313a
 +
 +// Block requests carry one block, except contiguous root redo writes. args:
 +// [0] logical device (ROOTDEV/EXT2DEV/FAT32DEV), [1] block number,
-+// [2] count (redo: 2, or 3 with paired writes), [3] caller request id.
++// [2] count (redo: 2 to 4 consecutive blocks), [3] caller request id.
 +// A reply sets args[0] to 0 on success and a negative value on a
 +// proven device error.  A dead service is reported by IPC failure,
 +// which the caller must treat as "write result unknown", not failed.
@@ -6593,10 +6761,15 @@ index 0000000000000000000000000000000000000000..fa5174f8b6a7f292180ce8500171bc3c
 +
 +#endif
 diff --git a/src/kernel/syscall.c b/src/kernel/syscall.c
-index 8188446d7f11e3d5b5b3c224a1472f1e9cd0ccb4..0bbc9ed143a482e670f147df7241ad987298e5de 100644
+index 8188446d7f11e3d5b5b3c224a1472f1e9cd0ccb4..7b4f1c06d1e68469702f2437693c7d9009177b12 100644
 --- a/src/kernel/syscall.c
 +++ b/src/kernel/syscall.c
-@@ -103,6 +103,34 @@ extern uint64 sys_mkdir(void);
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -103,6 +104,34 @@ extern uint64 sys_mkdir(void);
  extern uint64 sys_close(void);
  extern uint64 sys_mount(void);
  extern uint64 sys_umount(void);
@@ -6631,7 +6804,7 @@ index 8188446d7f11e3d5b5b3c224a1472f1e9cd0ccb4..0bbc9ed143a482e670f147df7241ad98
  
  // An array mapping syscall numbers from syscall.h
  // to the function that handles the system call.
-@@ -130,6 +158,33 @@ static uint64 (*syscalls[])(void) = {
+@@ -130,6 +159,33 @@ static uint64 (*syscalls[])(void) = {
  [SYS_close]   sys_close,
  [SYS_mount]   sys_mount,
  [SYS_umount]  sys_umount,
@@ -6665,7 +6838,7 @@ index 8188446d7f11e3d5b5b3c224a1472f1e9cd0ccb4..0bbc9ed143a482e670f147df7241ad98
  };
  
  void
-@@ -139,6 +194,10 @@ syscall(void)
+@@ -139,6 +195,10 @@ syscall(void)
    struct proc *p = myproc();
  
    num = p->trapframe->a7;
@@ -6677,10 +6850,15 @@ index 8188446d7f11e3d5b5b3c224a1472f1e9cd0ccb4..0bbc9ed143a482e670f147df7241ad98
      // Use num to lookup the system call function for num, call it,
      // and store its return value in p->trapframe->a0
 diff --git a/src/kernel/syscall.h b/src/kernel/syscall.h
-index 88fece36099891cdec769ab6fe329eb672b55cfb..fb0f206d63d003a9ea92b0b191fac9f5beb01219 100644
+index 88fece36099891cdec769ab6fe329eb672b55cfb..d3792756e0b77486fe74d10c920b9f9ad080c571 100644
 --- a/src/kernel/syscall.h
 +++ b/src/kernel/syscall.h
-@@ -22,3 +22,27 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ // System call numbers
+ #define SYS_fork    1
+ #define SYS_exit    2
+@@ -22,3 +23,27 @@
  #define SYS_close  21
  #define SYS_mount  22
  #define SYS_umount 23
@@ -6709,10 +6887,15 @@ index 88fece36099891cdec769ab6fe329eb672b55cfb..fb0f206d63d003a9ea92b0b191fac9f5
 +#define SYS_console_input   46
 +#define SYS_console_ctrl    47
 diff --git a/src/kernel/sysfile.c b/src/kernel/sysfile.c
-index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd8c7dc345 100644
+index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fba8b7b0cd 100644
 --- a/src/kernel/sysfile.c
 +++ b/src/kernel/sysfile.c
-@@ -15,6 +15,11 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ //
+ // File-system system calls.
+ // Mostly argument checking, since we don't trust
+@@ -15,6 +16,11 @@
  #include "sleeplock.h"
  #include "file.h"
  #include "fcntl.h"
@@ -6724,7 +6907,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
  
  uint64
  sys_mount(void)
-@@ -27,7 +32,10 @@ sys_mount(void)
+@@ -27,7 +33,10 @@ sys_mount(void)
      return -1;
    argint(2, &dev);
  
@@ -6736,7 +6919,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
  }
  
  uint64
-@@ -37,7 +45,10 @@ sys_umount(void)
+@@ -37,7 +46,10 @@ sys_umount(void)
  
    if(argstr(0, path, MAXPATH) < 0)
      return -1;
@@ -6748,7 +6931,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
  }
  
  // Fetch the nth word-sized system call argument as a file descriptor
-@@ -143,6 +154,22 @@ sys_fstat(void)
+@@ -143,6 +155,22 @@ sys_fstat(void)
    return filestat(f, st);
  }
  
@@ -6771,7 +6954,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
  // Create the path new as a link to the same inode as old.
  uint64
  sys_link(void)
-@@ -154,41 +181,25 @@ sys_link(void)
+@@ -154,41 +182,25 @@ sys_link(void)
    if(argstr(0, old, MAXPATH) < 0 || argstr(1, new, MAXPATH) < 0)
      return -1;
  
@@ -6817,7 +7000,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
  uint64
  sys_unlink(void)
  {
-@@ -200,9 +211,9 @@ sys_unlink(void)
+@@ -200,9 +212,9 @@ sys_unlink(void)
    if(argstr(0, path, MAXPATH) < 0)
      return -1;
  
@@ -6829,7 +7012,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
      return -1;
    }
  
-@@ -212,15 +223,16 @@ sys_unlink(void)
+@@ -212,15 +224,16 @@ sys_unlink(void)
    if(namecmp(name, ".") == 0 || namecmp(name, "..") == 0)
      goto bad;
  
@@ -6848,7 +7031,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
      goto bad;
    ilock(ip);
  
-@@ -232,7 +244,7 @@ sys_unlink(void)
+@@ -232,7 +245,7 @@ sys_unlink(void)
  
    if(ip->nlink < 1)
      panic("unlink: nlink < 1");
@@ -6857,7 +7040,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
      iunlockput(ip);
      goto bad;
    }
-@@ -250,45 +262,54 @@ sys_unlink(void)
+@@ -250,45 +263,54 @@ sys_unlink(void)
    iupdate(ip);
    iunlockput(ip);
  
@@ -6924,7 +7107,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
      iunlockput(dp);
      return 0;
    }
-@@ -327,52 +348,102 @@ create(char *path, short type, short major, short minor)
+@@ -327,52 +349,102 @@ create(char *path, short type, short major, short minor)
    return 0;
  }
  
@@ -7045,7 +7228,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
    }
  
    if(ip->type == T_DEVICE){
-@@ -391,8 +462,9 @@ sys_open(void)
+@@ -391,8 +463,9 @@ sys_open(void)
    }
  
    iunlock(ip);
@@ -7056,7 +7239,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
    return fd;
  }
  
-@@ -400,40 +472,23 @@ uint64
+@@ -400,40 +473,23 @@ uint64
  sys_mkdir(void)
  {
    char path[MAXPATH];
@@ -7101,7 +7284,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
  }
  
  uint64
-@@ -443,20 +498,20 @@ sys_chdir(void)
+@@ -443,20 +499,20 @@ sys_chdir(void)
    struct inode *ip;
    struct proc *p = myproc();
    
@@ -7126,7 +7309,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
    p->cwd = ip;
    return 0;
  }
-@@ -504,8 +559,8 @@ sys_exec(void)
+@@ -504,8 +560,8 @@ sys_exec(void)
    return -1;
  }
  
@@ -7137,7 +7320,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
  {
    uint64 fdarray; // user pointer to array of two integers
    struct file *rf, *wf;
-@@ -513,7 +568,7 @@ sys_pipe(void)
+@@ -513,7 +569,7 @@ sys_pipe(void)
    struct proc *p = myproc();
  
    argaddr(0, &fdarray);
@@ -7146,7 +7329,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
      return -1;
    fd0 = -1;
    if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0){
-@@ -533,3 +588,35 @@ sys_pipe(void)
+@@ -533,3 +589,35 @@ sys_pipe(void)
    }
    return 0;
  }
@@ -7183,10 +7366,15 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bb3034ab38dd9a4c18cedba5201e7dcd
 +  return proxykey(f->proxy);
 +}
 diff --git a/src/kernel/sysproc.c b/src/kernel/sysproc.c
-index 3044d00626866585fb6d19857fb0a10e07178687..c261ff9e6b8db728147f6a6f97a747ccca3059e7 100644
+index 3044d00626866585fb6d19857fb0a10e07178687..2a74a92b83b4153b074255cdce97a86e92378bbd 100644
 --- a/src/kernel/sysproc.c
 +++ b/src/kernel/sysproc.c
-@@ -7,6 +7,14 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "riscv.h"
+ #include "defs.h"
+@@ -7,6 +8,14 @@
  #include "proc.h"
  #include "vm.h"
  
@@ -7202,10 +7390,15 @@ index 3044d00626866585fb6d19857fb0a10e07178687..c261ff9e6b8db728147f6a6f97a747cc
  sys_exit(void)
  {
 diff --git a/src/kernel/trap.c b/src/kernel/trap.c
-index 332a6c186f0105097bddc2bfd50574b9e66d016d..420132816de054e5060d28d7dc1463e89d0caf77 100644
+index 332a6c186f0105097bddc2bfd50574b9e66d016d..6a7edb201b1efa7d076dab918d8f2b58e04da5b0 100644
 --- a/src/kernel/trap.c
 +++ b/src/kernel/trap.c
-@@ -5,6 +5,7 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "param.h"
+ #include "memlayout.h"
+@@ -5,6 +6,7 @@
  #include "spinlock.h"
  #include "proc.h"
  #include "defs.h"
@@ -7213,7 +7406,17 @@ index 332a6c186f0105097bddc2bfd50574b9e66d016d..420132816de054e5060d28d7dc1463e8
  
  struct spinlock tickslock;
  uint ticks;
-@@ -194,9 +195,20 @@ devintr()
+@@ -67,7 +69,8 @@ usertrap(void)
+ 
+     syscall();
+   } else if((which_dev = devintr()) != 0){
+-    // ok
++    if(which_dev == 2)
++      svc_user_tick(p);
+   } else if((r_scause() == 15 || r_scause() == 13) &&
+             vmfault(p->pagetable, r_stval(), (r_scause() == 13)? 1 : 0) != 0) {
+     // page fault on lazily-allocated page
+@@ -194,9 +197,20 @@ devintr()
      int irq = hal_irq_claim();
  
      if(irq == UART0_IRQ){
@@ -7235,10 +7438,15 @@ index 332a6c186f0105097bddc2bfd50574b9e66d016d..420132816de054e5060d28d7dc1463e8
        printf("unexpected interrupt irq=%d\n", irq);
      }
 diff --git a/src/kernel/uart.c b/src/kernel/uart.c
-index 2877d7c3cfa5ade2ac152e9c8959f6215e7f31f2..25d2052b2b4782d1175632fde44cb1c117dfca73 100644
+index 2877d7c3cfa5ade2ac152e9c8959f6215e7f31f2..20f25d81bb49b7c8c65394bb4e6ae3ff71c3dfae 100644
 --- a/src/kernel/uart.c
 +++ b/src/kernel/uart.c
-@@ -9,6 +9,7 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ //
+ // low-level driver routines for 16550a UART.
+ //
+@@ -9,6 +10,7 @@
  #include "spinlock.h"
  #include "proc.h"
  #include "defs.h"
@@ -7246,7 +7454,7 @@ index 2877d7c3cfa5ade2ac152e9c8959f6215e7f31f2..25d2052b2b4782d1175632fde44cb1c1
  
  // the UART control registers are memory-mapped
  // at address UART0. this macro returns the
-@@ -74,28 +75,26 @@ uartinit(void)
+@@ -74,28 +76,26 @@ uartinit(void)
    initlock(&tx_lock, "uart");
  }
  
@@ -7292,10 +7500,16 @@ index 2877d7c3cfa5ade2ac152e9c8959f6215e7f31f2..25d2052b2b4782d1175632fde44cb1c1
  
  
 diff --git a/src/kernel/vfs.c b/src/kernel/vfs.c
-index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f323df246 100644
+index 8c6ad122e10d781807e9c363c2724abcee871d3f..b62bd6c1dad895636c0138b16c44718a3db56eb6 100644
 --- a/src/kernel/vfs.c
 +++ b/src/kernel/vfs.c
-@@ -20,7 +20,7 @@ static struct {
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: BSD-2-Clause
++// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "types.h"
+ #include "riscv.h"
+ #include "defs.h"
+@@ -20,7 +21,7 @@ static struct {
  static struct inode*
  xv6_lookup(struct inode *dp, char *name)
  {
@@ -7304,7 +7518,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
  }
  
  static int
-@@ -37,7 +37,8 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
+@@ -37,7 +38,8 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
    iunlock(ip);
  
    ilock(dp);
@@ -7314,7 +7528,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
      iunlock(dp);
      ilock(ip);
      ip->nlink--;
-@@ -51,9 +52,6 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
+@@ -51,9 +53,6 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
  }
  
  static struct inode_ops xv6_inode_ops = {
@@ -7324,7 +7538,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
    .trunc = itrunc,
    .lookup = xv6_lookup,
    .create = 0,
-@@ -153,7 +151,9 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -153,7 +152,9 @@ vfs_mount(char *fstype, char *path, int dev)
  
    // The xv6 root filesystem is mounted at boot and cannot be
    // mounted again.
@@ -7335,7 +7549,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
      return -1;
  
    if(path[0] == '/' && path[1] == '\0')
-@@ -181,7 +181,7 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -181,7 +182,7 @@ vfs_mount(char *fstype, char *path, int dev)
    // Resolve the final component in the parent we just found. Besides
    // avoiding a second path walk, this keeps parent and mp in one view.
    ilock(parent);
@@ -7344,7 +7558,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
    iunlock(parent);
    if(mp == 0){
      iput(parent);
-@@ -256,6 +256,7 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -256,6 +257,7 @@ vfs_mount(char *fstype, char *path, int dev)
      return -1;
    }
  
@@ -7352,7 +7566,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
    acquire(&mtable.lock);
    mnt->state = MOUNTED;
    release(&mtable.lock);
-@@ -287,7 +288,7 @@ vfs_umount(char *path)
+@@ -287,7 +289,7 @@ vfs_umount(char *path)
      goto bad;
  
    ilock(parent);
@@ -7361,7 +7575,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
    iunlock(parent);
    if(mp == 0)
      goto bad;
-@@ -449,11 +450,11 @@ vfs_lookup(struct inode *dp, char *name)
+@@ -449,11 +451,11 @@ vfs_lookup(struct inode *dp, char *name)
  }
  
  struct inode*
@@ -7375,7 +7589,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
  }
  
  int
-@@ -474,30 +475,6 @@ vfs_link(struct inode *ip, struct inode *dp, char *name)
+@@ -474,30 +476,6 @@ vfs_link(struct inode *ip, struct inode *dp, char *name)
    return ip->ops->link(ip, dp, name);
  }
  
@@ -7407,10 +7621,16 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..9448305748a3ca2289f6525e78acbe1f
  vfs_itrunc(struct inode *ip)
  {
 diff --git a/src/kernel/vfs.h b/src/kernel/vfs.h
-index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..9c893512e2286420c4e7d9c92be80708d82f47b6 100644
+index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..dbfbe6bbe972fbbe09370e86daf436e35de43f33 100644
 --- a/src/kernel/vfs.h
 +++ b/src/kernel/vfs.h
-@@ -6,7 +6,10 @@
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: BSD-2-Clause
++// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #ifndef XV6_VFS_H
+ #define XV6_VFS_H
+ 
+@@ -6,7 +7,10 @@
  
  struct inode;
  struct mount;
@@ -7422,7 +7642,7 @@ index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..9c893512e2286420c4e7d9c92be80708
  
  enum fs_type {
    FS_NONE = 0,
-@@ -26,12 +29,9 @@ enum mount_state {
+@@ -26,12 +30,9 @@ enum mount_state {
  
  // Per-inode operations. Each filesystem backend provides its own table.
  struct inode_ops {
@@ -7437,10 +7657,15 @@ index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..9c893512e2286420c4e7d9c92be80708
    int  (*link)(struct inode *ip, struct inode *dp, char *name);
  };
 diff --git a/src/kernel/virtio_disk.c b/src/kernel/virtio_disk.c
-index 8f4b621aba6429dc7b8565d3eec0e1ac2f264b85..d1e505da3bb27941b72925f4d2a439b10d4c9363 100644
+index 8f4b621aba6429dc7b8565d3eec0e1ac2f264b85..b5d58da761a601dd391e6ab90d63e75b345300ec 100644
 --- a/src/kernel/virtio_disk.c
 +++ b/src/kernel/virtio_disk.c
-@@ -18,8 +18,6 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ //
+ // driver for qemu's virtio disk device.
+ // uses qemu's mmio interface to virtio.
+@@ -18,8 +19,6 @@
  
  #ifdef ARCH_LOONGARCH
  void virtio_pci_init(void);
@@ -7450,10 +7675,15 @@ index 8f4b621aba6429dc7b8565d3eec0e1ac2f264b85..d1e505da3bb27941b72925f4d2a439b1
  void virtio_pci_set_features(uint64);
  void virtio_pci_select_queue(uint16);
 diff --git a/src/kernel/vm.c b/src/kernel/vm.c
-index 28f42482c2e99267e832caebda160d17731c24e3..0a7f6f50cf2fba82a1bd8d9bed4c5f8ee912ba4e 100644
+index 28f42482c2e99267e832caebda160d17731c24e3..77c299b891c4e021b391988c6901199150c5cf8d 100644
 --- a/src/kernel/vm.c
 +++ b/src/kernel/vm.c
-@@ -143,7 +143,7 @@ walkaddr(pagetable_t pagetable, uint64 va)
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "param.h"
+ #include "types.h"
+ #include "memlayout.h"
+@@ -143,7 +144,7 @@ walkaddr(pagetable_t pagetable, uint64 va)
  // Returns 0 on success, -1 if walk() couldn't
  // allocate a needed page-table page.
  int
@@ -7463,10 +7693,13 @@ index 28f42482c2e99267e832caebda160d17731c24e3..0a7f6f50cf2fba82a1bd8d9bed4c5f8e
    uint64 a, last;
    pte_t *pte;
 diff --git a/src/mkfs/mkfat32.c b/src/mkfs/mkfat32.c
-index 1e40be8209fd2c275de511bc22c4a45df4576e6d..b6fa3e91c590311d9a79edac3d4fbc1e98b9e13b 100644
+index 1e40be8209fd2c275de511bc22c4a45df4576e6d..b9a34d30b25a580e690585540ffb36bc52fb821b 100644
 --- a/src/mkfs/mkfat32.c
 +++ b/src/mkfs/mkfat32.c
-@@ -3,9 +3,9 @@
+@@ -1,11 +1,12 @@
+ // SPDX-License-Identifier: BSD-2-Clause
++// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include <stdint.h>
  #include <stdio.h>
  #include <stdlib.h>
  #include <string.h>
@@ -7478,10 +7711,16 @@ index 1e40be8209fd2c275de511bc22c4a45df4576e6d..b6fa3e91c590311d9a79edac3d4fbc1e
  #define FAT32_RSVD_SEC     32
  #define FAT32_NUM_FATS     2
 diff --git a/src/test-xv6.py b/src/test-xv6.py
-index dd9f582ff5db61d6d312be782b9a7d1e73af4272..50a59b05c93b5d9914a3f08af80c9f6a1243a8c4 100644
+index dd9f582ff5db61d6d312be782b9a7d1e73af4272..68dff4df5d621214fabcead39dc06bd3713eed97 100644
 --- a/src/test-xv6.py
 +++ b/src/test-xv6.py
-@@ -8,7 +8,7 @@
+@@ -1,4 +1,5 @@
+ #!/usr/bin/env python3
++# Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ 
+ #
+ # python script that tests xv6 without having to boot it and type to its shell
+@@ -8,7 +9,7 @@
  # ./test-xv6.py crash  (runs the crash tests)
  # ./test-xv6.py log (runs the log crash test)
  
@@ -7490,7 +7729,7 @@ index dd9f582ff5db61d6d312be782b9a7d1e73af4272..50a59b05c93b5d9914a3f08af80c9f6a
  from subprocess import run
  
  parser = argparse.ArgumentParser()
-@@ -25,7 +25,7 @@ class QEMU(object):
+@@ -25,7 +26,7 @@ class QEMU(object):
          q = ["make", "qemu"]
          self.proc = subprocess.Popen(q, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE,
@@ -7499,7 +7738,7 @@ index dd9f582ff5db61d6d312be782b9a7d1e73af4272..50a59b05c93b5d9914a3f08af80c9f6a
          self.output = ""
          self.outbytes = bytearray()       
          time.sleep(5)
-@@ -45,9 +45,8 @@ class QEMU(object):
+@@ -45,9 +46,8 @@ class QEMU(object):
  
      def save_output(self):
        try:
@@ -7511,7 +7750,7 @@ index dd9f582ff5db61d6d312be782b9a7d1e73af4272..50a59b05c93b5d9914a3f08af80c9f6a
        except OSError as e:
          print("Provided a bad results path. Error:", e)     
          
-@@ -67,7 +66,14 @@ class QEMU(object):
+@@ -67,7 +67,14 @@ class QEMU(object):
          os.kill(kids[0], signal.SIGKILL)
  
      def stop(self):
@@ -7527,7 +7766,7 @@ index dd9f582ff5db61d6d312be782b9a7d1e73af4272..50a59b05c93b5d9914a3f08af80c9f6a
  
      def read(self):
          buf = os.read(self.proc.stdout.fileno(), 4096)
-@@ -77,8 +83,8 @@ class QEMU(object):
+@@ -77,8 +84,8 @@ class QEMU(object):
      def lines(self):
          return self.output.splitlines()
  
@@ -7538,7 +7777,7 @@ index dd9f582ff5db61d6d312be782b9a7d1e73af4272..50a59b05c93b5d9914a3f08af80c9f6a
          self.save_output()
          self.stop()
          sys.exit(1)
-@@ -91,26 +97,34 @@ class QEMU(object):
+@@ -91,26 +98,34 @@ class QEMU(object):
                  print(line)
                  last = i
          if last == -1 and exit:
@@ -7588,7 +7827,7 @@ index dd9f582ff5db61d6d312be782b9a7d1e73af4272..50a59b05c93b5d9914a3f08af80c9f6a
  
  def crash_log():
      q = QEMU(True)
-@@ -196,11 +210,11 @@ def test_usertests(test=""):
+@@ -196,11 +211,11 @@ def test_usertests(test=""):
          opt += " " + test
      q = QEMU(True)
      q.cmd("usertests" + opt + "\n")
@@ -7602,7 +7841,7 @@ index dd9f582ff5db61d6d312be782b9a7d1e73af4272..50a59b05c93b5d9914a3f08af80c9f6a
      rex = r'%s' % args.testrex
      funcs = [(obj,name) for name,obj in inspect.getmembers(sys.modules[__name__]) 
                       if (inspect.isfunction(obj) and 
-@@ -213,4 +227,5 @@ def main():
+@@ -213,4 +228,5 @@ def main():
      if none:
          test_usertests(test=args.testrex)
  
@@ -8414,10 +8653,15 @@ index 0000000000000000000000000000000000000000..c4b9f500ce8c310e49ea1810750b6bfa
 +  exit(0);
 +}
 diff --git a/src/user/printf.c b/src/user/printf.c
-index bbc29b8fdda8fb6bf196acb9dd59cf756dc250b9..47fb082603b9a3a33d06acde932a4ffb2307f0f2 100644
+index bbc29b8fdda8fb6bf196acb9dd59cf756dc250b9..6eaaa808a69e334534977a0f4790c2735dfda043 100644
 --- a/src/user/printf.c
 +++ b/src/user/printf.c
-@@ -6,14 +6,40 @@
+@@ -1,3 +1,4 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ #include "kernel/types.h"
+ #include "kernel/stat.h"
+ #include "user/user.h"
+@@ -6,14 +7,40 @@
  
  static char digits[] = "0123456789ABCDEF";
  
@@ -8461,7 +8705,7 @@ index bbc29b8fdda8fb6bf196acb9dd59cf756dc250b9..47fb082603b9a3a33d06acde932a4ffb
  {
    char buf[20];
    int i, neg;
-@@ -35,22 +61,23 @@ printint(int fd, long long xx, int base, int sgn)
+@@ -35,22 +62,23 @@ printint(int fd, long long xx, int base, int sgn)
      buf[i++] = '-';
  
    while(--i >= 0)
@@ -8490,7 +8734,7 @@ index bbc29b8fdda8fb6bf196acb9dd59cf756dc250b9..47fb082603b9a3a33d06acde932a4ffb
    char *s;
    int c0, c1, c2, i, state;
  
-@@ -61,56 +88,57 @@ vprintf(int fd, const char *fmt, va_list ap)
+@@ -61,56 +89,57 @@ vprintf(int fd, const char *fmt, va_list ap)
        if(c0 == '%'){
          state = '%';
        } else {
@@ -8994,10 +9238,11 @@ index 0000000000000000000000000000000000000000..3d49a4a15e96d47b8fd7ad3b84bec5c6
 +}
 diff --git a/src/user/svcblock.c b/src/user/svcblock.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..d24e4ee67296a17630bd625aa9da2a88c26c6fed
+index 0000000000000000000000000000000000000000..d5079e1faec81da87672373c9b78a9dd1afe37ea
 --- /dev/null
 +++ b/src/user/svcblock.c
-@@ -0,0 +1,449 @@
+@@ -0,0 +1,450 @@
++// Virtio protocol adapted from MIT xv6 rev5 and BUAA HandsoMeOS 41290d3 (PCI). See src/NOTICE.md.
 +// User-mode virtio-blk service.  The kernel maps a bounded MMIO window
 +// and a fixed DMA arena; this process initializes the device, submits
 +// descriptor chains, consumes used-ring completions, and never touches
@@ -9449,10 +9694,11 @@ index 0000000000000000000000000000000000000000..d24e4ee67296a17630bd625aa9da2a88
 +}
 diff --git a/src/user/svcconsole.c b/src/user/svcconsole.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..4489e421f04b5e1d75453ef3bc3d1f1c00551fc3
+index 0000000000000000000000000000000000000000..de1cf1282d76c29776c87dbe7db6dc20cd46956e
 --- /dev/null
 +++ b/src/user/svcconsole.c
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,200 @@
++// UART and editing semantics adapted from MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
 +// User-mode console driver.  The kernel maps the UART register window
 +// to this service; input, line editing and echo run here.  The kernel
 +// keeps a bounded output ring (drained here), injects completed lines
@@ -9763,10 +10009,11 @@ index 0000000000000000000000000000000000000000..6fd47b9ca7643bfbf090066ceb4345c9
 +}
 diff --git a/src/user/svcfs.c b/src/user/svcfs.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..903eed5a40e1854a91d887d4b04bdb6788133037
+index 0000000000000000000000000000000000000000..b9b3590627c66a95f9994fdb9dbc268fd02d7eac
 --- /dev/null
 +++ b/src/user/svcfs.c
-@@ -0,0 +1,888 @@
+@@ -0,0 +1,889 @@
++// Disk layouts and lookup rules from BUAA HandsoMeOS 41290d3 and MIT xv6 rev5. See src/NOTICE.md.
 +#include "kernel/types.h"
 +#include "kernel/fs.h"
 +#include "kernel/fat32name.h"
@@ -10928,10 +11175,11 @@ index 0000000000000000000000000000000000000000..609b75291032ab9ece372606e4cedda0
 +  exit(0);
 +}
 diff --git a/src/user/user.h b/src/user/user.h
-index a54154877f28c219f6266ba2c1daa62cfaf0bee5..d9791883ec142de779bf90daeab93c26459d53ff 100644
+index a54154877f28c219f6266ba2c1daa62cfaf0bee5..02f2f66f978842476087d3ad4cf254cf020b0943 100644
 --- a/src/user/user.h
 +++ b/src/user/user.h
-@@ -1,6 +1,8 @@
+@@ -1,6 +1,9 @@
++// Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
  #define SBRK_ERROR ((char *)-1)
  
  struct stat;
@@ -10940,7 +11188,7 @@ index a54154877f28c219f6266ba2c1daa62cfaf0bee5..d9791883ec142de779bf90daeab93c26
  
  // system calls
  int fork(void);
-@@ -26,6 +28,31 @@ int umount(const char*);
+@@ -26,6 +29,31 @@ int umount(const char*);
  char* sys_sbrk(int,int);
  int pause(int);
  int uptime(void);
@@ -10973,10 +11221,16 @@ index a54154877f28c219f6266ba2c1daa62cfaf0bee5..d9791883ec142de779bf90daeab93c26
  // ulib.c
  int stat(const char*, struct stat*);
 diff --git a/src/user/usys.pl b/src/user/usys.pl
-index 29e2e65697fa89b5ad63c261dbe43158a6c8e51e..a6e5d5c83a2ea67c2fbb1cf790d2e6125838d1cf 100644
+index 29e2e65697fa89b5ad63c261dbe43158a6c8e51e..8eaa430d35f48c1e36f9bb94a7b74ce908e6697d 100644
 --- a/src/user/usys.pl
 +++ b/src/user/usys.pl
-@@ -50,3 +50,27 @@ entry("umount");
+@@ -1,4 +1,5 @@
+ #!/usr/bin/perl -w
++# Based on MIT xv6 rev5 via BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
+ 
+ # Generate usys.S, the stubs for syscalls.
+ 
+@@ -50,3 +51,27 @@ entry("umount");
  entry("sbrk");
  entry("pause");
  entry("uptime");
