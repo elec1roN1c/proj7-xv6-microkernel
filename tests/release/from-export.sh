@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 case ${1-} in
-  demo|integration|matrix|model) ;;
-  *) echo "usage: bash tests/release/from-export.sh demo|integration|matrix|model NEW_OUTPUT" >&2; exit 2 ;;
+  demo|integration|matrix|model|incident) ;;
+  *) echo "usage: bash tests/release/from-export.sh demo|integration|matrix|model|incident NEW_OUTPUT" >&2; exit 2 ;;
 esac
 export PYTHONDONTWRITEBYTECODE=1
 sha256sum --quiet -c SHA256SUMS
@@ -31,6 +31,8 @@ test "$(git rev-parse HEAD:src)" = "$tree"
 echo "Verified source tree $tree, temporary local commit $(git rev-parse HEAD)"
 if [[ $1 = matrix ]]; then
   bash tests/release/matrix.sh HEAD "$out/matrix"
+elif [[ $1 = incident ]]; then
+  python3 tests/fat_orphans/incident.py "$out" --build HEAD
 elif [[ $1 = model ]]; then
   for arch in riscv loongarch; do
     python3 tests/fs_model/run.py "$arch" HEAD "$out/$arch"

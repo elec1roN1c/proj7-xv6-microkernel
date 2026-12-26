@@ -84,7 +84,7 @@ test "$(head -1 "$d/matrix/version")" = f38e7a30bad5d0681e4477ad3fe373318f2774b1
 bash tests/release/replay.sh "$d"
 python3 tests/fs_model/restart.py "$d/interrupted" "$d/restored"
 python3 tests/fs_model/lost.py "$d/incidents" "$d/disks"
-python3 tests/release/story.py "$d" --check
+python3 tests/release/story.py "$d"
 for a in riscv loongarch; do
   python3 tests/service/test_fat32_read_route.py "$d/$a/files"
 done

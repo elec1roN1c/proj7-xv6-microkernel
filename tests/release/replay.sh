@@ -78,7 +78,7 @@ if test -d "$out/paired"; then
 fi
 if test -d "$out/footprint"; then
   last=ipc
-  for variant in irq slots readcache volume compact geometry; do
+  for variant in irq slots readcache volume compact geometry orphan; do
     if test -d "$out/footprint/riscv/$variant"; then last=$variant; fi
   done
   for arch in riscv loongarch; do
@@ -124,6 +124,41 @@ fi
 if test -d "$out/footprint/riscv/geometry" || test -d "$out/geometry"; then
   test "$(cat "$out/geometry/revision")" = "$sha"
   python3 tests/block_svc/geometry.py "$out/geometry"
+fi
+if test -d "$out/footprint/riscv/orphan" || test -d "$out/orphans"; then
+  for arch in riscv loongarch; do
+    for path in "orphans/$arch/after" "wide/$arch/after" "incident/$arch" "cost/$arch"; do
+      test "$(cat "$out/$path/revision")" = "$sha"
+    done
+  done
+  python3 tests/fat_orphans/run.py "$out/orphans"
+  python3 tests/fat_orphans/wide.py "$out/wide"
+  python3 tests/fat_orphans/incident.py "$out/incident"
+  python3 tests/fat_orphans/cost.py "$out/cost"
+  PYTHONPATH=tests python3 - "$out" <<'PY'
+from pathlib import Path
+import sys
+from service.fat_snapshot import FatImage
+from stream_write.audit import require
+
+root = Path(sys.argv[1])
+for arch in ("riscv", "loongarch"):
+    case = root / "controls" / arch
+    control = (root / "wide" / arch / "before/revision").read_text().strip()
+    require((case / "revision.txt").read_text().split() == [control, arch], "control revision")
+    driver = (case / f"gate52-{arch}.log").read_text()
+    require("ValueError: ns end 2 -1 2" in driver and driver.endswith("EXIT:1\n"), "first failure")
+    require("ns refused tombstone\nns end 2 -1 2\n" in (case / "fault.log").read_text(), "intent")
+    require("mount: failed\n$ " in (case / "cursor.log").read_text(), "old cursor rejection")
+    old = FatImage(case / "cursor.gz").data
+    new = FatImage(root / "orphans" / arch / "after/clearing-tail/reject.gz").data
+    changed = [i//1024 for i in range(0, len(old), 1024) if old[i:i+1024] != new[i:i+1024]]
+    require(changed == [15, 16, 528], "unexpected cursor control")
+    print(arch, "original failed audit retained, old cursor changed blocks", changed)
+PY
+  test "$(cat "$out/interrupted/revision")" = "$sha"
+  python3 tests/fs_model/restart.py "$out/interrupted" "$out/restored"
+elif test -d "$out/footprint/riscv/geometry" || test -d "$out/geometry"; then
   test "$(cat "$out/interrupted/revision")" = "$sha"
   python3 tests/fs_model/restart.py "$out/interrupted" "$out/restored"
   test "$(cat "$out/incidents/fat/revision")" = "$sha"

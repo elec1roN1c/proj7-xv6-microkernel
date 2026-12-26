@@ -1,4 +1,4 @@
-"""Independently check the 14029/3 interrupted reply file and cold recovery."""
+"""Verify cold recovery of the captured 14029/3 and 7349/8 root volumes."""
 import argparse
 import gzip
 import hashlib
@@ -13,7 +13,7 @@ from layout import root_allocation
 from journal.run import Guest
 
 
-def boot(folder, out):
+def boot(folder, out, cpus=3):
     out.mkdir(parents=True)
     sha = (folder / "revision").read_text().strip()
     with tempfile.TemporaryDirectory() as tmp:
@@ -30,7 +30,7 @@ def boot(folder, out):
         volumes = (folder / "ext2.img").read_bytes() + fat
         disk.write_bytes(root + volumes)
         (out / "before.sha256").write_text(hashlib.sha256(root + volumes).hexdigest() + "\n")
-        with Guest("loongarch", src / "kernel/kernel", disk, out / "cold.log", cpus=3) as g:
+        with Guest("loongarch", src / "kernel/kernel", disk, out / "cold.log", cpus=cpus) as g:
             g.wait_for(b"\n$ ")
             g.shell("fsmodel cold 1")
         data = disk.read_bytes()
@@ -86,12 +86,62 @@ def audit(folder, out):
           "bytes, six names, q1/q5 same inode")
 
 
+def audit_7349(folder, out):
+    driver = (folder / "model54.log").read_text()
+    live = (folder / "live.log").read_text()
+    cold = (out / "cold.log").read_text()
+    require("timed out waiting" in driver and driver.endswith("/7349-8/live.log\nEXIT:1\n") and
+            "$ fsmodel live 1\n" in live and "fsmodel live 1 bytes=" not in live and
+            re.findall(r"^replace (.*)$", live, re.M) == ["1 256 4 6 13"], "original interruption")
+    for text in (live, cold):
+        require(text.startswith("qemu-system-loongarch64 ") and " -smp 8 " in text and
+                "init: required svcfs ready" in text and
+                not any(x in text for x in ("panic:", "FAIL", "kerneltrap")), "boot")
+    cut = (folder / "root.img").read_bytes()
+    volumes = (folder / "ext2.img").read_bytes() + gzip.decompress((folder / "fat.gz").read_bytes())
+    require(hashlib.sha256(cut + volumes).hexdigest() == (out / "before.sha256").read_text().strip(),
+            "input changed")
+    after = (out / "after.img").read_bytes()
+    root_allocation(after)
+    ino, result, _ = root_file(after, "cold1")
+    require(ino == 19 and "ireclaim: orphaned inode 19\n" in cold and
+            "$ fsmodel cold 1\nfsmodel cold 1 bytes=5864\n$ " in cold and len(result) == 5864,
+            "cold read or inode reuse")
+    tape, model, matches = plan(7349), Model(1), []
+    for i, (op, a, b, n) in enumerate(STEP.iter_unpack(tape)):
+        model.apply(i, op.decode(), a, b, n)
+        expected = b"".join(RESULT.pack(len(model.files[j])) + model.files[j]
+                            if j in model.files else RESULT.pack(-1) for j in range(NAMES))
+        if expected == result:
+            matches.append(i)
+    require(matches == [339, 340], "unexpected visible prefix")
+    for disk in (cut, after):
+        require(root_file(disk, "steps")[1] == tape, "operation tape")
+        entries = {name.rstrip(b"\0") for number, name in
+                   struct.iter_unpack("<H14s", root_file(disk, ".")[1]) if number}
+        data = bytearray()
+        for j in range(NAMES):
+            name = f"q{j}"
+            if name.encode() in entries:
+                payload = root_file(disk, name)[1]
+                data += RESULT.pack(len(payload)) + payload
+            else:
+                data += RESULT.pack(-1)
+        require(data == result and root_file(disk, "q1")[0] == root_file(disk, "q4")[0],
+                "visible bytes or hard link changed")
+    print("7349/8: 5864 cold bytes match steps 339 and 340, inode 19 reused, q1/q4 linked")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("cut", type=Path)
     ap.add_argument("out", type=Path)
     ap.add_argument("--boot", action="store_true")
     opt = ap.parse_args()
+    early = (opt.cut / "model54.log").is_file()
     if opt.boot:
-        boot(opt.cut.resolve(), opt.out.resolve())
-    audit(opt.cut, opt.out)
+        boot(opt.cut.resolve(), opt.out.resolve(), 8 if early else 3)
+    if early:
+        audit_7349(opt.cut, opt.out)
+    else:
+        audit(opt.cut, opt.out)
