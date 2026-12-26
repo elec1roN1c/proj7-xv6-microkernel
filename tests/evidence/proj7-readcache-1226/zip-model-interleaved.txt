@@ -1,0 +1,47 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/tmpxi9mo5ev/src/kernel/kernel -smp 8 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/tmpxi9mo5ev/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 3 starting
+hart 2 starting
+hart 4 starting
+hart 7 starting
+hart 5 starting
+hart 6 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mkdir /mnt
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mkdir /fat
+$ mount fat32 /fat
+mount: fat32 on /fat dev 3
+$ fsmodel live 1
+replace 1 256 4 6 13
+svc: svcblock: mapped
+svc: sreplace 1 512 3 5 14
+vcblock: ready
+replace 1 768 4 13 15
+fsmodel live 1 bytes=28457
+$ fsmodel live 2
+replace 2 256 4 15 17
+svc: svcblock: mapped
+svc:replace 2 512 3 14 18
+ svcblock: ready
+replace 2 768 4 17 19
+fsmodel live 2 bytes=28458
+$ fsmodel live 3
+replace 3 256 4 19 21
+svc: svcblock: mapped
+svc: svcblock: ready
+replace 3 512 3 18 22
+replace 3 768 4 21 23
+fsmodel live 3 bytes=25331
+$

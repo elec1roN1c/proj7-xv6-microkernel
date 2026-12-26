@@ -5,6 +5,9 @@
 #include "kernel/stat.h"
 // The upstream control runs the same operations, without service restarts.
 #if __has_include("kernel/svc.h")
+#include "kernel/param.h"
+#include "kernel/fs.h"
+#include "kernel/ipc.h"
 #include "kernel/svc.h"
 #endif
 #include "user/user.h"
@@ -49,6 +52,16 @@ replace(int role, int at)
   for(int i = 0; i < 200; i++){
     int next = svc_lookup(role);
     if(next > 0 && next != old){
+      if(role == SVC_BLOCK){
+        // READY is published before the driver's last startup message.
+        // A real reply orders that message before our serial evidence.
+        struct ipc_msg probe = { .op = SVC_BLOCK_READ, .args = {ROOTDEV, 1, 1} };
+        check(ipc_xfer(next, &probe, data, BSIZE, IPC_FROM_SERVER) == 0 &&
+              probe.sender == next && probe.op == SVC_BLOCK_READ && !probe.args[0], at);
+        uint magic;
+        memmove(&magic, data, sizeof(magic));
+        check(magic == FSMAGIC, at);
+      }
       printf("replace %d %d %d %d %d\n", dev, at, role, old, next);
       return;
     }

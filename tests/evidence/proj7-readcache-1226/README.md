@@ -110,3 +110,11 @@ for a in riscv loongarch; do
   python3 tests/integration/run_slots.py "$a" "$rev" "$d/slots-$a" --sector-ack
 done
 ```
+
+## 从无历史 ZIP 独立重建
+
+[完整提交 `c811332`](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/c81133257e249706409c2bb6fcd8c6eaf7b4b78e) 连续两次导出相同的 ZIP，SHA-256 为 `05710ebe5e7ce2d118effc44ba117684a0e9d3715cdbdb36bf757688f554fc60`。在完整克隆中运行 `python3 tests/release/package.py c81133257e249706409c2bb6fcd8c6eaf7b4b78e /tmp/proj7-c811332.zip` 可复验此特定提交，目标文件须不存在。测试从解压的只读目录启动，运行期间断网。演示、六个实际退出时点、两架构 30 组回归及总集成通过。三次重建的生产目录 Git 树与 VERSION 一致。
+
+[首次总输出](zip-console.txt)最终退出码为 1。RISC-V 八核、种子 14029 的[现场串口](zip-model-interleaved.txt)中，块服务发布就绪后的打印穿插在两条应用记录中。原复核器只接受完整独占一行的记录，因此九次预期换代只识别到七次。保留该次失败，没有拼接或改写来宾记录。
+
+[第二次单独执行完整模型](zip-model-rerun.txt)仍用相同 ZIP。在全新输出目录执行 `bash tests/release/from-export.sh model /out/model`，两架构 18 组共 55,296 个操作、162 次换代均通过，最后再核对解压文件清单。两次输出只去除行尾空格。该版本仍可能偶发串口交错。后续[模型程序](../../fs_model/fsmodel.c)在换代后先让新进程真实读取根卷超级块，以一次有效回复作为打印前的同步点。

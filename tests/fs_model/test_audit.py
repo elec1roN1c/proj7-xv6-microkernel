@@ -27,6 +27,8 @@ def test(source):
         text = log.read_text()
         log.write_text(text.replace("replace 1 256 4 ", "replace 1 256 3 ", 1))
         reject(case, "unexpected replacement")
+        log.write_text(text.replace("replace 1 512 3 ", "svc: sreplace 1 512 3 ", 1))
+        reject(case, "replacement count")
         log.write_text(text)
 
         raw = case / "root.img"
