@@ -365,14 +365,21 @@ create_node(char *path, short type, short major, short minor)
   }
   acquiresleep(&fs_creation);
   ilock(dp);
-  // Parent growth and new directories compete with file data on all volumes.
   uint64 blocks = 0;
   uint64 target = fs_alloc_slot(dp, name, type, &blocks);
+  // No more svcfs calls here. Keep fs_creation and the log reservation
+  // through publication. A data writer can plan concurrently but must
+  // wait for end_op() and revalidate its bitmap before committing.
+  int fat = dp->dev == FAT32DEV;
+  if(!fat)
+    root_io_leave(0);
   struct inode *ip = create_at(dp, name, type, major, minor, target, blocks);
   if(ip)
     iunlockput(ip);
   releasesleep(&fs_creation);
-  end_path();
+  if(fat)
+    root_io_leave(0);
+  end_op();
   return ip ? 0 : -1;
 }
 

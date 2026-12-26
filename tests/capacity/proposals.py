@@ -40,7 +40,7 @@ POLICIES = {
       live = disk_u32(pos + 40);
     } else
       live = parent;
-    blocks = (blocks & ~0xffffUL) | live;""",
+    blocks = dev == FAT32DEV ? live : (blocks & ~0xffffUL) | live;""",
 }
 
 

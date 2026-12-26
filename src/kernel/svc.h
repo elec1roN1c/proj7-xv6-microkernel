@@ -56,7 +56,8 @@
 // the victim, lower 32 bits are an offset *within the parent directory*.
 #define SVC_FS_UNLINK_SLOT 11
 // mkdir/mknod and hard links carry the same inline name as lookup.
-// An allocation proposes an object and a slot. A link needs only a slot.
+// ALLOC has the node type instead of the directory size. A hard link
+// requires no new inode. Both can propose growth blocks (svcproxy.h).
 #define SVC_FS_ALLOC 12
 // Mount probe: device, 16-byte type name, zero. Reply: device, root,
 // inode table block and inode size (ext2) or first data sector and
