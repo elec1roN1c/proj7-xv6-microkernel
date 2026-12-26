@@ -1,5 +1,5 @@
 diff --git a/src/Makefile b/src/Makefile
-index b523e668179ca07f3db21dc15313715c1ea337b7..db3ac8cbe0b05f44d618c82cb48004a0410cff49 100644
+index b523e668179ca07f3db21dc15313715c1ea337b7..54f64feb8422e554ddad692834d7df6a5c69a770 100644
 --- a/src/Makefile
 +++ b/src/Makefile
 @@ -1,8 +1,11 @@
@@ -140,7 +140,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..db3ac8cbe0b05f44d618c82cb48004a0
  	gcc -I. -o mkfs/mkfs mkfs/mkfs.c
  
 -mkfs/mkfat32: mkfs/mkfat32.c
-+mkfs/mkfat32: mkfs/mkfat32.c $K/param.h
++mkfs/mkfat32: mkfs/mkfat32.c $K/param.h $K/fatorphan.h
  	gcc -Wall -Werror -O -o mkfs/mkfat32 mkfs/mkfat32.c
  
  # Prevent deletion of intermediate files, e.g. cat.o, after first build, so
@@ -2580,7 +2580,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
    .lookup = ext2_lookup,
    .create = ext2_create,
 diff --git a/src/kernel/fat32.c b/src/kernel/fat32.c
-index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd38b636f38 100644
+index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe42f7eead 100644
 --- a/src/kernel/fat32.c
 +++ b/src/kernel/fat32.c
 @@ -1,4 +1,5 @@
@@ -2589,12 +2589,13 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  #include "types.h"
  #include "riscv.h"
  #include "defs.h"
-@@ -9,30 +10,20 @@
+@@ -9,30 +10,21 @@
  #include "sleeplock.h"
  #include "file.h"
  #include "vfs.h"
 +#include "svc.h"
 +#include "fat32name.h"
++#include "fatorphan.h"
  
 -#define FAT32_SIG0       0x55
 -#define FAT32_SIG1       0xAA
@@ -2622,7 +2623,15 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  
  struct fat32_fs {
    int used;
-@@ -55,21 +46,6 @@ struct fat32_fs {
+@@ -49,27 +41,14 @@ struct fat32_fs {
+   uint data_start_sec;
+   uint nclus;
+   uint next_free;
++  int tracked;
++  struct fat_orphan_disk orphans;
+   // Serializes FAT allocation and free paths (including the next_free
+   // hint) across CPUs.  Only ever taken after inode locks and before
+   // buffer locks.
    struct sleeplock lock;
  };
  
@@ -2644,7 +2653,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  static struct fat32_fs fat32fs;
  static struct inode_ops fat32_inode_ops;
  static struct fs_ops fat32_fs_ops;
-@@ -102,22 +78,6 @@ fat32_min(uint a, uint b)
+@@ -102,22 +81,6 @@ fat32_min(uint a, uint b)
    return a < b ? a : b;
  }
  
@@ -2667,7 +2676,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  static uint
  fat32_clus_offset(struct fat32_fs *fs, uint clus)
  {
-@@ -137,12 +97,6 @@ fat32_is_eoc(uint v)
+@@ -137,12 +100,6 @@ fat32_is_eoc(uint v)
    return (v & FAT32_MASK) >= FAT32_EOC;
  }
  
@@ -2680,11 +2689,70 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  static void
  fat32_set_cluster(struct fat32_dirent *de, uint clus)
  {
-@@ -182,14 +136,16 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
+@@ -181,15 +138,75 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
+   return 0;
  }
  
++// Only the tagged mkfat32 layout uses this sector. The allocation lock
++// serializes updates. During cold recovery the mount is still unpublished.
++static void
++save_orphans(struct fat32_fs *fs)
++{
++  struct fat_orphan_disk *d = &fs->orphans;
++  d->copy = d->state;
++  if(block_write_bytes(fs->dev, FAT_ORPHAN_BLOCK*BSIZE, (uchar*)d, sizeof(*d)) != sizeof(*d))
++    panic("FAT orphan record");
++}
++
++// Once the head advances, clearing owns the old head until both FAT
++// writes finish. A second reboot can repeat the clear without guessing
++// the successor from an entry which might already have been zeroed.
  static int
 -fat32_zero_cluster(struct fat32_fs *fs, uint clus)
++release_orphan(struct fat32_fs *fs, int slot)
++{
++  struct fat_orphans *s = &fs->orphans.state;
++  while(s->head[slot]){
++    uint cur = s->head[slot], next;
++    if(fat32_read_fat(fs, cur, &next) < 0 ||
++       (!fat32_is_eoc(next) && (next <= 2 || next - 2 >= fs->nclus || next == cur)))
++      return -1;
++    s->head[slot] = fat32_is_eoc(next) ? 0 : next;
++    s->clearing = cur;
++    save_orphans(fs);
++    fat32_write_fat(fs, cur, 0);
++    if(cur < fs->next_free)
++      fs->next_free = cur;
++  }
++  s->clearing = 0;
++  save_orphans(fs);
++  return 0;
++}
++
++enum { NOT_TRACKED, TARGET, GAP };
++
++// The writer gate admits one extending write at a time. It may reserve
++// the proposed target before filling a hole left by another handle.
++static void
++stage_orphan(struct fat32_fs *fs, int role, uint clus)
++{
++  if(role && fs->tracked){
++    fs->orphans.state.loose[role-1] = clus;
++    save_orphans(fs);
++  }
++}
++
++static void
++finish_orphan(struct fat32_fs *fs, int role)
++{
++  if(role && fs->tracked){
++    acquiresleep(&fs->lock);
++    stage_orphan(fs, role, 0);
++    releasesleep(&fs->lock);
++  }
++}
++
++static int
 +fat32_init_cluster(struct fat32_fs *fs, uint clus, char *initial, uint pos, uint count)
  {
    uchar zero[BSIZE];
@@ -2699,18 +2767,18 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
      if(block_write_bytes(fs->dev, fat32_clus_offset(fs, clus) + off,
                           zero, n) != n)
        return -1;
-@@ -197,8 +153,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
+@@ -197,8 +214,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
    return 0;
  }
  
 -static uint
 -fat32_alloc_cluster(struct fat32_fs *fs)
 +static int
-+fat32_claim_cluster(struct fat32_fs *fs, uint wanted, char *initial, uint pos, uint count)
++fat32_claim_cluster(struct fat32_fs *fs, uint wanted, char *initial, uint pos, uint count, int role)
  {
    uint clus, val, start;
  
-@@ -206,7 +162,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
+@@ -206,7 +223,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
  
    // Next-free hint: continue where the last allocation stopped
    // instead of rescanning the FAT from cluster 2 every time.
@@ -2719,7 +2787,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
    if(start < 2 || start > fs->nclus + 1)
      start = 2;
    clus = start;
-@@ -215,12 +171,16 @@ fat32_alloc_cluster(struct fat32_fs *fs)
+@@ -215,13 +232,20 @@ fat32_alloc_cluster(struct fat32_fs *fs)
        releasesleep(&fs->lock);
        return 0;
      }
@@ -2728,25 +2796,61 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
 +      return FS_RESELECT;
 +    }
      if(val == 0){
++      stage_orphan(fs, role, clus);
        if(fat32_write_fat(fs, clus, FAT32_EOC) < 0){
++        stage_orphan(fs, role, 0);
          releasesleep(&fs->lock);
          return 0;
        }
 -      if(fat32_zero_cluster(fs, clus) < 0){
 +      if(fat32_init_cluster(fs, clus, initial, pos, count) < 0){
          fat32_write_fat(fs, clus, 0);
++        stage_orphan(fs, role, 0);
          releasesleep(&fs->lock);
          return 0;
-@@ -297,7 +257,7 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
+       }
+@@ -264,11 +288,22 @@ static void
+ fat32_free_chain(struct fat32_fs *fs, uint first)
+ {
+   acquiresleep(&fs->lock);
++  if(fs->tracked){
++    for(int i = 0; i < FAT_ORPHAN_SLOTS; i++){
++      if(fs->orphans.state.head[i] == first && first){
++        release_orphan(fs, i);
++        releasesleep(&fs->lock);
++        return;
++      }
++    }
++  }
+   fat32_free_after(fs, first);
+   if(first >= 2){
+     fat32_write_fat(fs, first, 0);
+     if(first < fs->next_free)
+       fs->next_free = first;
++    if(fs->orphans.state.loose[TARGET-1] == first)
++      stage_orphan(fs, TARGET, 0);
+   }
+   releasesleep(&fs->lock);
+ }
+@@ -297,13 +332,16 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
      if(fat32_is_eoc(next)){
        if(!alloc)
          return 0;
 -      next = fat32_alloc_cluster(fs);
-+      next = fat32_claim_cluster(fs, 0, 0, 0, 0);
++      int role = ip->nlink ? NOT_TRACKED : GAP;
++      next = fat32_claim_cluster(fs, 0, 0, 0, 0, role);
        if(next == 0)
          return 0;
        if(fat32_write_fat(fs, clus, next) < 0){
-@@ -314,80 +274,6 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
+         fat32_write_fat(fs, next, 0);
++        finish_orphan(fs, role);
+         return 0;
+       }
++      finish_orphan(fs, role);
+     }
+     clus = next;
+     cur++;
+@@ -314,80 +352,6 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
    return clus;
  }
  
@@ -2827,7 +2931,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  static void
  fat32_fill_inode(struct inode *ip, struct mount *mnt, struct fat32_dirent *de,
                   uint entry_off)
-@@ -511,12 +397,24 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
+@@ -511,12 +475,91 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
    return -1;
  }
  
@@ -2842,6 +2946,73 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
 +  return fat32_write_entry(fs, entry_off, &de);
 +}
 +
++// Register the first cluster before deleting the directory entry.
++// On a cut in between, the still-live entry cancels the intent. After
++// commit the old slot can be reused and must never be consulted again.
++static int
++detach_orphan(struct fat32_fs *fs, uint off, uint head)
++{
++  if(!fs->tracked)
++    return fat32_remove_entry(fs, off);
++  struct fat_orphans *s = &fs->orphans.state;
++  acquiresleep(&fs->lock);
++  int result = -1;
++  for(int i = 0; i < FAT_ORPHAN_SLOTS; i++){
++    if(s->head[i])
++      continue;
++    s->head[i] = head;
++    s->removing = i + 1;
++    s->entry = off;
++    save_orphans(fs);
++    result = fat32_remove_entry(fs, off);
++    if(result < 0)
++      s->head[i] = 0;
++    s->removing = s->entry = 0;
++    save_orphans(fs);
++    break;
++  }
++  releasesleep(&fs->lock);
++  return result;
++}
++
++static int
++recover_orphans(struct fat32_fs *fs)
++{
++  struct fat_orphan_disk *disk = &fs->orphans;
++  if(block_read_bytes(fs->dev, FAT_ORPHAN_BLOCK*BSIZE, (uchar*)disk, sizeof(*disk)) != sizeof(*disk) ||
++     !fat_orphans_valid(disk, fs->nclus))
++    return -1;
++  struct fat_orphans *s = &disk->state;
++  if(s->removing){
++    struct fat32_dirent de;
++    uint *head = &s->head[s->removing-1];
++    if(fat32_read_entry(fs, s->entry, &de) < 0 || fat32_first_cluster(&de) != *head)
++      return -1;
++    if(de.name[0] != 0xe5)
++      *head = 0;
++    s->removing = s->entry = 0;
++    save_orphans(fs);
++  }
++  if(s->clearing){
++    fat32_write_fat(fs, s->clearing, 0);
++    s->clearing = 0;
++    save_orphans(fs);
++  }
++  for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
++    if(s->head[i] && release_orphan(fs, i) < 0)
++      return -1;
++  // A loose target may already have joined a recovered chain. Repeating
++  // a clear here is safe because no allocator can run before publication.
++  for(int i = 1; i >= 0; i--){
++    if(s->loose[i]){
++      fat32_write_fat(fs, s->loose[i], 0);
++      s->loose[i] = 0;
++      save_orphans(fs);
++    }
++  }
++  return 0;
++}
++
  static int
  fat32_find_free_entry(struct inode *dp, uint *entry_off)
  {
@@ -2852,7 +3023,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  
    clus = dp->addrs[0];
    while(clus >= 2){
-@@ -525,9 +423,20 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -525,9 +568,20 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
        if(fat32_read_entry(fs, off, &de) < 0)
          return -1;
        if(de.name[0] == 0x00 || de.name[0] == 0xe5){
@@ -2874,16 +3045,16 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
      }
      if(fat32_read_fat(fs, clus, &next) < 0)
        return -1;
-@@ -536,7 +445,7 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -536,7 +590,7 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
      clus = next;
    }
  
 -  newclus = fat32_alloc_cluster(fs);
-+  newclus = fat32_claim_cluster(fs, 0, 0, 0, 0);
++  newclus = fat32_claim_cluster(fs, 0, 0, 0, 0, NOT_TRACKED);
    if(newclus == 0)
      return -1;
    if(fat32_write_fat(fs, clus, newclus) < 0){
-@@ -547,19 +456,6 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -547,19 +601,6 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
    return 0;
  }
  
@@ -2903,7 +3074,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  static int
  fat32_add_entry(struct inode *dp, uchar name83[11], uchar attr,
                  uint clus, uint size, uint *entry_off)
-@@ -594,60 +490,39 @@ fat32_sync_inode(struct inode *ip)
+@@ -594,64 +635,52 @@ fat32_sync_inode(struct inode *ip)
  }
  
  static int
@@ -2934,8 +3105,11 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
 +     plan->start >= total || total > FAT32_BLOCKS * (BSIZE / 512))
      return -1;
 -  if(!fat32_check_type(boot))
--    return -1;
--
++  uint clusters = (total - plan->start) / plan->stride;
++  if(plan->root != fat32_get32(boot + BPB_ROOTCLUS) || plan->root < 2 ||
++     plan->root - 2 >= clusters || (uint64)sectors * 512 < (clusters + 2) * 4)
+     return -1;
+ 
 -  fat32fs.bytes_per_sec = fat32_get16(boot + BPB_BYTSPERSEC);
 -  fat32fs.sec_per_clus = boot[BPB_SECPERCLUS];
 -  fat32fs.rsvd_sec = fat32_get16(boot + BPB_RSVDSECCNT);
@@ -2951,7 +3125,10 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
 -  if(fat32fs.bytes_per_sec != 512)
 -    return -1;
 -  if(!fat32_is_power2(fat32fs.sec_per_clus))
--    return -1;
++  int tracked = fat_tracks_orphans(boot);
++  if(tracked && (plan->root != 2 || plan->stride != 1 || reserved != 32 ||
++                 copies != 2 || sectors != 1024 || total != FAT32_BLOCKS * 2))
+     return -1;
 -  if(fat32fs.rsvd_sec == 0 || fat32fs.num_fats == 0 ||
 -     fat32fs.fat_sz == 0 || fat32fs.total_sec == 0 ||
 -     fat32fs.root_clus < FAT32_ROOT_INO)
@@ -2971,11 +3148,9 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
 -  fat_bytes = fat32fs.fat_sz * fat32fs.bytes_per_sec;
 -  needed = (fat32fs.nclus + 2) * 4;
 -  if(fat_bytes < needed)
-+  uint clusters = (total - plan->start) / plan->stride;
-+  if(plan->root != fat32_get32(boot + BPB_ROOTCLUS) || plan->root < 2 ||
-+     plan->root - 2 >= clusters || (uint64)sectors * 512 < (clusters + 2) * 4)
-     return -1;
- 
+-    return -1;
+-
++  fat32fs.tracked = tracked;
 +  fat32fs.bytes_per_sec = 512;
 +  fat32fs.sec_per_clus = plan->stride;
 +  fat32fs.rsvd_sec = reserved;
@@ -2990,7 +3165,15 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
    fat32fs.used = 1;
    fat32fs.dev = mnt->dev;
    fat32fs.next_free = 2;
-@@ -670,137 +545,6 @@ fat32_unmount(struct mount *mnt)
+   initsleeplock(&fat32fs.lock, "fat32fs");
++  if(tracked && recover_orphans(&fat32fs) < 0){
++    memset(&fat32fs, 0, sizeof(fat32fs));
++    return -1;
++  }
+   mnt->fs_private = &fat32fs;
+   mnt->root = fat32_root_inode(mnt);
+   if(mnt->root == 0){
+@@ -670,137 +699,6 @@ fat32_unmount(struct mount *mnt)
    mnt->fs_private = 0;
  }
  
@@ -3128,7 +3311,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  // Long-name fallback of fat32_lookup: scan the directory for an LFN
  // chain whose assembled name matches the query.
  static struct inode*
-@@ -846,125 +590,68 @@ fat32_lookup_lfn(struct inode *dp, char *name)
+@@ -846,125 +744,70 @@ fat32_lookup_lfn(struct inode *dp, char *name)
    return 0;
  }
  
@@ -3268,7 +3451,8 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
 -    if(block_write_bytes(fs->dev,
 -                         fat32_clus_offset(fs, clus) + off % fs->cluster_size,
 -                         buf, m) != m)
-+    int claimed = fat32_claim_cluster(fs, target, bytes, within, count);
++    int role = ip->nlink ? NOT_TRACKED : TARGET;
++    int claimed = fat32_claim_cluster(fs, target, bytes, within, count, role);
 +    if(claimed == FS_RESELECT)
 +      return FS_RESELECT;
 +    if(claimed != target)
@@ -3281,6 +3465,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
 +      fat32_free_chain(fs, target);
 +      return -1;
 +    }
++    finish_orphan(fs, role);
 +    ip->addrs[2] = index;
 +    ip->addrs[3] = target;
    }
@@ -3305,7 +3490,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  }
  
  static void
-@@ -972,6 +659,8 @@ fat32_itrunc(struct inode *ip)
+@@ -972,6 +815,8 @@ fat32_itrunc(struct inode *ip)
  {
    struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
  
@@ -3314,7 +3499,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
    if(ip->nlink == 0){
      // Called from iput() after the last close of an unlinked file
      // or empty directory: the directory entry is already gone, so
-@@ -990,13 +679,29 @@ fat32_itrunc(struct inode *ip)
+@@ -990,13 +835,29 @@ fat32_itrunc(struct inode *ip)
    acquiresleep(&fs->lock);
    fat32_free_after(fs, ip->addrs[0]);
    releasesleep(&fs->lock);
@@ -3345,7 +3530,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  static struct inode*
  fat32_lookup(struct inode *dp, char *name)
  {
-@@ -1022,27 +727,21 @@ fat32_lookup(struct inode *dp, char *name)
+@@ -1022,27 +883,22 @@ fat32_lookup(struct inode *dp, char *name)
  }
  
  static struct inode*
@@ -3372,11 +3557,12 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  
 -  clus = fat32_alloc_cluster(fs);
 -  if(clus == 0)
-+  if(clus < 2 || clus - 2 >= fs->nclus || fat32_claim_cluster(fs, clus, 0, 0, 0) != clus)
++  if(clus < 2 || clus - 2 >= fs->nclus ||
++     fat32_claim_cluster(fs, clus, 0, 0, 0, NOT_TRACKED) != clus)
      return 0;
  
    attr = type == T_DIR ? FAT32_ATTR_DIR : FAT32_ATTR_ARCH;
-@@ -1063,14 +762,14 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -1063,14 +919,14 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
      dotdot[0] = '.';
      dotdot[1] = '.';
      if(fat32_add_entry(&tmp, dot, FAT32_ATTR_DIR, clus, 0, &dot_off) < 0){
@@ -3395,7 +3581,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
        return 0;
      }
    }
-@@ -1083,35 +782,6 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -1083,35 +939,6 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
    return fat32_iget(dp->mnt, &de, entry_off);
  }
  
@@ -3431,7 +3617,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
  static int
  fat32_unlink(struct inode *dp, char *name)
  {
-@@ -1123,7 +793,16 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1123,7 +950,16 @@ fat32_unlink(struct inode *dp, char *name)
  
    if(fat32_name83(name, name83) < 0)
      return -1;
@@ -3449,7 +3635,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
      return -1;
  
    ip = fat32_iget(dp->mnt, &de, entry_off);
-@@ -1131,7 +810,7 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1131,7 +967,7 @@ fat32_unlink(struct inode *dp, char *name)
      return -1;
  
    ilock(ip);
@@ -3458,12 +3644,12 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
      iunlockput(ip);
      return -1;
    }
-@@ -1142,10 +821,15 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1142,10 +978,15 @@ fat32_unlink(struct inode *dp, char *name)
      return -1;
    }
  
 -  fat32_remove_entry(fs, entry_off);
-+  if(fat32_remove_entry(fs, entry_off) < 0){
++  if(detach_orphan(fs, entry_off, id) < 0){
 +    iunlockput(ip);
 +    return -1;
 +  }
@@ -3477,7 +3663,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd3
    ip->nlink = 0;
    iunlockput(ip);
    return 0;
-@@ -1161,9 +845,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
+@@ -1161,9 +1002,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
  }
  
  static struct inode_ops fat32_inode_ops = {
@@ -3719,6 +3905,82 @@ index 0000000000000000000000000000000000000000..d34790bd56527fe00913f046184a82f1
 +  for(len = 0; len < DIRSIZ && name[len]; len++)
 +    ;
 +  return len;
++}
++
++#endif
+diff --git a/src/kernel/fatorphan.h b/src/kernel/fatorphan.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..26d3b1250d90c57a51383f4e4d4f072e71e98065
+--- /dev/null
++++ b/src/kernel/fatorphan.h
+@@ -0,0 +1,70 @@
++// SPDX-License-Identifier: BSD-2-Clause
++#ifndef XV6_FAT_ORPHAN_H
++#define XV6_FAT_ORPHAN_H
++
++// This OEM label opts in only disks made by this project's mkfat32.
++// The first sector of reserved block 15 is outside the BPB and both
++// FSInfo copies. Both copies of the state fit in a single sector.
++#define FAT_ORPHAN_OEM "P7XV6O01"
++#define FAT_ORPHAN_BLOCK 15
++#define FAT_ORPHAN_SLOTS 50
++_Static_assert(NINODE <= FAT_ORPHAN_SLOTS, "one record per open inode");
++
++struct fat_orphans {
++  unsigned int head[FAT_ORPHAN_SLOTS];
++  unsigned int removing;  // one-based slot, until the name is durably removed
++  unsigned int entry;     // byte offset used only while removing is nonzero
++  unsigned int clearing;  // the head has advanced, clear both copies of this cluster
++  unsigned int loose[2];  // unlinked write target and optional gap filler
++};
++
++struct fat_orphan_disk {
++  struct fat_orphans state;
++  struct fat_orphans copy;
++};
++
++_Static_assert(sizeof(struct fat_orphan_disk) <= 512, "orphan record sector");
++
++static inline int
++fat_tracks_orphans(const unsigned char *boot)
++{
++  for(int i = 0; i < 8; i++)
++    if(boot[3+i] != FAT_ORPHAN_OEM[i])
++      return 0;
++  return 1;
++}
++
++static inline int
++fat_orphans_valid(const struct fat_orphan_disk *disk, unsigned int clusters)
++{
++  const struct fat_orphans *s = &disk->state;
++  const unsigned char *a = (const unsigned char *)s;
++  const unsigned char *b = (const unsigned char *)&disk->copy;
++  for(unsigned int i = 0; i < sizeof(*s); i++)
++    if(a[i] != b[i])
++      return 0;
++  if((s->removing && (s->clearing || s->loose[0] || s->loose[1])) ||
++     (s->loose[1] && (!s->loose[0] || s->loose[0] == s->loose[1])) ||
++     s->removing > FAT_ORPHAN_SLOTS || (!s->removing && s->entry) ||
++     (s->removing && (!s->head[s->removing-1] || s->entry % 32 ||
++                      s->entry < 2080*512 || s->entry >= (2080+clusters)*512)))
++    return 0;
++  for(int i = 0; i < FAT_ORPHAN_SLOTS; i++){
++    unsigned int head = s->head[i];
++    if(!head)
++      continue;
++    if(head <= 2 || head - 2 >= clusters || head == s->clearing)
++      return 0;
++    for(int j = 0; j < i; j++)
++      if(s->head[j] == head)
++        return 0;
++  }
++  for(int i = 0; i < 3; i++){
++    unsigned int c = i == 2 ? s->clearing : s->loose[i];
++    if(c && (c <= 2 || c - 2 >= clusters))
++      return 0;
++  }
++  return 1;
 +}
 +
 +#endif
@@ -8227,10 +8489,10 @@ index 28f42482c2e99267e832caebda160d17731c24e3..77c299b891c4e021b391988c69011991
    uint64 a, last;
    pte_t *pte;
 diff --git a/src/mkfs/mkfat32.c b/src/mkfs/mkfat32.c
-index 1e40be8209fd2c275de511bc22c4a45df4576e6d..b9a34d30b25a580e690585540ffb36bc52fb821b 100644
+index 1e40be8209fd2c275de511bc22c4a45df4576e6d..ffdf0026e07e7a839deb73ca80fe31ec8bd698c8 100644
 --- a/src/mkfs/mkfat32.c
 +++ b/src/mkfs/mkfat32.c
-@@ -1,11 +1,12 @@
+@@ -1,11 +1,13 @@
  // SPDX-License-Identifier: BSD-2-Clause
 +// Based on BUAA HandsoMeOS 41290d3. See src/NOTICE.md.
  #include <stdint.h>
@@ -8238,12 +8500,22 @@ index 1e40be8209fd2c275de511bc22c4a45df4576e6d..b9a34d30b25a580e690585540ffb36bc
  #include <stdlib.h>
  #include <string.h>
 +#include "../kernel/param.h"
++#include "../kernel/fatorphan.h"
  
  #define FAT32_BPS          512
 -#define FAT32_BLOCKS       65536
  #define FAT32_TOTAL_SEC    (FAT32_BLOCKS * 2)
  #define FAT32_RSVD_SEC     32
  #define FAT32_NUM_FATS     2
+@@ -157,7 +159,7 @@ main(int argc, char **argv)
+   boot[0] = 0xeb;
+   boot[1] = 0x58;
+   boot[2] = 0x90;
+-  memcpy(boot + 3, "MSDOS5.0", 8);
++  memcpy(boot + 3, FAT_ORPHAN_OEM, 8);
+   put16(boot, 11, FAT32_BPS);
+   boot[13] = FAT32_SEC_PER_CLUS;
+   put16(boot, 14, FAT32_RSVD_SEC);
 diff --git a/src/test-xv6.py b/src/test-xv6.py
 index dd9f582ff5db61d6d312be782b9a7d1e73af4272..68dff4df5d621214fabcead39dc06bd3713eed97 100644
 --- a/src/test-xv6.py
@@ -10554,16 +10826,17 @@ index 0000000000000000000000000000000000000000..6fd47b9ca7643bfbf090066ceb4345c9
 +}
 diff --git a/src/user/svcfs.c b/src/user/svcfs.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..722c9dbd9b53582e819c065d194ddb67a00045ae
+index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca6d4424a3
 --- /dev/null
 +++ b/src/user/svcfs.c
-@@ -0,0 +1,1021 @@
+@@ -0,0 +1,1172 @@
 +// Disk layouts and lookup rules from BUAA HandsoMeOS 41290d3 and MIT xv6 rev5. See src/NOTICE.md.
 +#include "kernel/types.h"
 +#include "kernel/fs.h"
 +#include "kernel/fat32name.h"
 +#include "kernel/ipc.h"
 +#include "kernel/param.h"
++#include "kernel/fatorphan.h"
 +#include "kernel/stat.h"
 +#include "kernel/svc.h"
 +#include "kernel/fsreceipt.h"
@@ -10571,6 +10844,7 @@ index 0000000000000000000000000000000000000000..722c9dbd9b53582e819c065d194ddb67
 +
 +static union {
 +  uchar data[BSIZE];
++  struct fat_orphan_disk orphans;
 +  struct superblock super;
 +  struct {
 +    uchar prefix[RECEIPT_OFFSET];
@@ -11035,6 +11309,143 @@ index 0000000000000000000000000000000000000000..722c9dbd9b53582e819c065d194ddb67
 +  return 1;
 +}
 +
++// Validate the recovery targets against all reachable files before any
++// writes. This runs only for a nonempty project-format recovery record.
++static uchar orphan_targets[(FAT32_BLOCKS * 2 + 7) / 8];
++static uchar pending_dirs[sizeof(orphan_targets)];
++
++static int
++mark_orphan(struct fat_layout *fs, uint c, int chain)
++{
++  uint loaded = FAT32_BLOCKS, next;
++  for(uint n = 0; c && n < fs->clusters; n++){
++    if(c <= 2 || c - 2 >= fs->clusters)
++      return -1;
++    uint bit = c - 2;
++    if(orphan_targets[bit/8] & (1 << (bit%8)))
++      return chain ? -1 : 0;
++    orphan_targets[bit/8] |= 1 << (bit%8);
++    if(!chain)
++      return 0;
++    int rc = fat_next(fs, c, &loaded, &next);
++    if(rc < 0)
++      return -1;
++    if(!rc)
++      return 0;
++    c = next;
++  }
++  return c ? -1 : 0;
++}
++
++static int
++check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
++{
++  if(!s->removing && !s->clearing && !s->loose[0]){
++    int any = 0;
++    for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
++      any |= s->head[i] != 0;
++    if(!any)
++      return 0;
++  }
++  for(uint i = 0; i < sizeof(orphan_targets); i++)
++    pending_dirs[i] = orphan_targets[i] = 0;
++  int live_slot = -1;
++  if(s->removing){
++    if(fs_read_block(s->entry / BSIZE, block.data, FAT32DEV) < 0)
++      return -1;
++    struct fat32_dirent *de = (void *)(block.data + s->entry % BSIZE);
++    if(fat32_first_cluster(de) != s->head[s->removing-1])
++      return -1;
++    if(de->name[0] != 0xe5){
++      if(!fat32_is_valid_entry(de))
++        return -1;
++      live_slot = s->removing - 1;
++    }
++  }
++  // The cursor has already left the chain. Mark it first so even an
++  // interior overlap is refused. A loose allocation may have just joined.
++  if(s->clearing && mark_orphan(fs, s->clearing, 0) < 0)
++    return -1;
++  for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
++    if(i != live_slot && s->head[i] && mark_orphan(fs, s->head[i], 1) < 0)
++      return -1;
++  if((s->loose[0] && mark_orphan(fs, s->loose[0], 0) < 0) ||
++     (s->loose[1] && mark_orphan(fs, s->loose[1], 0) < 0))
++    return -1;
++
++  // One pending bit per cluster covers the whole volume. Once visited,
++  // directory clusters share the exclusion map with recovery targets.
++  uint d = root - 2;
++  pending_dirs[d/8] |= 1 << (d%8);
++  for(;;){
++    while(d < fs->clusters && !(pending_dirs[d/8] & (1 << (d%8))))
++      d++;
++    if(d == fs->clusters)
++      break;
++    pending_dirs[d/8] &= ~(1 << (d%8));
++    uint c = d + 2, loaded = FAT32_BLOCKS;
++    int ended = 0;
++    for(uint steps = 0; steps < fs->clusters; steps++){
++      if(c < 2 || c - 2 >= fs->clusters)
++        return -1;
++      uint bit = c - 2;
++      if(orphan_targets[bit/8] & (1 << (bit%8)))
++        return -1;
++      orphan_targets[bit/8] |= 1 << (bit%8);
++      uint pos = (fs->data + bit) * 512;
++      if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0)
++        return -1;
++      struct fat32_dirent entries[16];
++      for(uint i = 0; i < sizeof(entries); i++) ((uchar*)entries)[i] = block.data[pos % BSIZE + i];
++      for(int j = 0; j < 16; j++){
++        struct fat32_dirent *de = &entries[j];
++        if(!de->name[0])
++          ended = 1;
++        if(ended || !fat32_is_valid_entry(de) || de->name[0] == '.')
++          continue;
++        uint first = fat32_first_cluster(de);
++        if(first < 2 || first - 2 >= fs->clusters)
++          return -1;
++        if(de->attr & FAT32_ATTR_DIR){
++          uint b = first - 2;
++          if((orphan_targets[b/8] | pending_dirs[b/8]) & (1 << (b%8)))
++            return -1;
++          pending_dirs[b/8] |= 1 << (b%8);
++          if(b < d)
++            d = b;
++        } else {
++          uint file = first, fileload = FAT32_BLOCKS;
++          for(uint k = 0; ; k++){
++            if(k >= fs->clusters || file < 2 || file - 2 >= fs->clusters)
++              return -1;
++            uint b = file - 2, next;
++            if(orphan_targets[b/8] & (1 << (b%8)))
++              return -1;
++            int rc = fat_next(fs, file, &fileload, &next);
++            if(rc < 0)
++              return -1;
++            if(!rc)
++              break;
++            file = next;
++          }
++          loaded = FAT32_BLOCKS;
++        }
++      }
++      loaded = FAT32_BLOCKS; // Directory reads replace the shared block.
++      uint next;
++      int rc = fat_next(fs, c, &loaded, &next);
++      if(rc < 0)
++        return -1;
++      if(!rc)
++        break;
++      if(steps + 1 == fs->clusters)
++        return -1;
++      c = next;
++    }
++  }
++  return 0;
++}
++
 +// Probe only an unexposed volume. The VFS serializes mount publication,
 +// so a replacement service can repeat this read-only operation.
 +static int
@@ -11071,6 +11482,18 @@ index 0000000000000000000000000000000000000000..722c9dbd9b53582e819c065d194ddb67
 +    if(fat_layout_load(&fs) < 0)
 +      return -1;
 +    uint root = disk_u32(44), loaded = FAT32_BLOCKS, next;
++    // Recovery belongs only to the marked project format. Never interpret
++    // an ordinary FAT32 volume's reserved space as an orphan record.
++    if(fat_tracks_orphans(block.data)){
++      if(root != 2 || fs.spc != 1 || fs.reserved != 32 || fs.data != 2080 ||
++         fs.clusters != FAT32_BLOCKS * 2 - 2080 || block.data[16] != 2 ||
++         fs_read_block(FAT_ORPHAN_BLOCK, block.data, FAT32DEV) < 0 ||
++         !fat_orphans_valid(&block.orphans, fs.clusters))
++        return -1;
++      struct fat_orphans state = block.orphans.state;
++      if(check_orphan_ownership(&fs, root, &state) < 0)
++        return -1;
++    }
 +    if(root < 2 || root - 2 >= fs.clusters || fat_next(&fs, root, &loaded, &next) < 0)
 +      return -1;
 +    m->args[1] = root;

@@ -28,9 +28,16 @@ cat VERSION
 sha256sum --quiet -c SHA256SUMS && echo "Manifest OK"
 bash tests/release/from-export.sh demo /out/demo | tee /out/demo.log
 python3 tests/release/story.py /out/story --run | tee /out/story.log
+bash tests/release/from-export.sh incident /out/incident | tee /out/incident.log
+for a in riscv loongarch; do
+  echo "$a"
+  grep -E '^issued 951 4 1031$|^stopped at 12800$' "/out/incident/$a/live.log"
+  grep -Fx 'fsmodel cold 3 bytes=1598' "/out/incident/$a/cold.log"
+done
+grep '39 clusters reclaimed' /out/incident.log
 ```
 
-两组脚本均正常结束后，宿主机输出目录里会出现 `demo/`、`story/` 和两份总日志。WSL 用户可在宿主机原终端退出容器后运行 `explorer.exe "$(wslpath -w "$out")"`。打开 `story/result.html`，按 1、2、3 选择退出时点，点第一步回到起始状态，再用左右键逐步查看。
+三组脚本正常结束后，宿主机输出目录里会出现 `demo/`、`story/`、`incident/` 和三份总日志。WSL 用户可在宿主机原终端退出容器后运行 `explorer.exe "$(wslpath -w "$out")"`。打开 `story/result.html`，按 1、2、3 选择退出时点，点第一步回到起始状态，再用左右键逐步查看。保留最后一组终端结果供第 15 页使用。
 
 ## 六分钟分镜与口播
 
@@ -87,9 +94,9 @@ grep 'cold boot PASS' /out/demo.log
 
 ### 4:40–5:25　把收益与代价放在一起
 
-**画面**　第 13 到 17 页。停在第 14 页的两项挂载检查和第 16、17 页的性能对照，切到[同机测量记录](../../tests/evidence/proj7-perf-geometry-1226/README.md)中的版本行和 4 B 对照。画面注明“同机六轮配对，QEMU 三核”。
+**画面**　略过第 13、14 页，停在第 15 页。并排展示两架构的 `stopped at 12800`、`bytes=1598` 和 `39 clusters reclaimed`。标注“`743c41b` 同一源码树，单核定点停机复现”。切到[删除成本](../../tests/evidence/proj7-orphan-1226/README.md)的 8 簇一行。第 16、17 页改标“历史对照 `f38e7a3`，QEMU 三核，六轮配对”，展示[同机测试](../../tests/evidence/proj7-perf-geometry-1226/README.md)的 4 B 对照。
 
-**口播**　“我们固定同一台机器、相同初始盘和三核配置，轮换六种运行顺序。挂载前多查一次根目录信息，能拒绝两类异常卷，也增加了热挂载延迟。按四千零九十六字节一批追加，根卷设备写从七百五十六次降到四百三十一次。反过来，龙架构上两个进程覆写四字节时，逐笔确认使设备写接近北航的两倍，吞吐低约一半。我们保留默认单槽，配对结果单独列出。”
+**口播**　“文件已经删名，进程还能继续写。如果这时停机，旧版会留下三十九个无人使用的簇。我们在两种架构上重现了这次中断。普通内核重启后，项目标记卷自动回收了这些簇，可见文件也逐字节核对通过。代价是八簇文件从删名到最后关闭，设备写从十九次增至二十八次。后两页是改动前的根卷对照。四 KiB 追加减少了设备写，龙架构双进程四字节覆写的吞吐却比北航低约一半。”
 
 ### 5:25–6:00　说明范围并收尾
 
@@ -100,5 +107,5 @@ grep 'cold boot PASS' /out/demo.log
 ## 录完后的核对
 
 - 每个关键镜头保留版本、架构、操作和结果。归档画面与现场实跑分别标明。若某组失败，保留日志，定位失败原因后再录。
-- 若临时无法启动 QEMU，可用[随包实测页](../proj7-defense/result.html)讲解归档。画面标明受测提交 `f38e7a3`，不要把归档称为刚刚执行的结果。
+- 若临时无法启动 QEMU，可用[随包实测页](../proj7-defense/result.html)和[回收实验记录](../../tests/evidence/proj7-orphan-1226/README.md)讲解归档。注明“`743c41b` 归档回放”，历史性能页保留原版本号。
 - 确认画面可读、声音清晰、开头与结尾完整。按平台要求将实际视频上传百度网盘，用未登录窗口验证访问，再在根 README 填写分享链接和所需提取码。修改后重新导出带新清单的交付包。

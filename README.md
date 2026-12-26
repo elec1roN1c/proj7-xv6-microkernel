@@ -1,4 +1,4 @@
-> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-geometry-1226/README.md)
+> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-orphan-1226/README.md)
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -14,7 +14,7 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
-**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-geometry-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-geometry-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
+**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-orphan-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-geometry-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
 
 **演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
@@ -46,12 +46,13 @@ python3 tests/release/story.py ./demo-output --run
 set -eu
 d=$(mktemp -d)
 bash tests/release/from-export.sh demo "$d/demo"
+bash tests/release/from-export.sh incident "$d/incident"
 bash tests/release/from-export.sh matrix "$d/check"
 bash tests/release/from-export.sh integration "$d/verify"
 bash tests/release/from-export.sh model "$d/model"
 ```
 
-演示会清洁构建两个普通内核，实跑三卷复制、块服务换代、同盘重启和复读。其余三项先核对压缩包清单，再在临时目录生成一次本地提交供测试脚本导出。用 `VERSION` 中的生产源码树标识核对版本，临时提交号只用于本次复验。无需访问私有仓库。已有克隆可直接运行 `python3 tests/release/demo.py "$(mktemp -d)/demo"`。
+演示会清洁构建两个普通内核，实跑三卷复制、块服务换代、同盘重启和复读。`incident` 在两架构重现第 951 步中断并核查 39 簇回收。除普通演示外，各项先核对压缩包清单，再在临时目录生成一次本地提交供测试脚本导出。用 `VERSION` 中的生产源码树标识核对版本，临时提交号只用于本次复验。无需访问私有仓库。已有克隆可直接运行 `python3 tests/release/demo.py "$(mktemp -d)/demo"`。
 
 **从 GitHub 开发时**，需要 Git、可运行 Linux 容器的 Docker 和仓库读取权限。以下命令使用 Bash。Windows 上建议在 WSL2 Ubuntu 的 `~/src` 下克隆仓库。
 
@@ -138,27 +139,29 @@ make verify-all
 
 **调度开销（`4cd1984` 专项）**　[跳过空进程槽](tests/evidence/proj7-slots-1226/README.md)后，同样完成 128 次读回复，单核下进程锁获取次数的中位数减少 74.01% 和 81.16%。另用三核普通内核与修改前的 `2f35705` 比较，双客户端 1 KiB 热读吞吐提高 55.99% 和 20.96%。两种架构各 6 轮均提高。
 
-**块设备容量**　[重启前后读盘](tests/evidence/proj7-geometry-1226/README.md)时，用两种大小的镜像分别查询容量。LoongArch 的旧实现固定返回 0。当前 MMIO 与 PCI 两种接口均读到与实际镜像一致的 143,264 或 143,301 个扇区。
+**块设备容量**　[重启前后读盘](tests/evidence/proj7-orphan-1226/README.md)时，用两种大小的镜像分别查询容量。LoongArch 的旧实现固定返回 0。当前 MMIO 与 PCI 两种接口均读到与实际镜像一致的 143,264 或 143,301 个扇区。
 
-**挂载前的检查**　[把根目录故障注入临时镜像](tests/evidence/proj7-geometry-1226/README.md)。`e841c4d` 允许挂载，本版在两个架构上分别拒绝根 inode 未分配的 ext2 和根簇自环的 FAT32。故障构建另测 60 次错误回复均能还原原目录，12 次服务退出后原调用完成重试。该检查只覆盖卷入口条件。[挂载开销](tests/evidence/proj7-mount-time-1226/README.md)单独记录。
+**挂载前的检查**　[把根目录故障注入临时镜像](tests/evidence/proj7-orphan-1226/README.md)。`e841c4d` 允许挂载，本版在两个架构上分别拒绝根 inode 未分配的 ext2 和根簇自环的 FAT32。故障构建另测 60 次错误回复均能还原原目录，12 次服务退出后原调用完成重试。该检查只覆盖卷入口条件。[挂载开销](tests/evidence/proj7-mount-time-1226/README.md)单独记录。
 
-**服务内数据缓存**　[三卷覆写与换代](tests/evidence/proj7-geometry-1226/README.md)先读入 2 KiB 数据，再分两次重读。xv6、ext2、FAT32 分别保留 2、2、4 次服务回复，向内核取块从 4、8、11 次降到零。代价是每个文件服务增加四页，写入前清空全部有效位。[工作集从 8 KiB 增至 32 KiB](tests/evidence/proj7-geometry-window-1226/README.md)后，本版与缓存前版本的吞吐接近，增幅降至 0.2% 以内。
+**服务内数据缓存**　[三卷覆写与换代](tests/evidence/proj7-orphan-1226/README.md)先读入 2 KiB 数据，再分两次重读。xv6、ext2、FAT32 分别保留 2、2、4 次服务回复，向内核取块从 4、8、11 次降到零。代价是每个文件服务增加四页，写入前清空全部有效位。[工作集从 8 KiB 增至 32 KiB](tests/evidence/proj7-geometry-window-1226/README.md)后，本版与缓存前版本的吞吐接近，增幅降至 0.2% 以内。
 
-两架构默认配置均已验证的源码版本为 `f38e7a3`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-geometry-1226/README.md)
+**FAT32 删除后中断**　[在两个架构重建同一事故](tests/evidence/proj7-orphan-1226/README.md)。旧版重启后留下 39 个失去引用的簇。项目标记卷现在由文件服务检查归属，内核逐簇回收。每架构另测 75 个设备写入后的重启点。删除并关闭一个 8 簇文件的设备写入从 19 次增至 28 次。旧卷保留原行为，未验证扇区撕裂。
 
-无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 2,349 份文件，重建请求和分区变化，也会复核 6 次停机、装载段大小和 1、3、8 核服务停滞与内存耗尽实验。两架构分别执行。压缩归档解开后需要最多约 2 GiB 临时空间。
+两架构默认配置均已验证的源码版本为 `743c41b`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-orphan-1226/README.md)
+
+无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 3,325 份文件，重建请求和分区变化，也会复核 6 次停机、装载段大小和 1、3、8 核服务停滞与内存耗尽实验。两架构分别执行。压缩归档解开后需要最多约 3 GiB 临时空间。
 
 ```bash
 set -eu
-p=tests/evidence/proj7-geometry-1226/dual.tar.xz
-echo "d432195dee845f0bad73a067c2ca2fafd4e8d370e2331700eda7be3375d3619b  $p" | sha256sum -c -
+p=tests/evidence/proj7-orphan-1226/dual.tar.xz
+echo "2cb4574da1a07053475db3a4e9be1801b1fe04422cd61bbaf7170c04f601d0ef  $p" | sha256sum -c -
 d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 bash tests/release/replay.sh "$d"
 python3 tests/release/story.py "$d" --check
 ```
 
-[三版本同机复测](tests/evidence/proj7-perf-geometry-1226/README.md)使用 `f38e7a3` 的默认配置。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
+[三版本同机复测](tests/evidence/proj7-perf-geometry-1226/README.md)保留容量修正版 `f38e7a3` 的结果，未计入新增的 FAT32 回收逻辑。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
 
 | 负载 | RISC-V | LoongArch |
 |---|---:|---:|
