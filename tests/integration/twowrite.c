@@ -25,7 +25,8 @@ main(int argc, char **argv)
   int shared = strcmp(argv[1], "shared") == 0;
   int reopen = strcmp(argv[1], "reopen") == 0;
   int drain = strcmp(argv[1], "drain") == 0;
-  check(shared || reopen || drain || strcmp(argv[1], "separate") == 0);
+  int cancel = strcmp(argv[1], "cancel") == 0;
+  check(shared || reopen || drain || cancel || strcmp(argv[1], "separate") == 0);
   if(reopen){
     data[0] = "CCCC";
     data[1] = "DDD";
@@ -76,6 +77,15 @@ main(int argc, char **argv)
   printf("pair result %d %d\n", result[0], result[1]);
   for(int i = 0; i < 2; i++)
     check(result[i] == -1 || (reopen && result[i] == -3) || result[i] == strlen(data[i]));
+  if(cancel){
+    int victim = result[1] == -1;
+    char token;
+    check(result[victim] == -1 && result[1-victim] == strlen(data[1-victim]));
+    printf("alias ready %d\n", getpid());
+    check(read(0, &token, 1) == 1 && token == '\n');
+    check(write(fd[victim], "Z", 1) == 1);
+    result[victim] = strlen(data[victim]) + 1;
+  }
   for(int i = 0; i < (shared ? 1 : 2); i++){
     int off = result[i] > 0 ? result[i] : 0;
     if(shared && result[1] > 0)
