@@ -32,7 +32,7 @@ def exercise(arch, src, out, mode, traced=False):
         disk = out / ("fault.img" if mode == "cold" else mode.removesuffix("cold") + ".img")
     kernel = src / "kernel" / ("kernel-stream" if traced else "kernel")
     with Guest(arch, kernel, disk, out / f"{mode}.log", cpus=3) as g:
-        mount(g, mode not in ("cold", "largecold"))
+        mount(g, not mode.endswith("cold"))
         if f"stream PASS {mode}\n".encode() not in g.shell(f"stream {mode}"):
             raise ValueError(f"bad guest result: {g.serial}")
     print(f"{arch} {mode} PASS", flush=True)
@@ -43,11 +43,11 @@ def exercise(arch, src, out, mode, traced=False):
         if mode == "cold":
             (out / "cold.xv6").write_bytes(root)
             snapshot_fat(disk, out / "cold.fat.gz")
-            if mode == "layoutcold":
-                snapshot_fat(disk, out / "layout.fat.gz")
-                with (out / "layout.fsck").open("wb") as log:
-                    subprocess.run(["e2fsck", "-fn", out / "layoutcold.ext2"], stdout=log,
-                                   stderr=subprocess.STDOUT, check=True)
+        if mode == "layoutcold":
+            snapshot_fat(disk, out / "layout.fat.gz")
+            with (out / "layout.fsck").open("wb") as log:
+                subprocess.run(["e2fsck", "-fn", out / "layoutcold.ext2"], stdout=log,
+                               stderr=subprocess.STDOUT, check=True)
 
 
 def main():
