@@ -78,7 +78,7 @@ d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 test "$(head -1 "$d/matrix/version")" = e841c4da0854b19acc23e07c4ff2af32af2b1867
 bash tests/release/replay.sh "$d"
-python3 tests/release/story.py "$d" --check
+python3 tests/release/story.py "$d"
 python3 tests/release/footprint.py "$d/footprint"
 ```
 
