@@ -55,14 +55,15 @@ fileinit""" % counters),
       uint64 entered = stamp();
 
     // Try one aligned"""),
-        ("    root_io_leave(1);\n", r"""    if(n == 4 && ret == 4){
+        ("    }\n    root_io_leave(1);\n  } else {", r"""    }
+    if(n == 4 && ret == 4){
       held_ticks += stamp() - entered;
       wait_ticks += entered - start;
       if(++writes == 256)
         %s
     }
     root_io_leave(1);
-""" % report)])
+  } else {""" % report)])
     patch(src / "kernel/fswrite.c", [
         ("static int\ncommit_write", CLOCK + """
 %s
