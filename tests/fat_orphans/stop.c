@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Test kernel only. The guest toggles stops around unlink, growth, last
 // close or a cold mount. Wait only after the device completed a FAT write.
-#include "types.h"
-#include "riscv.h"
-#include "defs.h"
-#include "param.h"
-#include "spinlock.h"
-#include "sleeplock.h"
-#include "fs.h"
-#include "buf.h"
+#include "kernel/types.h"
+#include "kernel/riscv.h"
+#include "kernel/defs.h"
+#include "kernel/param.h"
+#include "kernel/spinlock.h"
+#include "kernel/sleeplock.h"
+#include "kernel/fs.h"
+#include "kernel/buf.h"
 
 uint64 __real_sys_getpid(void);
 void __real_hal_disk_rw(struct buf*, int);
