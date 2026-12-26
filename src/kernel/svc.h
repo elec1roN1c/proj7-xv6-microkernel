@@ -57,5 +57,9 @@
 #define SVC_FS_UNLINK_SLOT 11
 // mkdir/mknod proposal. Parent, stamp, device, candidate inode/cluster.
 #define SVC_FS_ALLOC 12
+// Mount probe: device, 16-byte type name, zero. Reply: device, root,
+// inode table block and inode size (ext2) or first data sector and
+// sectors per cluster (FAT32). Only the kernel can publish a mount.
+#define SVC_FS_MOUNT 13
 
 #endif

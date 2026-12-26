@@ -475,6 +475,51 @@ fat_next(struct fat_layout *fs, uint cluster, uint *loaded, uint *next)
   return 1;
 }
 
+// Probe only an unexposed volume. The VFS serializes mount publication,
+// so a replacement service can repeat this read-only operation.
+static int
+probe_volume(struct ipc_msg *m)
+{
+  uint64 dev = m->args[0];
+  if((dev != EXT2DEV && dev != FAT32DEV) || m->args[3])
+    return -1;
+  const char *type = dev == EXT2DEV ? "ext2" : "fat32";
+  char *name = (char *)&m->args[1];
+  for(int i = 0; ; i++){
+    if(name[i] != type[i])
+      return -1;
+    if(!type[i])
+      break;
+  }
+
+  if(dev == EXT2DEV){
+    struct ext2_layout fs;
+    if(ext2_layout_load(&fs) < 0 || fs.inodes < 2 || fs.inodes > BSIZE * 8 ||
+       fs.bitmap <= 2 || fs.bitmap >= fs.table || fs.imap <= 2 ||
+       fs.imap >= fs.table || fs.imap == fs.bitmap)
+      return -1;
+    // Inode 2 must be allocated and must name a directory.
+    if(fs_read_block(fs.imap, block.data, EXT2DEV) < 0 || !(block.data[0] & 2) ||
+       fs_read_block(fs.table + fs.stride / BSIZE, block.data, EXT2DEV) < 0 ||
+       (disk_u16(fs.stride % BSIZE) & 0xf000) != 0x4000)
+      return -1;
+    m->args[1] = 2;
+    m->args[2] = fs.table;
+    m->args[3] = fs.stride;
+  } else {
+    struct fat_layout fs;
+    if(fat_layout_load(&fs) < 0)
+      return -1;
+    uint root = disk_u32(44), loaded = FAT32_BLOCKS, next;
+    if(root < 2 || root - 2 >= fs.clusters || fat_next(&fs, root, &loaded, &next) < 0)
+      return -1;
+    m->args[1] = root;
+    m->args[2] = fs.data;
+    m->args[3] = fs.spc;
+  }
+  return 0;
+}
+
 // The hint selects a scan start only. Re-read the FAT on every proposal;
 // an intervening directory edit may consume a previously free cluster.
 static uint
@@ -900,7 +945,10 @@ main(void)
       exit(1);
     if(!(request.token & IPC_TOKEN_KERNEL))
       request.op = IPC_OP_ERROR;
-    else if(request.op == SVC_FS_READ_INODE){
+    else if(request.op == SVC_FS_MOUNT){
+      if(probe_volume(&request) < 0)
+        request.op = IPC_OP_ERROR;
+    } else if(request.op == SVC_FS_READ_INODE){
       if(read_file(&request, ROOTDEV) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_EMPTY){

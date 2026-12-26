@@ -39,9 +39,14 @@ struct inode_ops {
   int  (*link)(struct inode *ip, struct inode *dp, char *name);
 };
 
-// Per-filesystem operations. Each backend validates and initializes a mount.
+// svcfs nominates a layout. Check it against the volume before publishing.
+struct mount_plan {
+  uint root, start, stride;
+};
+
+// The boot-time xv6 root has no external mount plan.
 struct fs_ops {
-  int (*mount)(struct mount *mnt);
+  int (*mount)(struct mount *mnt, const struct mount_plan *plan);
   void (*unmount)(struct mount *mnt);
 };
 

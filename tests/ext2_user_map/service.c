@@ -581,9 +581,85 @@ cached_slices(struct ipc_msg m)
   fail_block = 0;
 }
 
+static void
+probe(uint64 dev, const char *type, uint root, uint start, uint stride)
+{
+  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 31, 37, 13, {dev}};
+  memmove(&sent.args[1], type, strlen(type) + 1);
+  transfers = reads = 0;
+  if(setjmp(done) == 0)
+    service_main();
+  assert(!transfers && reply.op == (root ? 13 : IPC_OP_ERROR));
+  assert(reply.sender == sent.sender && reply.token == sent.token);
+  if(root)
+    assert(reply.args[0] == dev && reply.args[1] == root &&
+           reply.args[2] == start && reply.args[3] == stride);
+}
+
+static void
+probe_checks(void)
+{
+  fail_block = 64;
+  uchar *sb = disk[1], *gd = disk[2], *di = disk[5] + 128;
+  put32(sb, 16);
+  put32(sb + 4, 64);
+  put32(sb + 20, 1);
+  put32(sb + 32, 64);
+  put32(sb + 40, 16);
+  put32(sb + 56, 0xef53);
+  put32(gd, 3);
+  put32(gd + 4, 4);
+  put32(gd + 8, 5);
+  put32(di, 0x41ed);
+  disk[4][0] = 2;
+  probe(2, "ext2", 2, 5, 128);
+  probe(2, "ext2x", 0, 0, 0);
+  probe(3, "ext2", 0, 0, 0);
+  probe(0x100000002UL, "ext2", 0, 0, 0);
+  fail_block = 5;
+  probe(2, "ext2", 0, 0, 0);
+  fail_block = 64;
+  disk[4][0] = 0;
+  probe(2, "ext2", 0, 0, 0);
+  disk[4][0] = 2;
+  put32(di, 0x81a4);
+  probe(2, "ext2", 0, 0, 0);
+  put32(di, 0x41ed);
+  put32(gd + 4, 3);
+  probe(2, "ext2", 0, 0, 0);
+  put32(gd + 4, 4);
+  probe(2, "ext2", 2, 5, 128);
+
+  uchar *boot = disk[0];
+  put32(boot + 11, 512 | (1 << 16));
+  put32(boot + 14, 2 | (2 << 16));
+  put32(boot + 32, 128);
+  put32(boot + 36, 1);
+  put32(boot + 44, 2);
+  memmove(boot + 82, "FAT32", 5);
+  put32(boot + 510, 0xaa55);
+  put32(disk[1] + 8, 0x0fffffff);
+  probe(3, "fat32", 2, 4, 1);
+  probe(3, "fat", 0, 0, 0);
+  probe(2, "fat32", 0, 0, 0);
+  probe(1, "xv6", 0, 0, 0);
+  put32(boot + 44, 126);
+  probe(3, "fat32", 0, 0, 0);
+  put32(boot + 44, 2);
+  put32(disk[1] + 8, 2);
+  probe(3, "fat32", 0, 0, 0);
+  put32(disk[1] + 8, 0);
+  probe(3, "fat32", 0, 0, 0);
+  put32(disk[1] + 8, 3);
+  probe(3, "fat32", 2, 4, 1);
+  memset(disk, 0, sizeof(disk));
+  fail_block = 0;
+}
+
 int
 main(void)
 {
+  probe_checks();
   // Inode 10 is at block 6 + 128. Links remain zero (open after unlink).
   uchar *sb = disk[1], *di = disk[6] + 128;
   put32(sb, 16);

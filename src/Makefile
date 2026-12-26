@@ -229,6 +229,9 @@ $U/usys.o : $U/usys.S
 # User-service ELFs are embedded in kernel .rodata. They have no disk dependency.
 SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf $U/_svcblock.elf $U/_svcfs.elf
 $U/svcprobe.o $U/svcsuper.o $U/svcconsole.o $U/svcblock.o $U/svcfs.o: $(ARCH_STAMP)
+# Keep the mount probe and the other svcfs code in the previous RX page
+# budget on both targets. Do not change the kernel or shared syscall stubs.
+$U/svcfs.o: private CFLAGS += -O2
 $U/_%.elf: $U/%.o $U/usys.o $U/service.ld
 	# resetimage copies LOAD bytes. Keep virtual pages aligned in service.ld
 	# but avoid embedding a page of file padding for each segment.
