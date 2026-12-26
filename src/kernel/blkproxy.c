@@ -23,7 +23,12 @@ transfer(uint dev, uint blockno, uchar *data, int count, int op)
   struct proc *p = myproc();
   int restore_killed = 0;
   int write = op != SVC_BLOCK_READ;
+#ifdef PROJ7_FOLD_ACK
+  // Only a folded confirmation can span multiple ACK sectors.
   int bytes = count * (op == SVC_BLOCK_ACK ? SVC_ACK_BYTES : BSIZE);
+#else
+  int bytes = op == SVC_BLOCK_ACK ? SVC_ACK_BYTES : count * BSIZE;
+#endif
   int dir = write ? IPC_TO_SERVER : IPC_FROM_SERVER;
 
   for(int tries = 0; tries < 100000; tries++){
