@@ -1,4 +1,6 @@
-> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-acceptance-1226/README.md)
+> **本分支实验**　[双客户端 4 B 覆写、同步确认与恢复验证](tests/evidence/proj7-ack-queue-1227/README.md) 提供启用方式、同机对照和原始证据。默认构建仍使用单槽，原交付包未替换。
+>
+> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [交付版双架构验收](tests/evidence/proj7-acceptance-1226/README.md)
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
