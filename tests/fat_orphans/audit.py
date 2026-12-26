@@ -159,7 +159,7 @@ def audit(arch, out, control):
         require(fat_file(short, "OLD")[:2] == (5, b""), "gap fixture")
         replay(arch, out / "gap", short.data, short.data)
         replay(arch, out / "recovery", parked.data, seed.data)
-        for scenario, mode, data in variants(seed.data, parked.data):
+        for scenario, mode, data in variants(seed.data, parked.data, FatImage(folder / "nested.gz").data):
             folder = out / scenario
             log_ok(arch, folder / (mode + ".log"), mode, f"orphan {mode} PASS\n$ ")
             require(FatImage(folder / (mode + ".gz")).data == data, scenario)
