@@ -181,9 +181,50 @@ def audit_case(lines, dev, tail, ino, targets, fat, large=False, batch=False, un
     return tokens
 
 
+def audit_layout(out):
+    text = (out / "layout.log").read_text()
+    cold = (out / "layoutcold.log").read_text()
+    require("stream PASS layout\n" in text and "stream PASS layoutcold\n" in cold, "layout guest")
+    marker, = [s for s in text.splitlines() if s.startswith("stream layout ")]
+    app, fs, ino = map(int, marker.split()[2:])
+    rows = iter(x for x in text.split(marker)[1].splitlines() if x.startswith("stream "))
+    before = Ext2Image((out / "sparse.ext2").read_bytes())
+    after = Ext2Image((out / "layoutcold.ext2").read_bytes())
+    fat = FatImage(out / "layout.fat.gz")
+    first, data, chain = fat_file(fat, "split")
+    guard, payload, other = fat_file(fat, "guard")
+    require(chain == [first, first+2] and other == [first+1] and payload == b"stay" and
+            data == b"S"*512 + b"edit" + b"S"*508, (chain, guard))
+    tokens = set()
+    for dev, off in [(2, 2048), (2, 13312), (2, 274432), (3, 512)]:
+        target = after.block_of(ino, off) if dev == 2 else chain[1]
+        rx, admit = next(rows), next(rows)
+        token = int(rx.split()[4])
+        require(token >= 1 << 63 and token not in tokens and
+                rx == f"stream rx {fs} {app} {token} {SPAN[dev]} {ino if dev == 2 else first} {off} 4 0"
+                and admit == f"stream admit {token} {target} {target} 4", (rx, admit))
+        tokens.add(token)
+    require(list(rows) == ["stream PASS layout"], "extra operations")
+    for index in range(269):
+        off = index*1024
+        old, new = before.block_of(ino, off), after.block_of(ino, off)
+        if index in (2, 13):
+            require(not old and new, "sparse allocation")
+        else:
+            require(old == new and (index != 268 or old), "unwanted remapping")
+        if new:
+            want = bytearray(before.data[old*1024:(old+1)*1024] if old else bytes(1024))
+            if index in (2, 13, 268):
+                want[:4] = b"edit"
+            require(after.data[new*1024:(new+1)*1024] == want, (index, new))
+    print("layout PASS: direct and indirect holes, second-level overwrite, fragmented FAT and neighbor")
+
+
 def audit(out):
     batch = (out / "append.txt").exists()
     unified = (out / "spans.txt").exists()
+    if unified:
+        audit_layout(out)
     if batch:
         require((out / "append.txt").read_text() == "4096\n", out)
     for mode in ("normal", "fault", "cold", "large", "largecold"):

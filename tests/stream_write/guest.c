@@ -103,12 +103,50 @@ fault(int dev, int tail, int cold)
     verify(path, n);
 }
 
+// The host seeded a sparse ext2 file. Leave a second FAT file between
+// the two clusters so a contiguous-address guess cannot pass the test.
+static void
+layout(int cold)
+{
+  int ext = open("/mnt/bmap.bin", O_RDWR);
+  struct stat st;
+  check(ext >= 0 && !fstat(ext, &st) && st.size == 274438, "sparse fixture");
+  if(!cold){
+    int a = open("/fat/split", O_CREATE | O_RDWR);
+    int b = open("/fat/guard", O_CREATE | O_RDWR);
+    memset(data, 'S', 1024);
+    check(a >= 0 && b >= 0 && write(a, data, 1024) == 1024 && write(b, "stay", 4) == 4,
+          "interleave");
+    check(!close(a) && !close(b), "close fixture");
+  }
+  int fat = open("/fat/split", O_RDWR);
+  check(fat >= 0 && read(fat, data, 512) == 512, "seek FAT");
+  printf("stream layout %d %d %d\n", getpid(), svc_lookup(SVC_FS), st.ino);
+  int positions[] = {2048, 13312, 274432, 512};
+  int pos = 0;
+  for(int i = 0; i < 4; i++){
+    int fd = i == 3 ? fat : ext;
+    if(i < 3)
+      check(read(fd, data, positions[i]-pos) == positions[i]-pos, "seek ext2");
+    if(!cold)
+      check(write(fd, "edit", 4) == 4, "planned write");
+    else
+      check(read(fd, data, 4) == 4 && !memcmp(data, "edit", 4), "cold read");
+    pos = positions[i]+4;
+  }
+  check(!close(ext) && !close(fat), "close layout");
+  memmove(data, "stay", 4);
+  verify("/fat/guard", 4);
+}
+
 int
 main(int argc, char **argv)
 {
   check(argc == 2, "arguments");
   int cold = !strcmp(argv[1], "cold");
-  if(!strcmp(argv[1], "large") || !strcmp(argv[1], "largecold"))
+  if(!strcmp(argv[1], "layout") || !strcmp(argv[1], "layoutcold"))
+    layout(!strcmp(argv[1], "layoutcold"));
+  else if(!strcmp(argv[1], "large") || !strcmp(argv[1], "largecold"))
     normal(2, LARGE - 2, !strcmp(argv[1], "largecold"), 0);
   else
     for(int dev = 1; dev <= 3; dev++){
