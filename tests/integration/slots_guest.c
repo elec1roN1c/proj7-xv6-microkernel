@@ -72,6 +72,14 @@ main(int argc, char **argv)
   int other = 1-first;
   int fd[] = {open("left", O_RDONLY), open(shared ? "left" : "right", O_RDONLY)};
   uint64 id[] = {(1UL<<32)+1, shared ? (1UL<<32)+2 : (2UL<<32)+1};
+  // A real pair can have the right-hand writer arrive first. File indices
+  // stay in pathname order, while the command selects a receipt slot.
+  if(argv[1][0] == 'r'){
+    first = 1-first;
+    other = 1-first;
+    id[0] = (2UL<<32)+1;
+    id[1] = (1UL<<32)+1;
+  }
   int off[] = {0, shared ? 4 : 0};
   int n[] = {4, 3};
   int fresh = open("fresh", O_RDWR);

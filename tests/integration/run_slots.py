@@ -16,7 +16,7 @@ from journal.run import Guest, copy_disk, journal_header
 from service.audit_root_write import MAGIC, RECEIPT, read_block, require
 
 
-def build(arch, sha, out, work, sector_ack):
+def build(arch, sha, out, work, sector_ack, fold_ack=False):
     raw = subprocess.check_output(["git", "archive", sha, "src"], cwd=HERE.parents[1])
     with tarfile.open(fileobj=io.BytesIO(raw)) as files:
         files.extractall(work, filter="data")
@@ -30,10 +30,15 @@ def build(arch, sha, out, work, sector_ack):
     for name in ("left", "right", "fresh"):
         (src / name).write_bytes(INITIAL + b"\n")
     flags = "-DPROJ7_DUAL_RECEIPTS" + (" -DPROJ7_SECTOR_ACK" if sector_ack else "")
+    if fold_ack:
+        flags += " -DPROJ7_PAIR_WRITES -DPROJ7_PAIR_ACK -DPROJ7_FOLD_ACK"
+        shutil.copyfile(HERE / "twowrite.c", src / "user/twowrite.c")
     (work / "slots.mk").write_text("CFLAGS += " + flags + "\n")
     make = ["make", "-j4", "ARCH=" + arch, "JOURNAL_RECOVERY_TEST=1",
             "-f", "Makefile", "-f", "../slots.mk",
             "UPROGS=user/_init user/_sh user/_cat user/_echo user/_journalrecover left right fresh"]
+    if fold_ack:
+        make[-1] += " user/_twowrite"
     targets = ["kernel/kernel", "kernel/kernel-journal-test", "kernel/kernel-journal-recovery", "fs.img"]
     with (out / "build.log").open("wb") as log:
         subprocess.run(make + targets, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
@@ -132,12 +137,44 @@ def exercise(arch, kernel, case, code, step, expected, ack_bytes):
                 require(b"slots FAIL" not in g.output, case)
 
 
+def resume_pairs(arch, work, out, make, sector):
+    # Only the fault-injection kernel is rebuilt with the parking points.
+    # Recovery uses the saved private adapter and a normal, unmodified svcfs.
+    from run_pair import probe, run, verify
+    subprocess.run(["git", "apply", str(HERE / "twowrite.patch")], cwd=work, check=True)
+    probe(work / "src/kernel", True, True, True)
+    with (out / "build.log").open("ab") as log:
+        subprocess.run(make + ["kernel/kernel"], cwd=work / "src", stdout=log,
+                       stderr=subprocess.STDOUT, check=True)
+    pair = out / "pair"
+    run(arch, work, pair, "ok", True, True)
+    verify(arch, work, pair, "ok", False, sector, True, True, True)
+    expected = records(superblock(pair / "confirm.img"))
+    for point in ("confirm", "receipt-only", "clear-only"):
+        for first in (0, 1):
+            code = ("f" if expected[0][5] == 4 else "r") + str(first)
+            case = out / f"{point}-{first}"
+            case.mkdir()
+            disk = case / "disk.img"
+            copy_disk(pair / (point + ".img"), disk)
+            print("resume", point, code)
+            for step in ("start", "finish"):
+                exercise(arch, work / "recovery", case, code, step, expected, 512 if sector else 1024)
+            with Guest(arch, work / "normal", disk, case / "final.log", cpus=3) as g:
+                g.wait_for(b"\n$ ")
+                require(g.shell("cat left right fresh") ==
+                        b"cat left right fresh\nAAAA456789XYBBB3456789XYNEXT456789XY\n$ ", case)
+            require(superblock(disk) == (case / "both.bin").read_bytes(), case)
+            print(arch, case.name, "PASS")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("candidate")
     parser.add_argument("out", type=Path)
     parser.add_argument("--sector-ack", action="store_true")
+    parser.add_argument("--fold-ack", action="store_true")
     args = parser.parse_args()
     arch, out = args.arch, args.out.resolve()
     out.mkdir(parents=True)
@@ -146,8 +183,11 @@ def main():
     print(arch, sha, flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        make = build(arch, sha, out, work, args.sector_ack)
+        make = build(arch, sha, out, work, args.sector_ack, args.fold_ack)
         kernels = work / "src/kernel"
+        if args.fold_ack:
+            shutil.copyfile(kernels / "kernel", work / "normal")
+            shutil.copyfile(kernels / "kernel-journal-recovery", work / "recovery")
         for code in ("f0", "f1", "s0", "s1", "legacy"):
             case = out / code
             case.mkdir()
@@ -195,6 +235,9 @@ def main():
                            stdout=log, stderr=subprocess.STDOUT, check=True)
         for first in (0, 1):
             live(arch, work, out / f"live{first}", first)
+        if args.fold_ack:
+            svc.write_text(text)
+            resume_pairs(arch, work, out, make, args.sector_ack)
 
 
 if __name__ == "__main__":
