@@ -265,7 +265,8 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
     if joint_ack and not rejected and cut not in ("staged", "published", "installed"):
         start = re.search(rf"^pair rx \d+ \d+ {ACK_PAIR} ", active, re.M)
         require(start, case)
-        check_block(active[start.start():], "sector", "1", cut.removeprefix("joint-"))
+        fault = cut.split("-", 1)[1] if cut.startswith("joint-") else None
+        check_block(active[start.start():], "sector", "1", fault)
 
     if cut in ("staged", "published", "installed"):
         blocks, payloads = journal_header(disk)
