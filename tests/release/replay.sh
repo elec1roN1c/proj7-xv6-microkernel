@@ -124,5 +124,12 @@ fi
 if test -d "$out/footprint/riscv/geometry" || test -d "$out/geometry"; then
   test "$(cat "$out/geometry/revision")" = "$sha"
   python3 tests/block_svc/geometry.py "$out/geometry"
+  test "$(cat "$out/interrupted/revision")" = "$sha"
+  python3 tests/fs_model/restart.py "$out/interrupted" "$out/restored"
+  for n in 1 2 3; do
+    test "$(cat "$out/repeats/$n/loongarch/revision")" = "$sha"
+    test -f "$out/repeats/$n/loongarch/14029-3/live.log"
+    python3 tests/fs_model/audit.py "$out/repeats/$n/loongarch"
+  done
 fi
 echo "Replay PASS $sha"
