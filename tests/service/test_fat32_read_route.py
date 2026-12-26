@@ -26,16 +26,24 @@ with tempfile.TemporaryDirectory() as tmp:
         print(f"{label}: {'accepted' if ok else 'rejected'}")
 
     trial("original", {}, True)
+    mount = lines.index("mount: fat32 on /rtmnt dev 3") - start
+    probed = lines[start + mount - 1].startswith("route blk ")
+    fat = mount - 1 if probed else 5
+    if probed:
+        trial("missing volume request", {mount - 3: ""})
+        trial("failed boot block", {mount - 2: lines[start + mount - 2][:-1] + "0"})
+        trial("FAT read twice", {5: lines[start + fat] + "\n" + lines[start + 5]})
     for label, delta, field, value in [
             ("physical opcode", 1, 4, "3"), ("first cluster", 3, 5, "0"),
             ("offset", 3, 6, "0"), ("length", 3, 7, "1"),
             ("device", 4, 8, "2"), ("token reuse", 4, 9, lines[start + 2].split()[-1]),
-            ("caller read FAT", 5, 2, lines[start + 1].split()[3]),
-            ("wrong data block", 6, 6, "0"), ("failed read", 9, 7, "0")]:
+            ("caller read FAT", fat, 2, lines[start + 1].split()[3]),
+            ("wrong FAT block", fat, 6, "0"), ("wrong data block", 6 - probed, 6, "0"),
+            ("failed read", 9 - probed, 7, "0")]:
         parts = lines[start + delta].split()
         parts[field] = value
         trial(label, {delta: " ".join(parts)})
-    trial("missing FAT completion", {5: ""})
+    trial("missing FAT completion", {fat: ""})
     (out / "cold.fat.sha256").write_text("0" * 64)
     failed = subprocess.run([sys.executable, checker, out], capture_output=True, text=True)
     if failed.returncode == 0 or "FAT32 snapshot mismatch" not in failed.stderr:

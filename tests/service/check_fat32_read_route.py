@@ -69,9 +69,28 @@ spans = [image.locate(first, offset) for offset in (509, 512, 1024)]
 positions = [b * 1024 + start for b, start, _ in spans]
 require(cross != app and positions[1] != positions[0] + 3 and positions[2] != positions[1] + 512,
         "expected interleaved FAT32 clusters and a new client")
-# Sequential prefix already loaded the first block. One new FAT sector
-# and two new payload blocks must be fetched by svcfs, never the app.
-check_phase("cross", cross, first, [(509, 3, []), (512, 512, [*spans[1][2], spans[1][0]]),
+# The first FAT block belongs to the root and this short chain. Older builds
+# fetch it during the cross-cluster read. A volume probe must account for it
+# before the mount returns, with the same file and block services.
+fat = image.fat // 1024
+require(spans[1][2] == spans[2][2] == {fat}, "unexpected FAT footprint")
+before, mounted, _ = serial.partition("mount: fat32 on /rtmnt dev 3\n")
+require(mounted, "missing FAT32 mount")
+trace = [line.split() for line in before.splitlines()]
+probe = [row for row in trace if (row[:2] == ["route", "blk"] and row[5:6] == ["3"]) or
+         (row[:2] == ["route", "fs"] and row[4:5] == ["13"])]
+table = [fat]
+if probe:
+    require(len(probe) == 3 and probe == trace[-3:], "incomplete or repeated FAT32 probe")
+    lookup, request, boot, sector = trace[-4:]
+    kind = str(int.from_bytes(b"fat32", "little"))
+    require(lookup[:3] == ["route", "fs", fs] and lookup[4:5] == ["8"] and
+            request == ["route", "fs", fs, lookup[3], "13", "3", kind, "0"] and
+            boot == ["route", "blk", fs, blk, "1", "3", "0", "1"] and
+            sector == ["route", "blk", fs, blk, "1", "3", str(fat), "1"],
+            "wrong FAT32 mount fetches")
+    table = []
+check_phase("cross", cross, first, [(509, 3, []), (512, 512, [*table, spans[1][0]]),
                                     (1024, 7, [spans[2][0]])])
 check_phase("tail", cross, first, [(1031, 9, [])])
 for name in ("eof", "cross-eof"):

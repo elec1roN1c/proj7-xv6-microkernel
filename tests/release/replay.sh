@@ -106,6 +106,11 @@ fi
 if test -d "$out/footprint/riscv/volume" || test -d "$out/volume"; then
   for arch in riscv loongarch; do
     test "$(cat "$out/volume/$arch/after/revision")" = "$sha"
+    files="$out/$arch/files"
+    grep -Fxq "candidate=$sha" "$files/revision.txt"
+    grep -Fxq "arch=$arch" "$files/revision.txt"
+    grep -Eq '^route fs [0-9]+ [0-9]+ 13 3 ' "$files/kernel-route-fat32-cold.txt"
+    python3 tests/service/check_fat32_read_route.py "$files"
   done
   python3 tests/namespace/probe.py "$out/volume"
 fi
