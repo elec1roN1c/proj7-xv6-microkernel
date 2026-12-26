@@ -43,11 +43,12 @@ def mixed(out):
 
 def choices(out):
     log = (out / "choice.log").read_text()
+    placed = (out / "slots.txt").exists()
     tokens = []
     for dev in (1, 2, 3):
         segment = log.split(f"$ nscase {dev} choice\n")[1].split("$ ")[0]
         lines = segment.splitlines()
-        check(len(lines) == 12, lines)
+        check(len(lines) == (16 if placed else 12), lines)
         actor = re.fullmatch(rf"choice app {dev} (\d+) (\d+) (\d+) PASS", lines[-1])
         check(actor, lines[-1])
         app, directory, file = map(int, actor.groups())
@@ -56,18 +57,33 @@ def choices(out):
             label, *parts = line.split()
             vol, fs, pid, token, reads, step, proposal, applied = map(int, parts)
             check(label == "choice" and (vol, pid, step) == (dev, app, i) and fs > 0 and
-                  fs != app and reads > 0 and 0 < proposal < 2**32, line)
+                  fs != app and reads > 0 and 0 < proposal < 2**64, line)
             hit = (1 << 31) | file
+            number = proposal & 0xffffffff
+            location = proposal - number
             if i in (4, 6, 7, 8, 10):
                 check(proposal == hit, line)
             else:
-                check(proposal < 1 << 31, line)
-            check(applied == [directory, file, file, 0, hit, proposal | 1 << 32,
-                              file, hit ^ 1, 0, hit, hit][i], line)
+                check(0 < number < 1 << 31 and (location >> 63) == placed, line)
+                if placed:
+                    off = (location >> 32) & 0x7fffffff
+                    check(off < 65536 and off % (16, 4, 32)[dev-1] == 0, line)
+                else:
+                    check(not location, line)
+            if i == 0:
+                check(number == directory, line)
+            if i == 1:
+                used = proposal
+                check(number == file, line)
+            if i:
+                check(applied == [None, used, location | file, 0, hit, proposal | 1 << 32,
+                                  used, hit ^ 1, 0, hit, hit, number, 1 << 63 | number,
+                                  (used & ~0xffffffff) | number, 0xffffffe000000000 | number][i], line)
             check((proposal == applied) == (i in (0, 1, 4, 10)), line)
             tokens.append(token)
     check(tokens == sorted(set(tokens)) and all(t >> 63 == 1 for t in tokens), "choice tokens")
-    print("choice PASS: 6 new IDs match fstat, 21 invalid proposals refused, 3 reopens and 3 truncates")
+    print(f"choice PASS: 6 new IDs match fstat, {33 if placed else 21} invalid proposals refused, "
+          "3 reopens and 3 truncates")
 
 
 def audit(out):

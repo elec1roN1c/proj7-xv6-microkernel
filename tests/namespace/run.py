@@ -45,6 +45,7 @@ def main():
                 print(args.arch, trace.decode().strip(), flush=True)
             return
         shutil.copyfile(HERE / "guest.c", src / "user/nscase.c")
+        (out / "slots.txt").write_text("service placement\n")
         shutil.copyfile(HERE / "mixed.c", src / "user/mixed.c")
         with (out / "build.log").open("wb") as log:
             subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE / "test.mk"),

@@ -18,6 +18,17 @@ extern uint64 __real_sys_fs_read_block(void);
 
 static int client, step, dev, reads;
 static uint64 token, used;
+static int rejecting;
+
+extern void __real_hal_disk_rw(struct buf *, int);
+
+void
+__wrap_hal_disk_rw(struct buf *b, int write)
+{
+  if(write && rejecting)
+    panic("claim: disk write on refused proposal");
+  __real_hal_disk_rw(b, write);
+}
 
 uint64
 __wrap_sys_chdir(void)
@@ -45,7 +56,7 @@ __wrap_sys_ipc_recv(void)
   uint64 rc = __real_sys_ipc_recv();
   struct ipc_msg m;
   if(!rc && message(&m) && (m.op == SVC_FS_ALLOC || m.op == SVC_FS_CREATE)){
-    dev = m.op == SVC_FS_ALLOC ? m.args[2] : m.args[0];
+    dev = m.op == SVC_FS_ALLOC ? (ushort)m.args[2] : m.args[0];
     token = m.token;
     reads = 0;
   }
@@ -92,7 +103,7 @@ __wrap_sys_fs_write_request(void)
     if(step == 1)
       used = proposed;
     else if(step == 2)
-      m.args[3] = used;            // already occupied
+      m.args[3] = (proposed & ~0xffffffffUL) | (uint)used; // occupied ID, valid slot
     else if(step == 3)
       m.args[3] = 0;               // no free object
     // Step 4 keeps the tagged existing identity.
@@ -105,10 +116,24 @@ __wrap_sys_fs_write_request(void)
     else if(step == 8)
       m.args[3] = 0;               // service could not resolve the name
     else if(step == 9)
-      m.args[3] = SVC_FS_REOPEN | used; // tagged hit on a missing name
+      m.args[3] = SVC_FS_REOPEN | (uint)used; // tagged hit on a missing name
+    else if(step == 11)
+      m.args[3] = (uint)proposed;  // omit the slot
+    else if(step == 12)
+      m.args[3] = (1UL << 63) | (uint)proposed; // occupied dot entry
+    else if(step == 13)
+      m.args[3] = (used & ~0xffffffffUL) | (uint)proposed; // another live name
+    else if(step == 14)
+      m.args[3] = 0xffffffe000000000UL | (uint)proposed; // past the end
     observe(&m, proposed);
     if(copyout(myproc()->pagetable, addr, (char*)&m, sizeof(m)))
       panic("claim: proposal");
+    rejecting = step != 1 && step != 4 && step != 10;
+    uint64 rc = __real_sys_fs_write_request();
+    if(rejecting && (long)rc >= 0)
+      panic("claim: invalid proposal accepted");
+    rejecting = 0;
+    return rc;
   }
   return __real_sys_fs_write_request();
 }

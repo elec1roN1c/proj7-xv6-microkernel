@@ -128,6 +128,9 @@ claim(int dev)
   check(identity("chosen/a", create | O_TRUNC) == file, "tagged truncate");
   struct stat st;
   check(!stat("chosen/a", &st) && !st.size && st.ino == file, "truncate result");
+  for(int i = 0; i < 4; i++)
+    check(open("chosen/f", create) < 0 && open("chosen/f", O_RDONLY) < 0, "invalid slot");
+  check(identity("chosen/a", O_RDONLY) == file, "slot changed victim");
   printf("choice app %d %d %d %d PASS\n", dev, getpid(), dir, file);
 }
 
