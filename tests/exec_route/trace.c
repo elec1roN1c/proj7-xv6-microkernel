@@ -72,13 +72,10 @@ __wrap_kipc_guarded(int pid, struct ipc_msg *m, void *buf, int n, int dir, int *
   return rc;
 }
 
-int __real_ext2_file_read_block(struct inode *ip, uint off, uint *block);
-
+// Reject the former kernel mapper even on a write syscall.
 int
 __wrap_ext2_file_read_block(struct inode *ip, uint off, uint *block)
 {
-  int rc = __real_ext2_file_read_block(ip, off, block);
-  if(rc == 0)
-    printf("route map %d %u %u %u\n", myproc()->pid, ip->inum, off, *block);
-  return rc;
+  printf("route map denied %d %u %u\n", myproc()->pid, ip->inum, off);
+  return -1;
 }
