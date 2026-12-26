@@ -2,6 +2,7 @@
 #include "kernel/types.h"
 #include "kernel/fs.h"
 #include "kernel/fat32name.h"
+#include "kernel/fatorphan.h"
 #include "kernel/ipc.h"
 #include "kernel/param.h"
 #include "kernel/stat.h"
@@ -11,6 +12,7 @@
 
 static union {
   uchar data[BSIZE];
+  struct fat_orphan_disk orphans;
   struct superblock super;
   struct {
     uchar prefix[RECEIPT_OFFSET];
@@ -511,6 +513,14 @@ probe_volume(struct ipc_msg *m)
     if(fat_layout_load(&fs) < 0)
       return -1;
     uint root = disk_u32(44), loaded = FAT32_BLOCKS, next;
+    // Recovery belongs only to the marked project format. Never interpret
+    // an ordinary FAT32 volume's reserved space as an orphan record.
+    if(fat_tracks_orphans(block.data) &&
+       (root != 2 || fs.spc != 1 || fs.reserved != 32 || fs.data != 2080 ||
+        fs.clusters != FAT32_BLOCKS * 2 - 2080 || block.data[16] != 2 ||
+        fs_read_block(FAT_ORPHAN_BLOCK, block.data, FAT32DEV) < 0 ||
+        !fat_orphans_valid(&block.orphans, fs.clusters)))
+      return -1;
     if(root < 2 || root - 2 >= fs.clusters || fat_next(&fs, root, &loaded, &next) < 0)
       return -1;
     m->args[1] = root;

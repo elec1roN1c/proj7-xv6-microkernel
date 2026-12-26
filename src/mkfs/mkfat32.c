@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../kernel/param.h"
+#include "../kernel/fatorphan.h"
 
 #define FAT32_BPS          512
 #define FAT32_TOTAL_SEC    (FAT32_BLOCKS * 2)
@@ -158,7 +159,7 @@ main(int argc, char **argv)
   boot[0] = 0xeb;
   boot[1] = 0x58;
   boot[2] = 0x90;
-  memcpy(boot + 3, "MSDOS5.0", 8);
+  memcpy(boot + 3, FAT_ORPHAN_OEM, 8);
   put16(boot, 11, FAT32_BPS);
   boot[13] = FAT32_SEC_PER_CLUS;
   put16(boot, 14, FAT32_RSVD_SEC);
