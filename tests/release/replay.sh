@@ -78,7 +78,7 @@ if test -d "$out/paired"; then
 fi
 if test -d "$out/footprint"; then
   last=ipc
-  for variant in irq slots readcache volume compact; do
+  for variant in irq slots readcache volume compact geometry; do
     if test -d "$out/footprint/riscv/$variant"; then last=$variant; fi
   done
   for arch in riscv loongarch; do
@@ -120,5 +120,9 @@ if test -d "$out/footprint/riscv/compact" || test -d "$out/unoptimized"; then
          "$(head -1 "$out/footprint/$arch/volume/revision")"
   done
   python3 tests/namespace/probe.py "$out/unoptimized"
+fi
+if test -d "$out/footprint/riscv/geometry" || test -d "$out/geometry"; then
+  test "$(cat "$out/geometry/revision")" = "$sha"
+  python3 tests/block_svc/geometry.py "$out/geometry"
 fi
 echo "Replay PASS $sha"

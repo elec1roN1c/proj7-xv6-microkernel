@@ -18,7 +18,8 @@ STAGES = (("irq", "2f35705a05ab12e5d2aeeffa84e55cddb57cca50"),
           ("slots", "4cd1984c1f3c985ad0f539f046e1cd825eecb30a"),
           ("readcache", "e841c4da0854b19acc23e07c4ff2af32af2b1867"),
           ("volume", "229610e71910ffbc9afa3ad543cf4b95f38b4fc2"),
-          ("compact", "ab443e78f17572585e65e485bc237f0fa233c876"))
+          ("compact", "ab443e78f17572585e65e485bc237f0fa233c876"),
+          ("geometry", "f38e7a30bad5d0681e4477ad3fe373318f2774b1"))
 SERVICES = ("svcblock", "svcconsole", "svcfs", "svcprobe", "svcsuper")
 TESTS = ("blkfault", "blkinflight", "blkprobe", "consoletest", "ipctest", "proxytest",
          "svcfiledemo", "svctest", "svcprobe")
@@ -111,23 +112,26 @@ def audit(out):
                         raise ValueError((folder, role, "layout"))
                     if name == "previous":
                         prior[role] = mapping
-                    elif name in ("readcache", "volume", "compact") and role == "svcfs":
+                    elif ((name in ("readcache", "volume", "compact") and role == "svcfs") or
+                          (name == "geometry" and role == "svcblock")):
                         if mapping == prior[role]:
-                            raise ValueError("unchanged file service")
+                            raise ValueError((arch, role, "unchanged service"))
                         # The loader allocates up to the last segment, rounded
                         # to a page. Stack, guard and spare pages are unchanged.
                         images = [(name, mapping)]
                         if name == "readcache":
                             images.insert(0, ("slots", prior[role]))
+                        elif name == "geometry":
+                            images.insert(0, ("compact", prior[role]))
                         for label, image in images:
                             end = max(s[1] + s[3] for s in image[2] if s[3])
-                            print(arch, label, "svcfs image pages", (end+4095)//4096)
+                            print(arch, label, role, "image pages", (end+4095)//4096)
                         prior[role] = mapping
                     elif prior[role] != mapping:
                         raise ValueError((arch, role, "changed LOAD content or metadata"))
             print(arch, name, sum(len(s[-1]) for s in segments),
                   sum(s[3] for s in segments), embedded, sep=" | ")
-        count = 4 if versions[-1][0] in ("readcache", "volume", "compact") else 5
+        count = len(SERVICES) - sum(name in ("readcache", "geometry") for name, _ in versions)
         print(arch, count, "services with matching entry points, LOAD addresses, flags, sizes and bytes PASS")
 
 
