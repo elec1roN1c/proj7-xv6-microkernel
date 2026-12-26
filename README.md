@@ -1,4 +1,4 @@
-> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-readcache-1226/README.md)
+> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-geometry-1226/README.md)
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -14,7 +14,7 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
-**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-readcache-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-readcache-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
+**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-geometry-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-geometry-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
 
 **演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
@@ -120,12 +120,12 @@ make verify-all
 
 ## 系统架构
 
-一次普通文件冷读会经过内核代理、用户态文件服务和块服务。内核负责路径切分、挂载、文件锁和写入授权。应用以 `O_RDONLY` 打开文件时，xv6、ext2 和 FAT32 的普通目录项由文件服务匹配。文件服务按逻辑偏移选择普通文件数据块，并在进程内缓存 16 KiB 逻辑数据。物理块缓存保留在内核。下表从请求经过的代码出发，列出各组件的职责。
+一次普通文件冷读会经过内核代理、用户态文件服务和块服务。内核负责路径切分、挂载表、文件锁和写入授权。文件服务在发布挂载前检查 ext2 与 FAT32 的卷和根目录。应用以 `O_RDONLY` 打开文件时，xv6、ext2 和 FAT32 的普通目录项由文件服务匹配。文件服务按逻辑偏移选择普通文件数据块，并在进程内缓存 16 KiB 逻辑数据。物理块缓存保留在内核。下表从请求经过的代码出发，列出各组件的职责。
 
 | 组件 | 职责 | 深入阅读 |
 | :--- | :--- | :--- |
 | [根盘请求与收据](src/kernel/fswrite.c) | 保存逻辑请求号，处理 `dup` 和 `fork` 共享的文件偏移 | [IPC 与恢复协议](docs/proj7-a.md) |
-| [svcfs](src/user/svcfs.c) | 匹配路径分量，解析三卷文件和 ELF 映射，选择新对象和数据位置，提出覆写与增长目标，查询根盘收据 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
+| [svcfs](src/user/svcfs.c) | 识别附加卷，匹配路径分量，解析三卷文件和 ELF 映射，选择新对象和数据位置，提出覆写与增长目标，查询根盘收据 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
 | [svcblock](src/user/svcblock.c) | 提交和回收 virtio 请求，适配 RISC-V MMIO 与 LoongArch PCI | [在途 I/O 验收](tests/block_svc/README.md) |
 | [svcconsole](src/user/svcconsole.c) | 处理普通输出、输入行编辑和回显，重启后继续接收请求 | [控制台发送](docs/proj7-service-lifecycle.md#控制台发送服务) |
 | [svcsuper](src/user/svcsuper.c) | 接收服务退出事件，按角色控制重启和退避 | [独立引导与就绪条件](docs/proj7-service-lifecycle.md) |
@@ -138,31 +138,35 @@ make verify-all
 
 **调度开销（`4cd1984` 专项）**　[跳过空进程槽](tests/evidence/proj7-slots-1226/README.md)后，同样完成 128 次读回复，单核下进程锁获取次数的中位数减少 74.01% 和 81.16%。另用三核普通内核与修改前的 `2f35705` 比较，双客户端 1 KiB 热读吞吐提高 55.99% 和 20.96%。两种架构各 6 轮均提高。
 
-**服务内数据缓存**　[三卷覆写与换代](tests/evidence/proj7-readcache-1226/README.md)先读入 2 KiB 数据，再分两次重读。xv6、ext2、FAT32 分别保留 2、2、4 次服务回复，向内核取块从 4、8、11 次降到零。代价是每个文件服务增加四页，写入前清空全部有效位。[工作集对照](tests/evidence/proj7-window-1226/README.md)把反复读取的范围扩至 32 KiB 后，吞吐相对前版分别下降 2.05% 和 1.22%。
+**块设备容量**　[重启前后读盘](tests/evidence/proj7-geometry-1226/README.md)时，用两种大小的镜像分别查询容量。LoongArch 的旧实现固定返回 0。当前 MMIO 与 PCI 两种接口均读到与实际镜像一致的 143,264 或 143,301 个扇区。
 
-两架构默认配置均已验证的源码版本为 `e841c4d`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-readcache-1226/README.md)
+**挂载前的检查**　[把根目录故障注入临时镜像](tests/evidence/proj7-geometry-1226/README.md)。`e841c4d` 允许挂载，本版在两个架构上分别拒绝根 inode 未分配的 ext2 和根簇自环的 FAT32。故障构建另测 60 次错误回复均能还原原目录，12 次服务退出后原调用完成重试。该检查只覆盖卷入口条件。[挂载开销](tests/evidence/proj7-mount-time-1226/README.md)单独记录。
 
-无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 2,095 份文件，重建请求和分区变化，也会复核 6 次停机、装载段大小和 1、3、8 核服务停滞与内存耗尽实验。两架构分别执行。压缩归档解开后需要最多约 2 GiB 临时空间。
+**服务内数据缓存**　[三卷覆写与换代](tests/evidence/proj7-geometry-1226/README.md)先读入 2 KiB 数据，再分两次重读。xv6、ext2、FAT32 分别保留 2、2、4 次服务回复，向内核取块从 4、8、11 次降到零。代价是每个文件服务增加四页，写入前清空全部有效位。[工作集从 8 KiB 增至 32 KiB](tests/evidence/proj7-geometry-window-1226/README.md)后，本版与缓存前版本的吞吐接近，增幅降至 0.2% 以内。
+
+两架构默认配置均已验证的源码版本为 `f38e7a3`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-geometry-1226/README.md)
+
+无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 2,349 份文件，重建请求和分区变化，也会复核 6 次停机、装载段大小和 1、3、8 核服务停滞与内存耗尽实验。两架构分别执行。压缩归档解开后需要最多约 2 GiB 临时空间。
 
 ```bash
 set -eu
-p=tests/evidence/proj7-readcache-1226/dual.tar.xz
-echo "42a3f892168eb140482b3f6bf91a6b90194f9b3048d826c89ea656479d925ffe  $p" | sha256sum -c -
+p=tests/evidence/proj7-geometry-1226/dual.tar.xz
+echo "d432195dee845f0bad73a067c2ca2fafd4e8d370e2331700eda7be3375d3619b  $p" | sha256sum -c -
 d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 bash tests/release/replay.sh "$d"
 python3 tests/release/story.py "$d" --check
 ```
 
-[三版本同机复测](tests/evidence/proj7-perf-readcache-1226/README.md)使用 `e841c4d` 的默认配置。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
+[三版本同机复测](tests/evidence/proj7-perf-geometry-1226/README.md)使用 `f38e7a3` 的默认配置。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
 
 | 负载 | RISC-V | LoongArch |
 |---|---:|---:|
-| 深度 6 路径打开，双客户端 | +702.2% | +388.0% |
-| 根盘 4 KiB 分次写入 128 KiB | +117.87% | +50.51% |
-| 根盘 512 B 分次写入 128 KiB | +29.27% | −10.22% |
-| 根盘 1 KiB 热读，双客户端 | +68.86% | +9.09% |
-| 根盘 4 B 覆写，双客户端 | +35.01% | −52.16% |
+| 深度 6 路径打开，双客户端 | +690.0% | +369.8% |
+| 根盘 4 KiB 分次写入 128 KiB | +130.23% | +56.70% |
+| 根盘 512 B 分次写入 128 KiB | +36.21% | −10.32% |
+| 根盘 1 KiB 热读，双客户端 | +72.17% | +8.86% |
+| 根盘 4 B 覆写，双客户端 | +35.12% | −50.72% |
 
 4 KiB 按页追加把设备写请求从北航的 756 次降到 431 次。LoongArch 两个进程各自覆写小记录时，默认收据逐笔确认，同一批有 1,536 次设备写，北航的中位数为 770 次。[逐块追加与按页追加对照](tests/evidence/proj7-append-perf-1225/README.md)另列历史数据。
 
