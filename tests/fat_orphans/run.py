@@ -20,9 +20,9 @@ CONTROL = "f38e7a30bad5d0681e4477ad3fe373318f2774b1"
 def ordinary(arch, kernel, disk, out, mode):
     with Guest(arch, kernel, disk, out / f"{mode}.log", cpus=3) as g:
         g.wait_for(b"\n$ ")
-        if mode in ("park", "swap"):
+        if mode == "park":
             start = len(g.output)
-            g.proc.stdin.write(f"orphan {mode}\n".encode())
+            g.proc.stdin.write(b"orphan park\n")
             g.proc.stdin.flush()
             g.wait_for(b"\norphan parked\n", start)
         else:
@@ -67,6 +67,8 @@ def trace(arch, kernel, disk, out, mode):
             require(len(data) == 1024, "short block")
             current[offset:offset+1024] = data
             (out / f"{seq}.blk").write_bytes(data)
+            if mode == "swap" and block == 1040 and b"NEW        " in data[:512]:
+                break  # Stop before the creator can return or write file data.
             g.proc.stdin.write(b"g\n")
             g.proc.stdin.flush()
     require(current == disk.read_bytes()[OFFSET:], "unrecorded disk change")

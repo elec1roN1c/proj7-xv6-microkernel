@@ -22,6 +22,7 @@ def relabel(image, base, label):
 def run(arch, out, revision):
     out.mkdir(parents=True)
     (out / "revision").write_text(revision + "\n")
+    (out / "tree").write_bytes(subprocess.check_output(["git", "rev-parse", revision + ":src"]))
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["tar", "-xf", "-", "-C", tmp], check=True,
                        input=subprocess.check_output(["git", "archive", revision, "src"]))
@@ -111,5 +112,12 @@ if __name__ == "__main__":
         revision = (out / "revision").read_text().strip()
         require(re.fullmatch("[0-9a-f]{40}", revision) and revision == (pin or revision), out)
         pin = revision
-        # Preserve the exact original write order in the December 26 archive.
-        audit(arch, out, revision == "743c41b39b71d84987641859c6f416f18c8400c5")
+        # The first archive predates the source-tree stamp.
+        original = "2f63786aa6322a4782ed1db3e44ccca97bb65dce"
+        if (out / "tree").exists():
+            tree = (out / "tree").read_text().strip()
+            require(re.fullmatch("[0-9a-f]{40}", tree), out)
+        else:
+            require(revision == "743c41b39b71d84987641859c6f416f18c8400c5", "missing tree")
+            tree = original
+        audit(arch, out, tree == original)

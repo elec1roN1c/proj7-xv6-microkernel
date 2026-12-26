@@ -135,6 +135,13 @@ if test -d "$out/footprint/riscv/orphan" || test -d "$out/orphans"; then
   python3 tests/fat_orphans/wide.py "$out/wide"
   python3 tests/fat_orphans/incident.py "$out/incident"
   python3 tests/fat_orphans/cost.py "$out/cost"
+  if test -f "$out/cost/riscv/tree" || test -d "$out/runs"; then
+    for arch in riscv loongarch; do
+      test "$(cat "$out/runs/$arch/revision")" = "$sha"
+      test "$(cat "$out/cost/$arch/tree")" = "$(tail -1 "$out/matrix/version")"
+    done
+    python3 tests/fat_orphans/runs.py "$out/runs"
+  fi
   PYTHONPATH=tests python3 - "$out" <<'PY'
 from pathlib import Path
 import sys

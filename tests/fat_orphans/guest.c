@@ -75,17 +75,15 @@ main(int argc, char **argv)
     getpid();
     check(!unlink("/fat/old"), "delete old");
     if(!strcmp(mode, "swap")){
-      check(!close(create("/fat/new", 7, 'N')), "replace");
-      printf("orphan parked\n");
-      for(;;)
-        pause(1);
+      open("/fat/new", O_CREATE | O_RDWR);
+      check(0, "missed replacement stop");
     }
     check(!close(fd), "release old");
     getpid();
   } else if(!strcmp(mode, "check") || !strcmp(mode, "swapped")){
     if(!strcmp(mode, "swapped")){
       check(open("/fat/old", O_RDONLY) < 0, "old revived");
-      verify(open("/fat/new", O_RDONLY), 7, 'N', 'N');
+      verify(open("/fat/new", O_RDONLY), 0, 0, 0);
     }
     verify(open("/fat/two", O_RDONLY), 7, 'T', 'T');
   } else if(park || trace || gap){
