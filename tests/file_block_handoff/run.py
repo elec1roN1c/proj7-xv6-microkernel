@@ -56,6 +56,11 @@ def disk_state(path, ino):
 
 
 def cold(arch, normal, image, log, expected):
+    if normal is None:
+        raw = log.read_bytes()
+        require(raw.startswith(f"qemu-system-{arch}64 ".encode()) and
+                raw.endswith(b"$ joint cold " + expected + b"\njoint cold " + expected + b" EOF\n$ "), log)
+        return
     with Guest(arch, normal, image, log, cpus=3) as guest:
         guest.wait_for(b"\n$ ")
         word = expected.decode()
@@ -75,12 +80,17 @@ def snapshot(guest, disk, destination):
         guest.proc.send_signal(signal.SIGCONT)
 
 
-def test_case(arch, kernel, normal, fixture, folder, target):
-    folder.mkdir()
+def boundary(folder):
     mode = folder.name if folder.name in ("ack-before", "ack-after") else "run"
     marker = {"ack-before": "joint parked before ACK submit\n",
               "ack-after": "joint parked after ACK completion\n",
               "run": "joint parked post-kick before completion\n"}[mode]
+    return mode, marker
+
+
+def test_case(arch, kernel, normal, fixture, folder, target):
+    folder.mkdir()
+    mode, marker = boundary(folder)
     disk = folder / "disk.img"
     cut = folder / "cut.img"
     copy_disk(fixture, disk)
@@ -95,7 +105,14 @@ def test_case(arch, kernel, normal, fixture, folder, target):
             guest.proc.stdin.write(b"go\n")
             guest.proc.stdin.flush()
         guest.wait_for(b"\n$ ", start=start)
-        log = bytes(guest.output).decode()
+    return audit_case(arch, folder, target, normal)
+
+
+def audit_case(arch, folder, target, normal=None):
+    mode, marker = boundary(folder)
+    disk, cut = folder / "disk.img", folder / "cut.img"
+    log = (folder / "run.log").read_text()
+    require(log.startswith(f"qemu-system-{arch}64 ") and f"$ joint {mode} {target}\n" in log, folder)
     require("joint FAIL" not in log and "joint write 4\n" in log, "ordinary write failed")
     app, fs, old, ino, reported = map(
         int, re.search(r"joint app (\d+) fs (\d+) old (\d+) ino (\d+) target (\d+)", log).groups()
@@ -180,7 +197,8 @@ def test_case(arch, kernel, normal, fixture, folder, target):
                 "published journal omitted the file or receipt",
             )
         recovery = folder / "cut-reboot.img"
-        copy_disk(cut, recovery)
+        if normal is not None:
+            copy_disk(cut, recovery)
         cold(arch, normal, recovery, folder / "cut-reboot.log", replay[0])
         clean, recovered, _ = disk_state(recovery, ino)
         require(not clean and recovered == replay, "journal replay disagrees with disk analysis")

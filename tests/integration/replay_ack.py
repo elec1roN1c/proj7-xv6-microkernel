@@ -5,6 +5,12 @@ import sys
 
 from replay_pair import (WINDOWS, audit, check_changes, check_slots, records, require,
                          scenarios, superblock, verify)
+from run_cancel import CASES, verify as verify_cancel
+from file_block_handoff.run import audit_case
+from redo_growth.audit import audit as check_redo
+from release.verify_matrix import verify as verify_matrix
+from service.audit_root_write import audit as check_root
+from stall.run import audit as check_stall
 
 
 def sections(path, sha, arches):
@@ -17,9 +23,9 @@ def sections(path, sha, arches):
 
 def flags(d, mode):
     sector = mode in ("sector", "oldsector", "narrow")
-    joint = mode not in ("old", "oldsector")
+    joint = mode not in ("default", "old", "oldsector")
     fold = mode in ("narrow", "fold", "wide")
-    expected = {"DUAL_RECEIPTS", "PAIR_WRITES"}
+    expected = set() if mode == "default" else {"DUAL_RECEIPTS", "PAIR_WRITES"}
     if sector:
         expected.add("SECTOR_ACK")
     if joint:
@@ -82,22 +88,74 @@ def resume(d, arch, mode, report):
     print(arch, mode, "7 slot scenarios and 6 post-crash resumptions PASS")
 
 
+def integration(d, arch, mode, sha):
+    require((d / "revision.txt").read_text().strip() == f"{arch} {sha}" and
+            (d / "root/candidate.txt").read_text().strip() == sha, d)
+    run = (d.parent / (arch + ".log")).read_text()
+    require(run.startswith("HEAD=" + sha + " FLAGS=") and run.endswith("EXIT:0\n") and
+            f"{arch} integration checks PASS." in run, d)
+    for job in ("root", "block", "redo-growth", "redo-extent", "stall", "stall-page"):
+        flags(d / job, mode)
+    for case, cut in (("before", "before"), ("observed", "commit"), ("ack", "ack")):
+        check_root(d / "root" / case, cut)
+    for case, target in (("control", 0), ("log-data", 3), ("log-header", 2),
+                         ("home-receipt", 1), ("ack-before", 1), ("ack-after", 1)):
+        audit_case(arch, d / "block" / case, target)
+    check_redo(d / "redo-growth")
+    check_redo(d / "redo-extent", extent=True)
+    check_stall(d / "stall")
+    check_stall(d / "stall-page", page=True)
+    print(arch, mode, "write boundaries and recovery PASS")
+
+
+def builds(root, sha):
+    wide = "-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES -DPROJ7_PAIR_ACK -DPROJ7_FOLD_ACK"
+    narrow = wide + " -DPROJ7_SECTOR_ACK"
+    for mode, options in (("matrix", ""), ("wide", wide), ("narrow", narrow)):
+        d = root / mode
+        require((d / "version").read_bytes() == (root / "version").read_bytes(), d)
+        verify_matrix(d)
+        lines = (root / (mode + ".log")).read_text().splitlines()
+        require(lines[0] == "CPPFLAGS=" + options and lines[-2:] == ["30 passes", "EXIT:0"], d)
+        rows = iter(lines[4:-2])
+        for case in (d / "list").read_text().split():
+            digest, name = next(rows).split()
+            require(re.fullmatch("[0-9a-f]{64}", digest) and name == case + "/src/kernel/kernel", case)
+            if options:
+                require(next(rows) == "log_write_ack", case)
+        require(not list(rows), d)
+    for arch in ("loongarch", "riscv"):
+        model = root / "model" / arch
+        require((model / "revision").read_text().strip() == sha, arch)
+        flags(model, "narrow")
+        integration(root / arch, arch, "default", sha)
+        for mode in ("wide", "narrow"):
+            integration(root / "integration" / mode / arch, arch, mode, sha)
+
+
 def replay(root):
     sha, tree = (root / "version").read_text().splitlines()
     require(re.fullmatch("[a-f0-9]{40}", tree), tree)
+    builds(root, sha)
     modes = ["narrow", "fold", "sector", "joint", "old", "oldsector"]
     arches = ["loongarch"]*len(modes) + ["riscv"]*len(modes)
-    reports = sections(root / "cases/allpairs4.log", sha, arches)
+    reports = sections(root / "cases/run.log", sha, arches)
     count = 0
     for arch, mode, report in zip(arches, modes*2, reports, strict=True):
         count += check_pairs(root / "cases" / f"{arch}-{mode}", arch, mode, report)
-    for log, jobs in (("slot4la", [("loongarch", "narrow")]),
-                      ("slots4b", [("riscv", "narrow"), ("riscv", "wide"), ("loongarch", "wide")])):
-        reports = sections(root / "slots" / (log + ".log"), sha, [a for a, _ in jobs])
-        for (arch, mode), report in zip(jobs, reports, strict=True):
-            resume(root / "slots" / f"{arch}-{mode}", arch, mode, report)
+    jobs = [(a, m) for a in ("loongarch", "riscv") for m in ("narrow", "wide")]
+    slots = sections(root / "slots/run.log", sha, [a for a, _ in jobs])
+    cancels = sections(root / "cancel/run.log", sha, [a for a, _ in jobs])
+    for (arch, mode), slot, cancel in zip(jobs, slots, cancels, strict=True):
+        resume(root / "slots" / f"{arch}-{mode}", arch, mode, slot)
+        d = root / "cancel" / f"{arch}-{mode}"
+        sector, _, _ = flags(d, mode)
+        require(tuple(re.findall(rf"^{arch} (\S+) PASS$", cancel, re.M)) == CASES, d)
+        for case in CASES:
+            verify_cancel(arch, None, d / case, sector)
+        print(arch, mode, len(CASES), "cancellations and alias continuations PASS")
     require(count == 272, count)
-    print(sha, count, "paired/shared, 28 slot checks, 24 resumptions PASS")
+    print(sha, count, "paired/shared, 28 slot checks, 24 resumptions, 16 cancellations PASS")
 
 
 if __name__ == "__main__":
