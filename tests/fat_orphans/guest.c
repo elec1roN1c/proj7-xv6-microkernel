@@ -42,6 +42,13 @@ main(int argc, char **argv)
   int seed = !strcmp(mode, "seed"), park = !strcmp(mode, "park");
   int trace = !strcmp(mode, "trace"), replay = !strcmp(mode, "replay");
   int gap = !strcmp(mode, "gap");
+  if(!strcmp(mode, "attempt")){
+    int rc = mount("fat32", "/fat", 3);
+    if(rc == 0)
+      check(!umount("/fat"), "release attempted probe");
+    printf("orphan admission %d\n", rc);
+    exit(0);
+  }
   if(!strcmp(mode, "reject")){
     check(mount("fat32", "/fat", 3) < 0, "bad record accepted");
     printf("orphan reject PASS\n");
@@ -58,6 +65,10 @@ main(int argc, char **argv)
     check(!close(create("/fat/old", 513, 'A')), "old");
     check(!close(create("/fat/keep", 545, 'K')), "keep");
     check(!close(create("/fat/two", 7, 'T')), "two");
+  } else if(!strcmp(mode, "nested")){
+    check(!mkdir("/fat/dir"), "make directory");
+    check(!close(create("/fat/dir/nest", 619, 'S')), "nested file");
+    verify(open("/fat/dir/nest", O_RDONLY), 619, 'S', 'S');
   } else if(park || trace || gap){
     int writer = open("/fat/old", O_RDWR);
     int alias = dup(writer);

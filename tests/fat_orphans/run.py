@@ -119,7 +119,10 @@ def run(arch, sha, out, control):
             disk.write_bytes(fixture[:OFFSET] + partial)
             trace(arch, special, disk, out / "recovery", "replay")
             restarts(arch, kernel, disk, out / "recovery", partial)
-            for scenario, mode, data in variants(fixture[OFFSET:], partial):
+            disk.write_bytes(fixture)
+            ordinary(arch, kernel, disk, out, "nested")
+            nested = FatImage(out / "nested.gz").data
+            for scenario, mode, data in variants(fixture[OFFSET:], partial, nested):
                 folder = out / scenario
                 folder.mkdir()
                 disk.write_bytes(fixture[:OFFSET] + data)

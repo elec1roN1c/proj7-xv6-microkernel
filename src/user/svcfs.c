@@ -477,6 +477,133 @@ fat_next(struct fat_layout *fs, uint cluster, uint *loaded, uint *next)
   return 1;
 }
 
+// Validate the recovery targets against all reachable files before any
+// writes. This runs only for a nonempty project-format recovery record.
+static uchar orphan_targets[(FAT32_BLOCKS * 2 + 7) / 8];
+static uint orphan_dirs[256];
+
+static int
+mark_orphan(struct fat_layout *fs, uint c, int chain)
+{
+  uint loaded = FAT32_BLOCKS, next;
+  for(uint n = 0; c && n < fs->clusters; n++){
+    if(c <= 2 || c - 2 >= fs->clusters)
+      return -1;
+    uint bit = c - 2;
+    if(orphan_targets[bit/8] & (1 << (bit%8)))
+      return chain ? -1 : 0;
+    orphan_targets[bit/8] |= 1 << (bit%8);
+    if(!chain)
+      return 0;
+    int rc = fat_next(fs, c, &loaded, &next);
+    if(rc < 0)
+      return -1;
+    if(!rc)
+      return 0;
+    c = next;
+  }
+  return c ? -1 : 0;
+}
+
+static int
+check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
+{
+  if(!s->removing && !s->clearing && !s->loose[0]){
+    int any = 0;
+    for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
+      any |= s->head[i] != 0;
+    if(!any)
+      return 0;
+  }
+  memset(orphan_targets, 0, sizeof(orphan_targets));
+  int live_slot = -1;
+  if(s->removing){
+    if(fs_read_block(s->entry / BSIZE, block.data, FAT32DEV) < 0)
+      return -1;
+    struct fat32_dirent *de = (void *)(block.data + s->entry % BSIZE);
+    if(fat32_first_cluster(de) != s->head[s->removing-1])
+      return -1;
+    if(de->name[0] != 0xe5){
+      if(!fat32_is_valid_entry(de))
+        return -1;
+      live_slot = s->removing - 1;
+    }
+  }
+  for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
+    if(i != live_slot && s->head[i] && mark_orphan(fs, s->head[i], 1) < 0)
+      return -1;
+  if((s->clearing && mark_orphan(fs, s->clearing, 0) < 0) ||
+     (s->loose[0] && mark_orphan(fs, s->loose[0], 0) < 0) ||
+     (s->loose[1] && mark_orphan(fs, s->loose[1], 0) < 0))
+    return -1;
+
+  // Walk each reachable directory and every file chain. A bounded queue
+  // makes malformed or unsupported directory graphs fail closed.
+  uint n = 1;
+  orphan_dirs[0] = root;
+  for(uint d = 0; d < n; d++){
+    uint c = orphan_dirs[d], loaded = FAT32_BLOCKS;
+    int ended = 0;
+    for(uint steps = 0; steps < fs->clusters; steps++){
+      if(c < 2 || c - 2 >= fs->clusters)
+        return -1;
+      uint bit = c - 2;
+      if(orphan_targets[bit/8] & (1 << (bit%8)))
+        return -1;
+      uint pos = (fs->data + bit) * 512;
+      if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0)
+        return -1;
+      struct fat32_dirent entries[16];
+      memmove(entries, block.data + pos % BSIZE, sizeof(entries));
+      for(int j = 0; j < 16; j++){
+        struct fat32_dirent *de = &entries[j];
+        if(!de->name[0])
+          ended = 1;
+        if(ended || !fat32_is_valid_entry(de) || de->name[0] == '.')
+          continue;
+        uint first = fat32_first_cluster(de);
+        if(first < 2 || first - 2 >= fs->clusters)
+          return -1;
+        if(de->attr & FAT32_ATTR_DIR){
+          if(n == sizeof(orphan_dirs)/sizeof(orphan_dirs[0]))
+            return -1;
+          for(uint k = 0; k < n; k++)
+            if(orphan_dirs[k] == first)
+              return -1;
+          orphan_dirs[n++] = first;
+        } else {
+          uint file = first, fileload = FAT32_BLOCKS;
+          for(uint k = 0; ; k++){
+            if(k >= fs->clusters || file < 2 || file - 2 >= fs->clusters)
+              return -1;
+            uint b = file - 2, next;
+            if(orphan_targets[b/8] & (1 << (b%8)))
+              return -1;
+            int rc = fat_next(fs, file, &fileload, &next);
+            if(rc < 0)
+              return -1;
+            if(!rc)
+              break;
+            file = next;
+          }
+          loaded = FAT32_BLOCKS;
+        }
+      }
+      loaded = FAT32_BLOCKS; // Directory reads replace the shared block.
+      uint next;
+      int rc = fat_next(fs, c, &loaded, &next);
+      if(rc < 0)
+        return -1;
+      if(!rc)
+        break;
+      if(steps + 1 == fs->clusters)
+        return -1;
+      c = next;
+    }
+  }
+  return 0;
+}
+
 // Probe only an unexposed volume. The VFS serializes mount publication,
 // so a replacement service can repeat this read-only operation.
 static int
@@ -515,12 +642,16 @@ probe_volume(struct ipc_msg *m)
     uint root = disk_u32(44), loaded = FAT32_BLOCKS, next;
     // Recovery belongs only to the marked project format. Never interpret
     // an ordinary FAT32 volume's reserved space as an orphan record.
-    if(fat_tracks_orphans(block.data) &&
-       (root != 2 || fs.spc != 1 || fs.reserved != 32 || fs.data != 2080 ||
-        fs.clusters != FAT32_BLOCKS * 2 - 2080 || block.data[16] != 2 ||
-        fs_read_block(FAT_ORPHAN_BLOCK, block.data, FAT32DEV) < 0 ||
-        !fat_orphans_valid(&block.orphans, fs.clusters)))
-      return -1;
+    if(fat_tracks_orphans(block.data)){
+      if(root != 2 || fs.spc != 1 || fs.reserved != 32 || fs.data != 2080 ||
+         fs.clusters != FAT32_BLOCKS * 2 - 2080 || block.data[16] != 2 ||
+         fs_read_block(FAT_ORPHAN_BLOCK, block.data, FAT32DEV) < 0 ||
+         !fat_orphans_valid(&block.orphans, fs.clusters))
+        return -1;
+      struct fat_orphans state = block.orphans.state;
+      if(check_orphan_ownership(&fs, root, &state) < 0)
+        return -1;
+    }
     if(root < 2 || root - 2 >= fs.clusters || fat_next(&fs, root, &loaded, &next) < 0)
       return -1;
     m->args[1] = root;

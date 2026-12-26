@@ -13,7 +13,7 @@ OFFSET = (2000 + 4096) * 1024
 LEDGER = 15 * 1024
 
 
-def variants(seed, parked):
+def variants(seed, parked, nested):
     # Only the marked version can use block 15. An older volume may have
     # unrelated data there, which the mount must leave alone.
     legacy = bytearray(seed)
@@ -24,6 +24,26 @@ def variants(seed, parked):
     bad = bytearray(parked)
     bad[LEDGER] ^= 1
     yield "mismatch", "reject", bad
+    keep = int.from_bytes(parked[2080*512 + parked[2080*512:2081*512].index(b"KEEP       ") + 26:][:2], "little")
+    next_keep = int.from_bytes(parked[32*512 + 4*keep:32*512 + 4*keep+4], "little") & 0x0fffffff
+    for label, field in (("live-head", 0), ("live-tail", 0), ("live-clearing", 52), ("live-loose", 53)):
+        bad = bytearray(parked)
+        target = keep if label == "live-head" else next_keep
+        for base in (LEDGER, LEDGER + 220):
+            if field:
+                bad[base:base+220] = bytes(220)
+            pos = base + 4*field
+            bad[pos:pos+4] = target.to_bytes(4, "little")
+        yield label, "reject", bad
+    bad = bytearray(nested)
+    directory = 2080*512 + nested[2080*512:2081*512].index(b"DIR        ")
+    first = int.from_bytes(nested[directory+26:directory+28], "little")
+    start = (2080 + first - 2)*512
+    entry = start + nested[start:start+512].index(b"NEST       ")
+    target = int.from_bytes(nested[entry+26:entry+28], "little")
+    for base in (LEDGER, LEDGER + 220):
+        bad[base:base+4] = target.to_bytes(4, "little")
+    yield "live-nested", "reject", bad
     for v, label in ((2, "root"), (128994, "past"), (0, "duplicate")):
         bad = bytearray(parked)
         for pos in (LEDGER, LEDGER + 220):
@@ -143,4 +163,4 @@ def audit(arch, out, control):
             folder = out / scenario
             log_ok(arch, folder / (mode + ".log"), mode, f"orphan {mode} PASS\n$ ")
             require(FatImage(folder / (mode + ".gz")).data == data, scenario)
-        print(arch, "four malformed records refused, legacy reserved block unchanged")
+        print(arch, "malformed and live-target records refused, legacy reserved block unchanged")
