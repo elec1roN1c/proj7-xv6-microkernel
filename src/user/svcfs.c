@@ -515,7 +515,7 @@ check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
     if(!any)
       return 0;
   }
-  memset(orphan_targets, 0, sizeof(orphan_targets));
+  for(uint i = 0; i < sizeof(orphan_targets); i++) orphan_targets[i] = 0;
   int live_slot = -1;
   if(s->removing){
     if(fs_read_block(s->entry / BSIZE, block.data, FAT32DEV) < 0)
@@ -554,7 +554,7 @@ check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
       if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0)
         return -1;
       struct fat32_dirent entries[16];
-      memmove(entries, block.data + pos % BSIZE, sizeof(entries));
+      for(uint i = 0; i < sizeof(entries); i++) ((uchar*)entries)[i] = block.data[pos % BSIZE + i];
       for(int j = 0; j < 16; j++){
         struct fat32_dirent *de = &entries[j];
         if(!de->name[0])
