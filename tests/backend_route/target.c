@@ -1,4 +1,4 @@
-// Test kernel only. Capture the byte position supplied by svcfs at admission.
+// Test kernel only. Capture the physical unit supplied by svcfs at admission.
 #include "kernel/types.h"
 #include "kernel/param.h"
 #include "kernel/riscv.h"
@@ -20,7 +20,7 @@ __wrap_sys_fs_write_request(void)
     panic("route write target");
   if(m.op == SVC_FS_FIRST_WRITE && m.args[0] == EXT2DEV)
     printf("route claim %d %lu %lu\n", myproc()->pid, m.token, m.args[3]);
-  if(m.op == SVC_FS_WRITE_EXT2 || m.op == SVC_FS_WRITE_FAT32)
+  if(m.op == SVC_FS_SPAN_EXT2 || m.op == SVC_FS_SPAN_FAT32)
     printf("route target %d %lu %lu\n", myproc()->pid, m.token, m.args[3]);
   return __real_sys_fs_write_request();
 }

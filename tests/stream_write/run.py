@@ -62,6 +62,7 @@ def main():
         src = Path(tmp) / "src"
         if "#define XV6_APPEND " in (src / "kernel/fs.h").read_text():
             (out / "append.txt").write_text("4096\n")
+        (out / "spans.txt").write_text("ext2 block, FAT32 cluster\n")
         shutil.copyfile(HERE / "guest.c", src / "user/stream.c")
         make = ["make", "-j4", "-f", "Makefile", "-f", str(HERE / "test.mk"), f"ARCH={args.arch}"]
         with (out / "build.log").open("wb") as log:

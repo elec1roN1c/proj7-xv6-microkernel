@@ -39,8 +39,9 @@ def check(backend, dev, name, sizes, read_phase):
             if len(w) >= 10 and w[4] == "4" and w[8] == str(dev):
                 inum, off = int(w[5]), int(w[6])
                 maps.append((image.block_of(inum, off), off % 1024, inum, off))
-        require(lines[0] == f"route map {app} {inum} {off} {maps[0][0]}", "write mapping mismatch")
-        lines = lines[1:]
+        if not spans:
+            require(lines[0] == f"route map {app} {inum} {off} {maps[0][0]}", "write mapping mismatch")
+            lines = lines[1:]
     else:
         image = FatImage(out / "cold.fat.gz")
         first = image.first(b"RT      BIN" if name == "overwrite" else b"CROSS   BIN")
@@ -51,16 +52,19 @@ def check(backend, dev, name, sizes, read_phase):
                 maps.append((block, start, first, int(line.split()[6])))
     require(rc == sum(sizes) and len(lines) == 4 * len(sizes) and len(maps) >= len(sizes),
             f"{backend} {name} lacks matched token, receipt and target write")
-    op = 0x4609 if dev == 2 else 0x460a
+    op = (0x460d if spans else 0x4609) + dev - 2
     tokens = set()
     for i, size in enumerate(sizes):
         token, request, proposal, completion = lines[4*i:4*i+4]
         block, start, inode, off = maps[i]
+        target = block * 1024 + start
+        if spans:
+            target = block if dev == 2 else 2 + (target-image.start)//512
         require(token.startswith("route token ") and int(token.split()[2]) >= 1 << 63
                 and token not in tokens, f"bad or repeated token {token}")
         tokens.add(token)
         require(request == f"route fs {fs} {app} {op} {inode} {off} {size}" and
-                proposal == f"route target {fs} {token.split()[2]} {block * 1024 + start}" and
+                proposal == f"route target {fs} {token.split()[2]} {target}" and
                 completion == f"route blk {fs} {blk} 2 {dev} {block} 1",
                 f"{backend}: wrong write request or completion for {block}+{start}")
     if name == "overwrite":
@@ -73,6 +77,7 @@ def check(backend, dev, name, sizes, read_phase):
 
 
 out = Path(sys.argv[1])
+spans = (out / "spans.txt").exists()
 with (out / "routes.csv").open() as table:
     rows = list(csv.DictReader(table))
 check("ext2", 2, "overwrite", [4], "read")

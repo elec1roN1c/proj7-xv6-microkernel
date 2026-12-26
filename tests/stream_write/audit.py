@@ -14,6 +14,7 @@ from service.fat_snapshot import FatImage
 WRITE, STATUS, ACK, FIRST = 0x4602, 0x4603, 0x4604, 0x4608
 GROW = {1: WRITE, 2: 0x460B, 3: 0x460C}
 PATCH = {1: WRITE, 2: 0x4609, 3: 0x460A}
+SPAN = {1: WRITE, 2: 0x460D, 3: 0x460E}
 
 
 def contents(dev, tail=0, large=False):
@@ -95,7 +96,8 @@ def spans(unit, off, length, batch=False):
         length -= n
 
 
-def audit_case(lines, dev, tail, ino, targets, fat, large=False, batch=False):
+def audit_case(lines, dev, tail, ino, targets, fat, large=False, batch=False, unified=False):
+    grow, patch = (SPAN[dev], SPAN[dev]) if unified else (GROW[dev], PATCH[dev])
     unit = 512 if dev == 3 else 1024
     boundary = unit * (12 if tail >= 53 else 1)
     n = boundary + tail if tail else (269 * 1024 + 35 if large else 13 * 1024 + 37)
@@ -142,15 +144,15 @@ def audit_case(lines, dev, tail, ino, targets, fat, large=False, batch=False):
 
     token, _ = rx(old, FIRST, ino, unit, dev)
     admission(token, 0, unit, 0)
-    pieces = [(GROW[dev], off, size, tail if off == boundary else 0)
+    pieces = [(grow, off, size, tail if off == boundary else 0)
               for off, size in spans(unit, unit, n-unit, batch and dev == 1)]
     if tail and tail != 31:
-        pieces.append((GROW[dev], boundary, tail, 0))
+        pieces.append((grow, boundary, tail, 0))
     if not tail:
-        pieces.append((GROW[dev], n, 2, 0))
+        pieces.append((grow, n, 2, 0))
         if dev == 1:
             pieces.append((WRITE, 0, 3, 3))
-        pieces.extend((PATCH[dev], off, size, 0) for off, size in spans(unit, 509 if dev == 3 else 1019, 2060))
+        pieces.extend((patch, off, size, 0) for off, size in spans(unit, 509 if dev == 3 else 1019, 2060))
     ids = set()
     fs = old
     for op, off, size, cut in pieces:
@@ -161,7 +163,7 @@ def audit_case(lines, dev, tail, ino, targets, fat, large=False, batch=False):
         if dev == 1:
             require(rid not in ids and rid >> 32 and rid & 0xffffffff, "duplicate/invalid write ID")
             ids.add(rid)
-        if op == GROW[dev] and cut != 23:
+        if op == grow and cut != 23:
             admission(token, off, size, cut)
         if cut == 31:
             require(next(cursor) == marker, marker)
@@ -181,6 +183,7 @@ def audit_case(lines, dev, tail, ino, targets, fat, large=False, batch=False):
 
 def audit(out):
     batch = (out / "append.txt").exists()
+    unified = (out / "spans.txt").exists()
     if batch:
         require((out / "append.txt").read_text() == "4096\n", out)
     for mode in ("normal", "fault", "cold", "large", "largecold"):
@@ -202,14 +205,14 @@ def audit(out):
                 ino, actual, targets = fat_file(fat, name)
             require(contents(dev, tail) == actual, f"{dev}/{name}: disk bytes")
             finish = next(i+1 for i, row in enumerate(rows) if row.startswith(("stream end ", "stream patched ")))
-            tokens.extend(audit_case(rows[:finish], dev, tail, ino, targets, fat, batch=batch))
+            tokens.extend(audit_case(rows[:finish], dev, tail, ino, targets, fat, batch=batch, unified=unified))
             del rows[:finish]
     require(rows == ["stream PASS fault"] and tokens == sorted(set(tokens)), "unexpected events or reused token")
     ino, data, blocks = ext_file(out / "largecold.ext2", "flow")
     require(data == contents(2, large=True) and len(blocks) == 270, "double indirect contents")
     rows = [s for s in (out / "large.log").read_text().splitlines() if s.startswith("stream ")]
     require(rows[-1] == "stream PASS large", "missing large write result")
-    large = audit_case(rows[:-1], 2, 0, ino, blocks, fat, True)
+    large = audit_case(rows[:-1], 2, 0, ino, blocks, fat, True, unified=unified)
     require(large == sorted(set(large)), "large write token reuse")
     print(f"stream audit PASS: {len(tokens)} requests, 19 files, 6 exits, 11 rejected claims, "
           f"plus {len(large)} requests for {len(data)} bytes via ext2 double indirection")

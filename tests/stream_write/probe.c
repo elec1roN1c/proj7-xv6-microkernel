@@ -28,8 +28,8 @@ capture(struct ipc_msg *m)
 static int
 inject(struct ipc_msg *m, int tag)
 {
-  int dev = m->op == SVC_FILE_WRITE ? 1 : m->op == SVC_FS_GROW_EXT2 ? 2 :
-            m->op == SVC_FS_GROW_FAT32 ? 3 : 0;
+  int dev = m->op == SVC_FILE_WRITE ? 1 : m->op == SVC_FS_SPAN_EXT2 ? 2 :
+            m->op == SVC_FS_SPAN_FAT32 ? 3 : 0;
   int off = tag == 3 ? 0 : tag >= 53 ? 12 * 1024 : dev == 3 ? 512 : 1024;
   if(!dev || (dev != 1 && tag == 3) || (dev == 3 && tag >= 53) ||
      m->args[1] != off || m->args[2] != tag || used[dev][tag])
@@ -74,7 +74,7 @@ __wrap_sys_fs_write_request(void)
     return __real_sys_fs_write_request();
   if(m.op == SVC_FS_FIRST_WRITE && m.args[0] >= 1 && m.args[0] <= 3)
     first[m.args[0]] = m.args[3];
-  else if(m.op != SVC_FS_GROW_EXT2 && m.op != SVC_FS_GROW_FAT32 && m.op != SVC_FILE_WRITE)
+  else if(m.op != SVC_FS_SPAN_EXT2 && m.op != SVC_FS_SPAN_FAT32 && m.op != SVC_FILE_WRITE)
     return __real_sys_fs_write_request();
 
   uint64 original = m.args[3], addr;

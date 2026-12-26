@@ -278,6 +278,11 @@ def main():
         with (out / "build.log").open("wb") as log:
             subprocess.run([*make, "kernel/kernel", "kernel/kernel-route", "fs.img"],
                            cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+        symbols = subprocess.check_output(["readelf", "-Ws", src / "kernel/kernel"], text=True)
+        for name in ("ext2_file_read_block", "fat32_file_read_span", "fs_mapped_overwrite"):
+            if name in symbols:
+                raise ValueError(f"kernel still links {name}")
+        (out / "spans.txt").write_text("ext2 block, FAT32 cluster\n")
         with (src / "fs.img").open("rb") as image:
             digest = hashlib.file_digest(image, "sha256").hexdigest()
         (out / "revision.txt").write_text(

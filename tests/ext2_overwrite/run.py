@@ -38,14 +38,14 @@ def verify_route(lines, mode, dev):
     if len(requests) != 1:
         raise ValueError("overwrite did not reach SVC_FS exactly once")
     token, = [int(line.split()[2]) for line in phase if line.startswith("route token ")]
-    op = 0x4609 if dev == 2 else 0x460a
+    op = 0x460d if dev == 2 else 0x460e
     if requests[0] != f"route fs {fs} {app} {op} {inode} {mode} 4" or not 1 << 63 <= token < 1 << 64:
         raise ValueError(f"unexpected service request: {requests[0]}")
     target, = [int(line.split()[2]) for line in phase
                if line.startswith("ext2overwrite: target ") and line.endswith(f" token {token}")]
-    block, pos = divmod(target, 1024)
-    if not block or pos % (1024 if dev == 2 else 512) != mode:
-        raise ValueError("wrong proposed position")
+    block = target if dev == 2 else (2080 + target - 2)//2
+    if "map denied" in "\n".join(phase) or not (0 < target < 4096 if dev == 2 else target == inode):
+        raise ValueError("kernel pre-mapped or wrong proposed unit")
     if mode >= 3:
         changed = target ^ (1 if mode == 3 else 1 << 32)
         if f"ext2overwrite: changed {changed} token {token}" not in phase:
