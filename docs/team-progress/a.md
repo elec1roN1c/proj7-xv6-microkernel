@@ -1,5 +1,34 @@
 # A · 内核、IPC 与联调
 
+## 12 月 26 日 · Windows 交付包双架构复跑通过，版本检查覆盖七个入口
+
+- 本轮认准生产提交 [5795bdf](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/5795bdfdc6c0e1e5f87145f52e3d8780ea09ada9) 和 `src/` 树 `9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd`。旧验收 `743c41b` 与它有 13 个源码文件不同，不再用来代表本轮。导出提交和各次离线重建的临时提交可以不同，必须复原同一棵生产树。
+- Windows 解压 `848e59b` 的 ZIP 后，在断网、只读挂载、无项目历史的容器从头复跑。RISC-V 和 LoongArch 合计 **30/30** 组，每端按原顺序通过 63 项快测和 6 项慢测。两端总集成均启用确认恢复和双写者实验，核验单写 3 个退出窗口及 14 个双写者场景。三卷模型按种子 7349、14029、32817 分别跑 1、3、8 核，合计 18 组、55,296 步、1,248,348 B、6,768 次预期拒绝、162 次替换。6 类错误输入均被拒绝。
+- [最新版本检查 9a37b73](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/9a37b73697a7c30669117777915a3399695dae56) 的交付包与上述包逐文件比较，145 个正式源码文件、来宾测试、三份归档均相同。用 `743c41b` 整棵源码替换后重算清单，七个入口全部在编译前拒绝。正常包通过 [离线核验](../../tests/release/verify_delivery.sh)，实跑三卷演示、6 个窗口和两端第 951 步事故。两端各回收 39 个簇。
+- [功能和恢复](../../tests/evidence/proj7-acceptance-1226/README.md)、跨块补充和[性能](../../tests/evidence/proj7-perf-current-1226/README.md)分别有 3,932、68、973 条清单记录，不能相加当成用例数。FAT32 共 208 个有序写停机点，未覆盖扇区撕裂和真实硬件断电。已核对随包报告 21 页、演示 19 页及两端回放页。
+- 下一步保留这棵源码作为录像与答辩基准，按[脚本](../contest/proj7-recording-script.md)实录，成员核实[人工贡献和工具版本](../contest/ai_usage.md)。后续优化单开分支，优先减少 LoongArch 双客户端 4 B 覆写的确认写和排队时间，变更后重验共享偏移、冷启动和双写恢复。候选分支尚未合入 `main`。
+
+<details>
+<summary>Windows 预演包实跑摘要</summary>
+
+```text
+ZIP 848e59b SHA-256 364e1f1559dec971f4c1deb6cfd4628595033032310d6f2d470cc4d0bd664220
+riscv 69/69 upstream names in order, including all 6 slow tests
+loongarch 69/69 upstream names in order, including all 6 slow tests
+PASS 30/30 suites
+riscv claim race PASS directory=164 file=165 fresh token, post-commit exit, alias append, cold reboot
+loongarch claim race PASS directory=164 file=165 fresh token, post-commit exit, alias append, cold reboot
+live vs archived riscv before -1 4 head! OK
+live vs archived riscv commit 4 8 headtail! OK
+live vs archived riscv ack 4 8 headtail! OK
+live vs archived loongarch before -1 4 head! OK
+live vs archived loongarch commit 4 8 headtail! OK
+live vs archived loongarch ack 4 8 headtail! OK
+Delivery PASS 5795bdfdc6c0e1e5f87145f52e3d8780ea09ada9 9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd
+```
+
+</details>
+
 ## 12 月 26 日 · 阻止演示和故障回放使用混版源码
 
 - 在 Windows 盘解压[预演包 848e59b](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/848e59b0da9c2d680b2ca1aa9a732598bb10cd07)，断网只读挂载，不提供项目 Git 仓库。两端总集成、三卷演示、块服务换代后冷启动、6 个故障窗口和第 951 步事故均通过。每端均得到完整的 275 对大文件记录，并复核 ext2 从 164 换至 165 后只提交一次。统一核验返回 `Delivery PASS`。用随包补丁从北航 `41290d3` 独立重建得到 `9ad1476b`，145 个源码文件均相同。
