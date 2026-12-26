@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from journal.run import Guest
 from service.fat_snapshot import snapshot_fat
-from audit import audit, require, FatImage, OFFSET
+from audit import audit, require, FatImage, OFFSET, variants
 
 CONTROL = "f38e7a30bad5d0681e4477ad3fe373318f2774b1"
 
@@ -50,6 +50,12 @@ def trace(arch, kernel, disk, out, mode):
             pos += len(line)
             if line == "orphan extended":
                 continue
+            if line == "orphan gap ready":
+                snapshot_fat(disk, out / "short.gz")
+                current = bytearray(FatImage(out / "short.gz").data)
+                g.proc.stdin.write(b"g\n")
+                g.proc.stdin.flush()
+                continue
             if line == f"orphan {mode} PASS":
                 break
             match = re.fullmatch(r"orphan disk (\d+) (\d+)", line)
@@ -78,6 +84,8 @@ def restarts(arch, kernel, disk, out, initial):
         case = out / seq
         case.mkdir()
         mode = "kept" if b"OLD        " in current[2080*512:2081*512] else "gone"
+        if out.name == "gap" and mode == "kept":
+            mode = "empty"
         ordinary(arch, kernel, disk, case, "reuse" if out.name == "recovery" else mode)
 
 
@@ -103,11 +111,19 @@ def run(arch, sha, out, control):
             disk.write_bytes(fixture)
             trace(arch, special, disk, out / "live", "trace")
             restarts(arch, kernel, disk, out / "live", fixture[OFFSET:])
+            disk.write_bytes(fixture)
+            trace(arch, special, disk, out / "gap", "gap")
+            restarts(arch, kernel, disk, out / "gap", FatImage(out / "gap/short.gz").data)
             # Cut a second time while the original two deleted files are reclaimed.
             partial = FatImage(out / "park.gz").data
             disk.write_bytes(fixture[:OFFSET] + partial)
             trace(arch, special, disk, out / "recovery", "replay")
             restarts(arch, kernel, disk, out / "recovery", partial)
+            for scenario, mode, data in variants(fixture[OFFSET:], partial):
+                folder = out / scenario
+                folder.mkdir()
+                disk.write_bytes(fixture[:OFFSET] + data)
+                ordinary(arch, kernel, disk, folder, mode)
 
 
 if __name__ == "__main__":

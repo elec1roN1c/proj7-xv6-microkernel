@@ -41,6 +41,12 @@ main(int argc, char **argv)
   char *mode = argv[1];
   int seed = !strcmp(mode, "seed"), park = !strcmp(mode, "park");
   int trace = !strcmp(mode, "trace"), replay = !strcmp(mode, "replay");
+  int gap = !strcmp(mode, "gap");
+  if(!strcmp(mode, "reject")){
+    check(mount("fat32", "/fat", 3) < 0, "bad record accepted");
+    printf("orphan reject PASS\n");
+    exit(0);
+  }
   if(seed)
     check(!mkdir("/fat"), "directory");
   if(replay)
@@ -52,13 +58,20 @@ main(int argc, char **argv)
     check(!close(create("/fat/old", 513, 'A')), "old");
     check(!close(create("/fat/keep", 545, 'K')), "keep");
     check(!close(create("/fat/two", 7, 'T')), "two");
-  } else if(park || trace){
+  } else if(park || trace || gap){
     int writer = open("/fat/old", O_RDWR);
     int alias = dup(writer);
     int reader = open("/fat/old", O_RDONLY);
     check(writer >= 0 && alias >= 0 && reader >= 0 && read(writer, data, 513) == 513,
           "open and seek");
-    if(trace)
+    if(gap){
+      check(write(writer, data, 512) == 512, "advance to 1025");
+      int fd = open("/fat/old", O_RDWR | O_TRUNC);
+      check(fd >= 0 && !close(fd), "shorten through other handle");
+      printf("orphan gap ready\n");
+      check(read(0, data, 2) == 2 && data[0] == 'g', "resume");
+    }
+    if(trace || gap)
       getpid();
     check(!unlink("/fat/old"), "unlink");
     check(open("/fat/old", O_RDONLY) < 0, "old still visible");
@@ -68,8 +81,15 @@ main(int argc, char **argv)
       check(!close(create("/fat/new", 713, 'N')), "reuse entry");
     }
     memset(data, 'Z', 1024);
-    check(write(alias, data, 1024) == 1024 && !close(writer), "append after unlink");
-    verify(reader, 1537, 'A', 'Z');
+    int n = gap ? 137 : 1024;
+    check(write(alias, data, n) == n && !close(writer), "append after unlink");
+    if(gap){
+      check(read(reader, data, sizeof(data)) == 1025 + n, "hole length");
+      for(int i = 0; i < 1025 + n; i++)
+        check(data[i] == (i < 1025 ? 0 : 'Z'), "hole payload");
+      check(!close(reader), "close reader");
+    } else
+      verify(reader, 1537, 'A', 'Z');
     check(umount("/fat") < 0, "open descriptions must pin the mount");
     printf("orphan extended\n");
     if(park){
@@ -83,6 +103,8 @@ main(int argc, char **argv)
   } else if(!strcmp(mode, "reuse")){
     check(open("/fat/old", O_RDONLY) < 0 && open("/fat/two", O_RDONLY) < 0, "removed names");
     verify(open("/fat/new", O_RDONLY), 713, 'N', 'N');
+  } else if(!strcmp(mode, "empty")){
+    verify(open("/fat/old", O_RDONLY), 0, 0, 0);
   } else if(!strcmp(mode, "kept")){
     verify(open("/fat/old", O_RDONLY), 513, 'A', 'A');
   } else {
