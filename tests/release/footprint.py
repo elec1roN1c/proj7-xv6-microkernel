@@ -17,7 +17,8 @@ VERSIONS = (("buaa", BASE), ("previous", ORIGINAL), ("packed", PACKED),
 STAGES = (("irq", "2f35705a05ab12e5d2aeeffa84e55cddb57cca50"),
           ("slots", "4cd1984c1f3c985ad0f539f046e1cd825eecb30a"),
           ("readcache", "e841c4da0854b19acc23e07c4ff2af32af2b1867"),
-          ("volume", "229610e71910ffbc9afa3ad543cf4b95f38b4fc2"))
+          ("volume", "229610e71910ffbc9afa3ad543cf4b95f38b4fc2"),
+          ("compact", "ab443e78f17572585e65e485bc237f0fa233c876"))
 SERVICES = ("svcblock", "svcconsole", "svcfs", "svcprobe", "svcsuper")
 TESTS = ("blkfault", "blkinflight", "blkprobe", "consoletest", "ipctest", "proxytest",
          "svcfiledemo", "svctest", "svcprobe")
@@ -110,7 +111,7 @@ def audit(out):
                         raise ValueError((folder, role, "layout"))
                     if name == "previous":
                         prior[role] = mapping
-                    elif name in ("readcache", "volume") and role == "svcfs":
+                    elif name in ("readcache", "volume", "compact") and role == "svcfs":
                         if mapping == prior[role]:
                             raise ValueError("unchanged file service")
                         # The loader allocates up to the last segment, rounded
@@ -126,7 +127,7 @@ def audit(out):
                         raise ValueError((arch, role, "changed LOAD content or metadata"))
             print(arch, name, sum(len(s[-1]) for s in segments),
                   sum(s[3] for s in segments), embedded, sep=" | ")
-        count = 4 if versions[-1][0] in ("readcache", "volume") else 5
+        count = 4 if versions[-1][0] in ("readcache", "volume", "compact") else 5
         print(arch, count, "services with matching entry points, LOAD addresses, flags, sizes and bytes PASS")
 
 
