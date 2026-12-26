@@ -126,6 +126,8 @@ if test -d "$out/footprint/riscv/geometry" || test -d "$out/geometry"; then
   python3 tests/block_svc/geometry.py "$out/geometry"
   test "$(cat "$out/interrupted/revision")" = "$sha"
   python3 tests/fs_model/restart.py "$out/interrupted" "$out/restored"
+  test "$(cat "$out/incidents/fat/revision")" = "$sha"
+  python3 tests/fs_model/lost.py "$out/incidents" "$out/disks"
   for n in 1 2 3; do
     test "$(cat "$out/repeats/$n/loongarch/revision")" = "$sha"
     test -f "$out/repeats/$n/loongarch/14029-3/live.log"

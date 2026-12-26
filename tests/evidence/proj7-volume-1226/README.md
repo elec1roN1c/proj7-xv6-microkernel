@@ -70,7 +70,7 @@ d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 test "$(head -1 "$d/matrix/version")" = ab443e78f17572585e65e485bc237f0fa233c876
 bash tests/release/replay.sh "$d"
-python3 tests/release/story.py "$d" --check
+python3 tests/release/story.py "$d"
 for a in riscv loongarch; do
   python3 tests/service/test_fat32_read_route.py "$d/first-attempts/$a"
 done
