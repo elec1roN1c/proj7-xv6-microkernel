@@ -1,6 +1,6 @@
 # 三卷目录扩容与服务提案验收
 
-本证据对应研发提交 aac064d749ea4ab3c51ef010f2d36293b8016f8d，源码树为 27be901615bcf5cd01b89b4a6520cebbbd55cc0a。RISC-V 和 LoongArch 使用三核，应用只使用文件接口。
+目录容量和提案证据对应研发提交 aac064d749ea4ab3c51ef010f2d36293b8016f8d，inode 回收竞争复验对应 33cfbdbbfa0d85bbc9befb5121a7cfb6864071a2。RISC-V 和 LoongArch 使用三核，应用只使用文件接口。
 
 ## 目录扩容
 
@@ -24,6 +24,8 @@ prop64-riscv.tar.gz 与 prop64-loongarch.tar.gz 由以下命令产生。
 
 ext63-riscv.tar.gz 与 ext63-loongarch.tar.gz 是 ext2 预选块被 mkdir 抢占的双架构复验，覆盖换 token、仅提交一次、服务退出、别名追加和冷启动。两架构均通过。
 
+ext64-riscv.tar.gz 与 ext64-loongarch.tar.gz 在 inode 回收有效标志修复后重新完成同一竞争复验。
+
 归档 SHA-256
 
 - dir64-riscv  afe86802eeae6a7b5488bf2e3a742235c45c53374813c7749d02630b7a285eac
@@ -32,3 +34,5 @@ ext63-riscv.tar.gz 与 ext63-loongarch.tar.gz 是 ext2 预选块被 mkdir 抢占
 - prop64-loongarch  3e7f7c14141a5099ff83d3eb6fc7314c93732f1201ee3ce11dabf85e218a0ba5
 - ext63-riscv  2ff0df0842e1cecffc6b6fa6b4a403313355708606538bb67a3fbfee8c34df6f
 - ext63-loongarch  0edfd8415ff7a833dba316ff4d3e03f83e95d8434a444a270639553b1144105b
+- ext64-riscv  da76e094c9cfbde6f73f13db2e305a9cd1f2e2ef472aac57045e8c3b89370749
+- ext64-loongarch  3e143c6749ec084645ee227cb7948bddd0f5b7e95e9b5dfc329e32f69a5cf80a
