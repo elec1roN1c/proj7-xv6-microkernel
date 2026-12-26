@@ -6,6 +6,7 @@ import hashlib
 import io
 from itertools import permutations
 import json
+import lzma
 import os
 from pathlib import Path
 import shutil
@@ -47,7 +48,7 @@ def digest(path):
 
 
 def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=False, previous_pair=None,
-          sector_ack=False, growth=False, window=False):
+          sector_ack=False, growth=False, window=False, seed=None):
     kernels = {}
     third = ("candidate", candidate) if candidate else ("control", CURRENT)
     versions = [("buaa", BASE), ("team", team), third]
@@ -84,12 +85,14 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
         with (out / f"{name}.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         kernels[name] = src / "kernel/kernel"
-    with boot(arch, kernels["buaa"], image, out / "seed.log", retry_harts=bool(previous_pair) or growth or team in (LOOKUP, BEFORE_SLOTS, BEFORE_CACHE)) as g:
-        if growth:
-            for folder in ("/mnt", "/fat"):
-                require(g.shell(f"mkdir {folder}") == f"mkdir {folder}\n$ ".encode(), "seed")
-        else:
-            require(g.shell("pairbench seed") == b"pairbench seed\nseeded\n$ ", "seed")
+    if seed is not None:
+        # Formatting the appended ext2 volume generates a new UUID and timestamps.
+        # Restore the exact pre-trial bytes before comparing any image hashes.
+        with lzma.open(seed, "rb") as saved, image.open("wb") as disk:
+            shutil.copyfileobj(saved, disk)
+    else:
+        seed_fixture(arch, kernels["buaa"], image, out, growth,
+                     bool(previous_pair) or growth or team in (LOOKUP, BEFORE_SLOTS, BEFORE_CACHE))
     if layout:
         del kernels["buaa"]  # BUAA provides only the application and seed disk.
     hashes = {k: digest(p) for k, p in kernels.items()}
@@ -99,6 +102,15 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
         current=team, candidate=candidate, previous_pair=previous_pair, arch=arch,
         cpus=sorted(os.sched_getaffinity(0)), hashes=hashes), indent=2) + "\n")
     return kernels, image, hashes["image"]
+
+
+def seed_fixture(arch, kernel, image, out, growth, retry):
+    with boot(arch, kernel, image, out / "seed.log", retry_harts=retry) as g:
+        if growth:
+            for folder in ("/mnt", "/fat"):
+                require(g.shell(f"mkdir {folder}") == f"mkdir {folder}\n$ ".encode(), "seed")
+        else:
+            require(g.shell("pairbench seed") == b"pairbench seed\nseeded\n$ ", "seed")
 
 
 def request(stream, cmd):
@@ -228,6 +240,7 @@ def main():
     parser.add_argument("arch", choices=("riscv", "loongarch"))
     parser.add_argument("out", type=Path)
     parser.add_argument("--candidate", help="replace the diagnostic control with a receipt-enabled commit")
+    parser.add_argument("--save-seed", action="store_true", help="keep the initial disk for instrumented replays")
     base = parser.add_mutually_exclusive_group()
     base.add_argument("--hot-read-base", action="store_true", help="compare candidate against c9e1654")
     base.add_argument("--redo-base", action="store_true", help="compare candidate against be807a4")
@@ -266,6 +279,9 @@ def main():
         elif args.before_memory:
             team = BEFORE_MEMORY
         kernels, image, sha = build(arch, work, out, args.candidate, team, args.layout_base)
+        if args.save_seed:
+            with image.open("rb") as disk, lzma.open(out / "seed.img.xz", "xb", preset=2) as saved:
+                shutil.copyfileobj(disk, saved)
         writer = None
         for rnd, order in enumerate(permutations(kernels), 1):
             reads = READS if rnd % 2 else READS[:1] + READS[1:][::-1]

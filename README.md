@@ -14,7 +14,7 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
-**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-acceptance-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-geometry-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
+**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-acceptance-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-current-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
 
 **演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
@@ -149,31 +149,26 @@ make verify-all
 
 双架构统一验收使用 `5795bdf`，生产树 `9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-acceptance-1226/README.md)
 
-无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 3,932 份记录，复查三卷文件模型、故障时点、装载段和 6 个答辩回放窗口。压缩归档解开后需要最多约 3 GiB 临时空间。
+在开发容器中从仓库根目录或解压后的 `proj7/` 运行下列命令。它核对同一生产树下的两份归档、3,932 份验收记录、文件模型、故障窗口、6 段答辩回放和两批性能样本。无需启动 QEMU，建议预留 4 GiB 临时空间。
 
 ```bash
-set -eu
-p=tests/evidence/proj7-acceptance-1226/dual.tar.xz
-echo "d65ed00735d230084be79ccc7eea4a29783366ea858ae6c9d403e78f6ce2da15  $p" | sha256sum -c -
 d=$(mktemp -d)
-python3 -m tarfile --filter data -e "$p" "$d"
-bash tests/release/replay.sh "$d"
-python3 tests/release/story.py "$d" --check
+bash tests/release/verify_delivery.sh "$d/verify"
 ```
 
-[三版本同机复测](tests/evidence/proj7-perf-geometry-1226/README.md)保留容量修正版 `f38e7a3` 的结果，未计入新增的 FAT32 回收逻辑。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
+[三版本同机复测](tests/evidence/proj7-perf-current-1226/README.md)同样使用 `5795bdf`。下表是首批对照，各项先算同一轮相对北航的吞吐变化，再取六轮中位数。目录行合并三卷各六对，只测热路径。
 
 | 负载 | RISC-V | LoongArch |
 |---|---:|---:|
-| 深度 6 路径打开，双客户端 | +690.0% | +369.8% |
-| 根盘 4 KiB 分次写入 128 KiB | +130.23% | +56.70% |
-| 根盘 512 B 分次写入 128 KiB | +36.21% | −10.32% |
-| 根盘 1 KiB 热读，双客户端 | +72.17% | +8.86% |
-| 根盘 4 B 覆写，双客户端 | +35.12% | −50.72% |
+| 深度 6 路径打开，双客户端 | +736.5% | +380.8% |
+| 根盘 4 KiB 分次写入 128 KiB | +122.75% | +65.18% |
+| 根盘 512 B 分次写入 128 KiB | +29.88% | −9.37% |
+| 根盘 1 KiB 热读，双客户端 | +72.59% | +11.76% |
+| 根盘 4 B 覆写，双客户端 | +35.12% | −53.15% |
 
-4 KiB 按页追加把设备写请求从北航的 756 次降到 431 次。LoongArch 两个进程各自覆写小记录时，默认收据逐笔确认，同一批有 1,536 次设备写，北航的中位数为 770 次。[逐块追加与按页追加对照](tests/evidence/proj7-append-perf-1225/README.md)另列历史数据。
+4 KiB 按页追加把设备写从北航的 756 次降到 431 次。LoongArch 双客户端 4 B 覆写每批有 1,536 次设备写，北航中位数为 770 次。该架构的 1 KiB 单客户端冷读下降 25.52%。首批北航 LoongArch 有两次重启在 init 之前超时，保留原始日志并确认盘未改变后重试。未丢弃已开始计时的样本。
 
-[同机双客户端实验](tests/evidence/proj7-pair-speed-1225/README.md)使用 `b1e33ef` 的可选配置。配对整块确认相比同版本默认单槽，双客户端 4 B 覆写吞吐的逐轮比值中位数在 RISC-V 提高 39.0%，LoongArch 提高 44.2%。LoongArch 依然低于北航原版 35.3%。[核对双槽实验及跨重启边界](tests/evidence/proj7-paired-1225/README.md)
+[同机双客户端实验](tests/evidence/proj7-pair-speed-1225/README.md)使用 `b1e33ef` 的可选配置。配对整块确认相比同版本默认单槽，双客户端 4 B 覆写吞吐的逐轮比值中位数在 RISC-V 提高 39.0%，LoongArch 提高 44.2%。LoongArch 依然低于北航原版 35.3%。[当前双槽实验及跨重启边界](tests/evidence/proj7-acceptance-1226/README.md)
 
 <details>
 <summary>12 月 13 至 15 日早期基线结果</summary>

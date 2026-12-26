@@ -1,6 +1,6 @@
 # 北航原版与团队版本的同机对照
 
-[当前源码的结果、复算与重跑步骤](../evidence/proj7-perf-final-1225/README.md)
+[当前源码的结果、复算与重跑步骤](../evidence/proj7-perf-current-1226/README.md) · [12 月 25 日数据](../evidence/proj7-perf-final-1225/README.md)
 
 以下保留早期版本的实验与命令。
 
@@ -139,7 +139,7 @@ python3 tests/baseline_compare/analyze_phases.py "$out" > "$out/phase-summary.cs
 
 `--redo-base` 使用北航、合并写之前、合并写之后三版。对根盘四字节覆写，复算要求每笔写入字节数都是 10 KiB，设备操作分别为旧版 10 次、新版 9 次。保留各版每批的末笔收据、两份文件的重启读回和 EOF 检查。北航无需团队收据。
 
-分段计时只在临时内核中插入探针。仅有 256 笔四字节写入的专用镜像中，进入写门前后和请求完成后分别取时，文件服务在 WRITE 和 ACK 的 `end_op()` 前后取时。只在最后一笔采样结束后输出一行。`build.json` 记录插桩前的构建，`probe.sha256` 记录实际运行的插桩内核。每次独立启动，三轮轮换单双端顺序。`wait` 指等待写门，`held` 指取得写门至文件请求返回。`other` 含 IPC、复制、准入和提交以外的处理。计数器来自 RISC-V time 和 LoongArch rdtime.d，按架构分别计算，不跨架构比较原始刻度。每轮先算每笔均值和相对 held 比例，再取三轮中位数。等待者和持有者可同时存在，所以不能把 wait 加到 held 中解释吞吐。
+分段计时只在临时内核中插入探针。仅有 256 笔四字节写入的专用镜像中，进入写门前后和请求完成后分别取时，早期日志合并实验分别在 WRITE 和 ACK 的 `end_op()` 前后取时。当前候选的 ACK 在结束事务前直接写收据块，普通与详细模式都从开始独占事务前计至 `end_op()` 返回。WRITE 仍只计 `end_op()`。只在最后一笔采样结束后输出一行。`build.json` 记录插桩前的构建，`probe.sha256` 记录实际运行的插桩内核。每次独立启动，三轮轮换单双端顺序。`wait` 指等待写门，`held` 指取得写门至文件请求返回。`other` 含 IPC、复制、准入和提交以外的处理。计数器来自 RISC-V time 和 LoongArch rdtime.d，按架构分别计算，不跨架构比较原始刻度。每轮先算每笔均值和相对 held 比例，再取三轮中位数。等待者和持有者可同时存在，所以不能把 wait 加到 held 中解释吞吐。
 
 [实测、失败记录与复核](../evidence/proj7-a-redo-pair-1214/README.md)
 
@@ -191,7 +191,22 @@ taskset -c "$cpus" python3 tests/baseline_compare/layout_probe.py "$out/read" --
 
 `--ack-base` 比较北航、上版和本版。每架构三版共用一个应用和初始盘。`vs_team_pct` 的分母为上版，`rate_change_pct` 的分母为北航。上版每笔写要求 9 次设备写、10 KiB，本版要求 6 次、7 KiB。`--scan` 仅复测读取，按前节算法计算。
 
-`--ack-detail` 记录嵌套区间。`rpc` 是 ACK 的 `kipc_guarded` 往返，`resolve` 是服务端从调用 `resolve_write` 至再次取得请求锁，`ack` 从进入独占事务之前计至 `end_op` 返回，`io` 是这段中块写 `hal_disk_rw` 的累计耗时。`rpc - resolve` 包含调度、收发和服务入口等成本。`write` 仍只测原始 WRITE 的 `end_op`。各层不可相加。旧版日志合并实验不传 `--ack-detail`，仍只测 ACK 的 `end_op`。[实测与归档](../evidence/proj7-a-ack-1214/README.md)
+`--ack-detail` 记录嵌套区间。`rpc` 是 ACK 的 `kipc_guarded` 往返，`resolve` 是服务端从调用 `resolve_write` 至再次取得请求锁，`ack` 从进入独占事务之前计至 `end_op` 返回，`io` 是这段中块写 `hal_disk_rw` 的累计耗时。`rpc - resolve` 包含调度、收发和服务入口等成本。`write` 仍只测原始 WRITE 的 `end_op`。各层不可相加。早期日志合并实验使用当时的计时程序，ACK 仅测 `end_op`。`5489b76` 版详细探针在 `brelse` 后、`end_op` 前结束 ACK 计时，单独保留其数据。[实测与归档](../evidence/proj7-a-ack-1214/README.md)
+
+### 统一候选的两种计时模式
+
+先按[同机三版本步骤](../evidence/proj7-perf-current-1226/README.md#同机重跑)运行带 `--save-seed` 的根盘对照，生成 `$d/root/{riscv,loongarch}`，记下原来的 `rev`。每次创建 ext2 时会写入新的 UUID 等信息，计时探针须复用保存的 `seed.img.xz`。在同一容器、同一 `TMPDIR` 与相同 CPU 集合继续串行运行。调试信息包含完整构建路径，`--reference` 从本机上轮串口中读取临时目录名，仅当该目录位于当前临时目录下且尚不存在时才新建。正式跑分与计时程序互相独立。
+
+```sh
+set -eu
+for a in riscv loongarch; do
+  taskset -c "$mask" python3 tests/baseline_compare/write_phases.py "$a" "$rev" "$d/basic/$a" --reference "$d/root/$a"
+  taskset -c "$mask" python3 tests/baseline_compare/write_phases.py "$a" "$rev" "$d/detail/$a" --reference "$d/root/$a" --ack-detail
+done
+python3 tests/baseline_compare/analyze_phases.py "$d" --candidate "$rev"
+```
+
+核验器要求同一架构的候选、CPU 集合、来宾程序、插桩前的内核和初始盘一致，并逐条比较 24 个样本的计时、末笔收据和冷启动复读。详细模式每批须看到 256 次 ACK 写入。两种探针开销不同，正式吞吐只取未插桩的根盘实验。
 
 ## 根盘读取与双写者排队
 

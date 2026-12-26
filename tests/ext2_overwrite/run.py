@@ -99,6 +99,25 @@ def allocation_race(arch, src, out):
         f.seek(2000 * 1024)
         part = f.read(4096 * 1024)
     (out / "race.ext2").write_bytes(part)
+    stolen, actual = verify_race(part, lines, cold)
+    with Guest(arch, src / "kernel/kernel", image, out / "race-remove.log", cpus=3) as g:
+        mounted(g, "ext2", 2)
+        if b"failed" in g.shell("rm /mnt/race"):
+            raise ValueError("directory removal failed")
+    with image.open("rb") as f:
+        f.seek(2000 * 1024)
+        removed = f.read(4096 * 1024)
+    (out / "removed.ext2").write_bytes(removed)
+    verify_removal(part, removed)
+    for name in ("race", "removed"):
+        with (out / f"{name}.fsck").open("wb") as log:
+            subprocess.run(["e2fsck", "-fn", out / f"{name}.ext2"], stdout=log,
+                           stderr=subprocess.STDOUT, check=True)
+    image.unlink()
+    print(f"{arch} claim race PASS directory={stolen} file={actual} fresh token, post-commit exit, alias append, cold reboot")
+
+
+def verify_race(part, lines, cold):
     disk = Ext2Image(part)
     attempts = [l for l in lines if l.startswith("claim attempt ")]
     mkdir, = [l for l in lines if l.startswith("claim mkdir ")]
@@ -106,10 +125,12 @@ def allocation_race(arch, src, out):
     first, last = attempts
     a, token, ino, stolen = map(int, first.split()[2:])
     b, retry, same, actual = map(int, last.split()[2:])
-    old, new = map(int, next(l for l in lines if l.startswith("claim replacement ")).split()[2:])
+    replacement, = [l for l in lines if l.startswith("claim replacement ")]
+    old, new = map(int, replacement.split()[2:])
     committed = f"claim committed {old} {retry}"
-    if (new == old or lines.count(committed) != 1 or
-            not lines.index(last) < lines.index(committed) < lines.index("claim result 7")):
+    if (min(old, new) <= 0 or new == old or
+            [l for l in lines if l.startswith("claim committed ")] != [committed] or
+            not lines.index(last) < lines.index(committed) < lines.index("claim result 7") < lines.index(replacement)):
         raise ValueError("missing post-commit exit on the selected retry")
     writes = [l for l in lines[:lines.index(committed)]
               if l.startswith(f"route blk {old} ") and l.split()[4:6] == ["2", "2"]]
@@ -122,24 +143,16 @@ def allocation_race(arch, src, out):
             or min(token, retry) < 1 << 63 or stolen == actual or disk.block_of(ino, 0) != actual
             or struct.unpack_from("<I", part, pos + 40)[0] != stolen):
         raise ValueError("failed to prove allocation collision and fresh retry")
-    with Guest(arch, src / "kernel/kernel", image, out / "race-remove.log", cpus=3) as g:
-        mounted(g, "ext2", 2)
-        if b"failed" in g.shell("rm /mnt/race"):
-            raise ValueError("directory removal failed")
-    with image.open("rb") as f:
-        f.seek(2000 * 1024)
-        removed = f.read(4096 * 1024)
-    (out / "removed.ext2").write_bytes(removed)
+    if part[actual*1024:actual*1024+8] != b"race-ok!":
+        raise ValueError("alias append absent from the retried block")
+    return stolen, actual
+
+
+def verify_removal(part, removed):
     kept_dirs, = struct.unpack_from("<H", part, 2048 + 16)
     removed_dirs, = struct.unpack_from("<H", removed, 2048 + 16)
     if kept_dirs != removed_dirs + 1:
         raise ValueError("directory count did not decrease on release")
-    for name in ("race", "removed"):
-        with (out / f"{name}.fsck").open("wb") as log:
-            subprocess.run(["e2fsck", "-fn", out / f"{name}.ext2"], stdout=log,
-                           stderr=subprocess.STDOUT, check=True)
-    image.unlink()
-    print(f"{arch} claim race PASS directory={stolen} file={actual} fresh token, post-commit exit, alias append, cold reboot")
 
 
 def first_allocation(arch, src, out):
@@ -154,6 +167,15 @@ def first_allocation(arch, src, out):
         f.seek(2000 * 1024)
         part = f.read(4096 * 1024)
     (out / "claim.ext2").write_bytes(part)
+    old, new = verify_first(part, lines)
+    with Guest(arch, src / "kernel/kernel", image, out / "claim-cold.log", cpus=3) as g:
+        mounted(g, "ext2", 2)
+        shell(g, "ext2overwrite check 0 2", "ext2overwrite: PASS")
+    image.unlink()
+    print(f"{arch} first allocation PASS: owner {old}, new {new}, four rejections, reboot")
+
+
+def verify_first(part, lines):
     disk = Ext2Image(part)
     plans = [tuple(map(int, l.split()[2:])) for l in lines if l.startswith("claim plan ")]
     owner, _, old, _ = plans[0]
@@ -178,11 +200,7 @@ def first_allocation(arch, src, out):
     rejected = lines[lines.index("claim begin"):lines.index("claim rejected")]
     if any(l.startswith("route blk ") and l.split()[4] == "2" for l in rejected):
         raise ValueError("block write during a rejected allocation")
-    with Guest(arch, src / "kernel/kernel", image, out / "claim-cold.log", cpus=3) as g:
-        mounted(g, "ext2", 2)
-        shell(g, "ext2overwrite check 0 2", "ext2overwrite: PASS")
-    image.unlink()
-    print(f"{arch} first allocation PASS: owner {old}, new {new}, four rejections, reboot")
+    return old, new
 
 
 def main():

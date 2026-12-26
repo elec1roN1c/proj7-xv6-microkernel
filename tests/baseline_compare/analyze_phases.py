@@ -1,33 +1,46 @@
 """Recheck WRITE/ACK timings and optional nested ACK intervals."""
 import argparse
 import csv
+import hashlib
 import json
+import lzma
 from pathlib import Path
 from statistics import median
 import struct
 import sys
 
-from run import BEFORE_ACK, BEFORE_GATE, BEFORE_PAIR, require
+from run import BASE, BEFORE_ACK, BEFORE_CACHE, BEFORE_GATE, BEFORE_PAIR, require
 
 
-def summarize(root, arch):
-    plain = json.loads((root / "fs" / arch / "build.json").read_text())
-    detail = plain["current"] in (BEFORE_ACK, BEFORE_GATE)
-    require(plain["current"] in (BEFORE_PAIR, BEFORE_ACK, BEFORE_GATE) and
-            plain["candidate"] != plain["current"], plain)
-    if plain["current"] == BEFORE_GATE:
+def summarize(root, arch, candidate=None):
+    reference = "root" if candidate else "fs"
+    plain = json.loads((root / reference / arch / "build.json").read_text())
+    require(plain["candidate"] != plain["current"], plain)
+    if candidate:
+        require((plain["arch"], plain["base"], plain["current"], plain["candidate"]) ==
+                (arch, BASE, BEFORE_CACHE, candidate), plain)
+        with lzma.open(root / reference / arch / "seed.img.xz") as seed:
+            require(hashlib.file_digest(seed, "sha256").hexdigest() == plain["hashes"]["image"],
+                    f"{arch} reference disk changed")
+        stages = (("basic", candidate, 6, 7), ("detail", candidate, 6, 7))
+    elif plain["current"] == BEFORE_GATE:
         stages = (("old", BEFORE_GATE, 6, 7), ("new", plain["candidate"], 6, 7))
-    elif detail:
+    elif plain["current"] == BEFORE_ACK:
         stages = (("old", BEFORE_ACK, 9, 10), ("new", plain["candidate"], 6, 7))
     else:
+        require(plain["current"] == BEFORE_PAIR, plain)
         stages = (("base", BEFORE_PAIR, 10, 10), ("paired", plain["candidate"], 9, 10))
     for stage, version, ops, kib in stages:
+        detail = stage in ("old", "new", "detail")
         folder = root / stage / arch
         config = json.loads((folder / "build.json").read_text())
         require(config["arch"] == arch and config["candidate"] == version, config)
-        if detail:
+        if detail or candidate:
             require(config["current"] == version and config["cpus"] == plain["cpus"] and
                     config["base"] == plain["base"], config)
+        if candidate:
+            for key in ("image", "binary", "candidate", "buaa"):
+                require(config["hashes"][key] == plain["hashes"][key], (folder, key))
         with (folder / "phases.csv").open() as f:
             rows = list(csv.DictReader(f))
         require(len(rows) == 6, folder)
@@ -74,8 +87,10 @@ def summarize(root, arch):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    root = parser.parse_args().root
-    rows = [r for arch in ("riscv", "loongarch") for r in summarize(root, arch)]
-    writer = csv.DictWriter(sys.stdout, fieldnames=rows[0], lineterminator="\n")
+    parser.add_argument("--candidate", help="check basic and detailed probes against the same root run")
+    args = parser.parse_args()
+    rows = [r for arch in ("riscv", "loongarch") for r in summarize(args.root, arch, args.candidate)]
+    fields = dict.fromkeys(key for row in rows for key in row)
+    writer = csv.DictWriter(sys.stdout, fieldnames=fields, lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)

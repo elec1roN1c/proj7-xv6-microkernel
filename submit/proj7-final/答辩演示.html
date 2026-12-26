@@ -119,7 +119,7 @@ button:focus-visible{outline:3px solid #8876ff}
 <h1>AI 辅助的 xv6 微内核化重构</h1>
 <p>RISC-V 与 LoongArch 上的用户态服务、写入恢复和三卷验证</p>
 </article>
-<footer><span>受测提交 743c41b　·　生产源码树 2f63786a　·　QEMU 8.2.2</span><b>01 / 19</b></footer>
+<footer><span>受测提交 5795bdf　·　生产源码树 9ad1476b　·　QEMU 8.2.2</span><b>01 / 19</b></footer>
 <aside><strong>讲稿　1 / 19</strong>开场先说明起点。北航 HandsoMeOS 已有双架构和三种文件系统。本次工作的重点是迁移服务并处理服务退出后的应用语义。按 N 隐藏讲稿，左右键翻页，F 切换全屏。</aside>
 </section>
 <section class="dark " aria-label="第 2 页">
@@ -179,7 +179,7 @@ $ cat /mnt/demo
 $ cat /fat/demo
 <em>proj7</em></pre></div></div>
 </article>
-<footer><span>tests/release/demo.py　·　主验收归档 riscv/demo/live.log 与 cold.log</span><b>04 / 19</b></footer>
+<footer><span>tests/release/demo.py　·　主验收归档 demo/riscv/live.log 与 cold.log</span><b>04 / 19</b></footer>
 <aside><strong>讲稿　4 / 19</strong>切到录像或终端。旧新 PID 由本次启动决定，无需背具体数字。先看魔数，再看换代后的跨卷数据和同盘重启。演示独立编译普通内核，下一段才会使用定点注入。</aside>
 </section>
 <section class="" aria-label="第 5 页">
@@ -255,7 +255,7 @@ $ cat /fat/demo
 </tbody></table>
 <p class="summary">每组 1,024 步，在三卷、双架构、三种核数、三个种子下重复。服务在调用之间换代。</p>
 </article>
-<footer><span>tests/evidence/proj7-model-1226/　·　历史对照 3ebd146 与 87ffbc7</span><b>09 / 19</b></footer>
+<footer><span>本轮 proj7-acceptance-1226/model　·　历史对照 proj7-model-1226　·　3ebd146 与 87ffbc7</span><b>09 / 19</b></footer>
 <aside><strong>讲稿　9 / 19</strong>来宾只拿到操作，没有拿到答案。主机从根盘提取完整响应，逐字节重算。相邻生产版本只改变删除时解除槽位关联的行为。独立的旧版对照仅归因这一条，其他种子不外推。</aside>
 </section>
 <section class="dark " aria-label="第 10 页">
@@ -287,11 +287,11 @@ $ cat /fat/demo
 <table class="num" style="margin-top:24px"><thead><tr><th>版本</th><th>RISC-V</th><th>LoongArch</th></tr></thead><tbody>
 <tr><td>北航</td><td>156,840 B</td><td>201,928 B</td></tr>
 <tr><td>调整前</td><td>303,912 B</td><td>367,864 B</td></tr>
-<tr class="full"><td>当前</td><td>220,808 B</td><td>286,656 B</td></tr></tbody></table>
+<tr class="full"><td>当前</td><td>222,424 B</td><td>290,016 B</td></tr></tbody></table>
 </div></div>
 <p class="summary">两架构各测 1、3、8 核，每组两轮。缓冲区已映射。右表包含服务映像压紧的收益。</p>
 </article>
-<footer><span>tests/ipc/pressure.c　·　tests/release/footprint.py　·　受测树 2f63786a</span><b>11 / 19</b></footer>
+<footer><span>tests/ipc/pressure.c　·　tests/release/footprint.py　·　受测树 9ad1476b</span><b>11 / 19</b></footer>
 <aside><strong>讲稿　11 / 19</strong>先证明新增一页和建管道都失败。全部客户端同时存活，再逆序收取与返回。没有改变普通进程的内存分配规则。右侧只统计 ELF 各 PT_LOAD 的 p_memsz，不含动态页表与运行时所有内存。</aside>
 </section>
 <section class="" aria-label="第 12 页">
@@ -299,16 +299,16 @@ $ cat /fat/demo
 <article>
 <h2>128 次文件服务读回复，需要多少次进程锁？</h2>
 <p>单核预热后，打开文件 64 次，每次读两个 1 KiB 块。下图按同一刻度绘制三次计数的中位数。</p>
-<div class="measurehead">RISC-V<span>减少 74.01%</span></div>
+<div class="measurehead">RISC-V<span>减少 77.16%</span></div>
 <div class="measure"><span>原有扫描</span><div><i style="--v:100%"></i></div><strong>24,386</strong></div>
-<div class="measure now"><span>跳过空槽</span><div><i style="--v:25.9903%"></i></div><strong>6,338</strong></div>
-<div class="measurehead" style="margin-top:33px">LoongArch<span>减少 81.16%</span></div>
+<div class="measure now"><span>当前候选</span><div><i style="--v:22.8410%"></i></div><strong>5,570</strong></div>
+<div class="measurehead" style="margin-top:33px">LoongArch<span>减少 82.32%</span></div>
 <div class="measure"><span>原有扫描</span><div><i style="--v:90.5438%"></i></div><strong>22,080</strong></div>
-<div class="measure now"><span>跳过空槽</span><div><i style="--v:17.0590%"></i></div><strong>4,160</strong></div>
-<p class="summary" style="margin-top:36px">另用三核普通内核计时。与修改前相比，双客户端热读提高 56.0% 和 21.0%，各 6 轮均提高。</p>
+<div class="measure now"><span>当前候选</span><div><i style="--v:16.0092%"></i></div><strong>3,904</strong></div>
+<p class="summary" style="margin-top:36px">两架构各在 1、3、8 核填满进程表，交错回收和复用槽位，验证高位等待者能被唤醒。</p>
 </article>
-<footer><span>tests/ipc/slotcount.c　·　tests/ipc/procslots.c　·　2f35705 与 4cd1984</span><b>12 / 19</b></footer>
-<aside><strong>讲稿　12 / 19</strong>64 位位图仅用来跳过空槽。调度与唤醒仍逐项加锁核对状态。每版都实测了 1,008 次子进程回收，在满表时更换服务。RISC-V 代码跨过链接对齐边界，装载段比前版多 4,112 字节。计数和吞吐分开测，不能按锁的次数推算耗时。</aside>
+<footer><span>tests/ipc/slotcount.c　·　tests/ipc/procslots.c　·　2f35705 与 5795bdf</span><b>12 / 19</b></footer>
+<aside><strong>讲稿　12 / 19</strong>64 位位图只跳过空槽。调度与唤醒仍逐项加锁核对状态。每版都实测了 1,008 次子进程回收，在满表时更换服务。两版间还含缓存等修改，不能把差额全部归给位图。计数和吞吐分开测，不能按锁的次数推算耗时。</aside>
 </section>
 <section class="" aria-label="第 13 页">
 <header><span>验证　/　用户态文件缓存</span><span>proj7</span></header>
@@ -322,7 +322,7 @@ $ cat /fat/demo
 <div class="pair" style="margin-top:43px;gap:60px"><div><h3>16 KiB 的服务内缓存</h3><p>保留文件服务回复。写入前清空有效位，换代后从空缓存开始。</p></div>
 <div><h3>只移除一条失效语句</h3><p>六组应用都读到了旧内容。独立检查停机分区，六组开头四字节都已更新。</p></div></div>
 </article>
-<footer><span>tests/read_path/　·　取块指服务调用内核读取数据或元数据　·　4cd1984 与 e841c4d</span><b>13 / 19</b></footer>
+<footer><span>tests/read_path/　·　取块含元数据　·　4cd1984 与 5795bdf</span><b>13 / 19</b></footer>
 <aside><strong>讲稿　13 / 19</strong>最右一列验证旧缓存被丢弃。若只看盘面，错误版本也会通过。独立计数保留服务回复次数，取块次数不能直接折算为设备请求。服务多占四页内存，当前全量失效会牺牲无关文件的命中机会。单客户端反复扫描 32 KiB 前缀时，两个平台相对缓存前的增幅均不超过 0.2%。</aside>
 </section>
 <section class="" aria-label="第 14 页">
@@ -343,34 +343,34 @@ $ cat /fat/demo
 <header><span>评测　/　固定生产源码</span><span>proj7</span></header>
 <article>
 <h2>写入中断后，两个架构都回收了 39 个簇</h2>
-<div class="equation">30 / 30<span>组回归</span>69 × 2<span>项 MIT 测试</span>75 × 2<span>个写后重启点</span></div>
+<div class="equation">30 / 30<span>组回归</span>69 × 2<span>项 MIT 测试</span>104 × 2<span>个写后重启点</span></div>
 <table class="sizer" style="margin-top:4px"><thead><tr><th>检查层次</th><th>每种架构的覆盖范围</th><th>独立观察</th></tr></thead><tbody>
 <tr><td>兼容性</td><td>北航 11 组、服务 3 组、完整上游 1 组</td><td>快测 63 项，慢测 6 项</td></tr>
 <tr><td>并发与接管</td><td>14 组双写者，文件与块服务连续接替</td><td>共享偏移、原请求号与冷启动内容</td></tr>
-<tr><td>FAT32 回收</td><td>追加 31 点、空洞 27 点、再次中断 17 点</td><td>两份 FAT、文件内容及分配归属</td></tr>
+<tr><td>FAT32 回收</td><td>追加 24、空洞 26、再中断 11、分段 43</td><td>两份 FAT、文件内容及分配归属</td></tr>
 <tr><td>卷和设备</td><td>目录变更、挂载顺序、满盘与 inode 耗尽</td><td>换盘查容量，分区复核</td></tr>
 </tbody></table>
 <p class="summary">第 951 步写到 12,800 B 时停机。重启读回 1,598 B，另核对两条失去引用的链已释放。</p>
 </article>
-<footer><span>tests/evidence/proj7-orphan-1226/　·　仅项目标记卷启用　·　实测提交 743c41b</span><b>15 / 19</b></footer>
-<aside><strong>讲稿　15 / 19</strong>在第 951 步中断写入后，两条链失去目录引用。原版能读出文件，却漏了 39 个簇。新格式卷先记录删除意图，重启时检查这些簇有无其他主人，再逐簇回收。两架构分别重建 75 个写后状态，包含回收中再次中断。代价是删除并关闭 8 簇文件的写入次数从 19 增至 28。未测扇区撕裂。</aside>
+<footer><span>tests/evidence/proj7-acceptance-1226/　·　仅项目标记卷启用　·　实测提交 5795bdf</span><b>15 / 19</b></footer>
+<aside><strong>讲稿　15 / 19</strong>第 951 步中断后，两条链失去目录引用。旧版能读回文件，却漏了 39 个簇。项目标记卷先记删除意图，重启时排除活文件占用，再按同一扇区内的连续段回收。每架构冷启动核对 104 个写后状态。连续 8 簇文件从删除到最后关闭共写 5 次，未标记卷为 19 次。没有验证扇区撕裂。</aside>
 </section>
 <section class="" aria-label="第 16 页">
 <header><span>性能　/　同机六轮配对</span><span>proj7</span></header>
 <article>
 <h2>热路径打开和整页追加更快，小覆写仍有代价</h2>
-<p>容量修正版 f38e7a3 相对北航的吞吐变化。六轮配对中位数，未计入 FAT32 回收。</p>
+<p>实测提交 5795bdf 相对北航的吞吐变化。三版本轮换顺序，六轮取配对中位数。</p>
 <table class="num bench"><thead><tr><th>测试负载</th><th>RISC-V</th><th>LoongArch</th></tr></thead><tbody>
-<tr><td>深度 6 热路径打开，双客户端</td><td class="up">+690.0%</td><td class="up">+369.8%</td></tr>
-<tr><td>根卷 4 KiB 分次增长</td><td class="up">+130.23%</td><td class="up">+56.70%</td></tr>
-<tr><td>根卷 512 B 分次增长</td><td class="up">+36.21%</td><td class="down">−10.32%</td></tr>
-<tr><td>根卷 1 KiB 热读，双客户端</td><td class="up">+72.17%</td><td class="up">+8.86%</td></tr>
-<tr><td>根卷 4 B 覆写，双客户端</td><td class="up">+35.12%</td><td class="down">−50.72%</td></tr>
+<tr><td>深度 6 热路径打开，双客户端</td><td class="up">+736.5%</td><td class="up">+380.8%</td></tr>
+<tr><td>根卷 4 KiB 分次增长</td><td class="up">+122.75%</td><td class="up">+65.18%</td></tr>
+<tr><td>根卷 512 B 分次增长</td><td class="up">+29.88%</td><td class="down">−9.37%</td></tr>
+<tr><td>根卷 1 KiB 热读，双客户端</td><td class="up">+72.59%</td><td class="up">+11.76%</td></tr>
+<tr><td>根卷 4 B 覆写，双客户端</td><td class="up">+35.12%</td><td class="down">−53.15%</td></tr>
 </tbody></table>
-<p class="summary">目录合并三卷各六对。热读文件为 16 KiB。本轮没有启动超时。</p>
+<p class="summary">深度 6 合并三卷 18 对。首批北航 LoongArch 有 2 次重启超时，核对盘面后重试。</p>
 </article>
-<footer><span>tests/evidence/proj7-perf-geometry-1226/　·　i7-14650HX　·　QEMU 8.2.2　·　3 vCPU　·　directsync</span><b>16 / 19</b></footer>
-<aside><strong>讲稿　16 / 19</strong>同机固定亲和范围，使用相同用户程序和初始盘。442,368 次打开、252 个根盘样本、216 个增长文件。打开长尾受北航本机调度影响，仅解释该负载。三卷 4 KiB 增长的结果并不相同，详见报告第 16 节。</aside>
+<footer><span>tests/evidence/proj7-perf-current-1226/　·　i7-14650HX　·　QEMU 8.2.2　·　3 vCPU　·　directsync</span><b>16 / 19</b></footer>
+<aside><strong>讲稿　16 / 19</strong>三版本共用来宾程序和初始盘。首批 442,368 次打开、252 个根盘样本、216 个增长文件。另测 252 个根盘样本，LoongArch 双客户端小覆写仍比北航慢 50.81%。两批北航分别有 2 次、1 次在 init 前重启超时，原盘未变后重试。计时样本全部保留。</aside>
 </section>
 <section class="" aria-label="第 17 页">
 <header><span>性能　/　LoongArch 设备请求</span><span>proj7</span></header>
@@ -379,14 +379,14 @@ $ cat /fat/demo
 <p>每批设备写请求的中位数。两组均从零开始，满刻度为 1,536 次。</p>
 <div class="measurehead">写满 128 KiB 根卷文件<span>每次追加 4 KiB，合计 32 次</span></div>
 <div class="measure"><span>北航原版</span><div><i style="--v:49.21875%"></i></div><strong>756</strong></div>
-<div class="measure now"><span>容量版 f38e7a3</span><div><i style="--v:28.0599%"></i></div><strong>431</strong></div>
+<div class="measure now"><span>候选 5795bdf</span><div><i style="--v:28.0599%"></i></div><strong>431</strong></div>
 <div class="measurehead" style="margin-top:42px">两个进程覆写不同文件<span>每次覆写 4 B，合计 256 次</span></div>
 <div class="measure"><span>北航原版</span><div><i style="--v:50.1302%"></i></div><strong>770</strong></div>
-<div class="measure now"><span>容量版 f38e7a3</span><div><i style="--v:100%"></i></div><strong>1,536</strong></div>
+<div class="measure now"><span>候选 5795bdf</span><div><i style="--v:100%"></i></div><strong>1,536</strong></div>
 <p class="summary" style="margin-top:39px">实验版配对提交改善了吞吐。跨重启若两槽均待确认，普通应用尚无通用确认接口。</p>
 </article>
 <footer><span>QMP 设备计数　root.csv 与 growth.csv　·　配对实验另见 proj7-pair-speed-1225</span><b>17 / 19</b></footer>
-<aside><strong>讲稿　17 / 19</strong>每笔收据需要确认后复用。北航两个并发事务可能共享一次提交。独立的 b1e33ef 实验中，配对版相对本队默认双客户端吞吐提高 39.04% 和 44.18%，LoongArch 仍落后北航。半块确认也没有稳定改善单客户端尾延迟。</aside>
+<aside><strong>讲稿　17 / 19</strong>北航两个并发事务可能共用一次提交。当前候选用同一初始盘另做计时，LoongArch 双客户端确认往返中有 91.48% 花在设备写调用里。历史配对实验 b1e33ef 的双客户端吞吐相对本队同版默认配置分别提高 39.04% 和 44.18%，LoongArch 仍落后北航。</aside>
 </section>
 <section class="" aria-label="第 18 页">
 <header><span>对照　/　设计范围</span><span>proj7</span></header>

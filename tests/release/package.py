@@ -11,6 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 ACCEPTANCE = "tests/evidence/proj7-acceptance-1226"
+PERFORMANCE = "tests/evidence/proj7-perf-current-1226"
 PATHS = (".dockerignore", ".gitattributes", ".gitignore", "Makefile", "Dockerfile",
          "LICENSE", "LICENSES", "README.md", "README.buaa.md", "src", "tests",
          "docs", "submit/proj7-final")
@@ -30,8 +31,19 @@ def acceptance(sha, tree):
         raise ValueError("acceptance and export have different source trees")
     raw = git("show", f"{sha}:{ACCEPTANCE}/dual.tar.xz")
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:xz") as bundle:
-        if bundle.extractfile("./matrix/version").read() != pin:
-            raise ValueError("archive does not match the tested revision")
+        for path in ("./matrix/version", "./paired/version", "./demo.version"):
+            if bundle.extractfile(path).read() != pin:
+                raise ValueError(f"{path} does not match the tested revision")
+    if git("ls-tree", sha, PERFORMANCE):
+        measured = git("show", f"{sha}:{PERFORMANCE}/dual.tar.xz")
+        with tarfile.open(fileobj=io.BytesIO(measured), mode="r:xz") as bundle:
+            env = bundle.extractfile("./environment").read().splitlines()
+            if env[1:3] != pin.splitlines() or bundle.extractfile("./replica/version").read() != pin:
+                raise ValueError("performance and acceptance revisions differ")
+        sums = (f"{sha256(raw).hexdigest()}  {ACCEPTANCE}/dual.tar.xz\n"
+                f"{sha256(measured).hexdigest()}  {PERFORMANCE}/dual.tar.xz\n")
+        if git("show", f"{sha}:tests/release/archives.sha256") != sums.encode():
+            raise ValueError("evidence checksums do not match")
     return tested
 
 

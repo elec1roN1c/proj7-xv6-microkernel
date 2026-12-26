@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import sys
 
-from run import BASE, require
+from run import BASE, BEFORE_CACHE, require
 
 
 def console(path, arch, variant):
@@ -19,24 +19,30 @@ def console(path, arch, variant):
     return text
 
 
-def verify(out):
-    env = (out / "environment").read_text().splitlines()
+def verify(out, repeat=False):
+    env = ((out.parent if repeat else out) / "environment").read_text().splitlines()
     candidate, mask = env[1], json.loads(env[4])
+    if repeat:
+        require((out / "version").read_text().splitlines() == env[1:3], "repeat version")
+        require(json.loads((out / "repeat.env").read_text().splitlines()[1]) == mask, "repeat CPUs")
     log = (out / "run.log").read_text()
     require(log.endswith("EXIT:0\n"), "run did not finish")
     expected = []
-    team = None
+    team = BEFORE_CACHE if repeat else None
     for arch in ("riscv", "loongarch"):
         root = out / "root" / arch
-        for family in ("root", "growth"):
+        for family in (("root",) if repeat else ("root", "growth")):
             c = json.loads((out / family / arch / "build.json").read_text())
             if team is None:
                 team = c["current"]
             require((c["arch"], c["base"], c["current"], c["candidate"], c["cpus"]) ==
                     (arch, BASE, team, candidate, mask), (family, arch))
-        paths = json.loads((out / "depth" / arch / "identity.json").read_text())
-        require(paths["versions"] == {"before": BASE, "inline": team, "cache": candidate} and
-                paths["arch"] == arch and paths["cpus"] == 3, arch)
+        if not repeat:
+            paths = json.loads((out / "depth" / arch / "identity.json").read_text())
+            require(paths["versions"] == {"before": BASE, "inline": team, "cache": candidate} and
+                    paths["arch"] == arch and paths["cpus"] == 3, arch)
+            if (out / "replica").is_dir():
+                require(team == BEFORE_CACHE, "different middle version in repeated comparison")
         with (root / "samples.csv").open() as f:
             rows = list(csv.DictReader(f))
         require(len(rows) == 126, root)
@@ -54,7 +60,7 @@ def verify(out):
                 require(cold.count(f"$ pairbench check {case}\nchecked\n") == 1, trial)
     require(expected == re.findall(r"^\d+-\d+-\w+\.log (?:hot|cold|write) .+$", log, re.M),
             "root command order, time or device counters differ from stdout")
-    timeouts = list(out.rglob("*.boot-timeout-*.log"))
+    timeouts = [p for p in out.rglob("*.boot-timeout-*.log") if not p.is_relative_to(out / "replica")]
     for path in timeouts:
         text = path.read_text()
         require("qemu-system-loongarch64 " in text and "hart " in text and
@@ -63,6 +69,8 @@ def verify(out):
             Counter(re.findall(r"^pre-shell timeout: (.+)$", log, re.M)), "lost timeout log")
     print(candidate, "252 root samples, 108 reboot checks, three version sets match,",
           len(timeouts), "pre-shell timeouts recorded")
+    if not repeat and (out / "replica").is_dir():
+        verify(out / "replica", repeat=True)
 
 
 if __name__ == "__main__":

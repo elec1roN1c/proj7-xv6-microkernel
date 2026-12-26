@@ -9,8 +9,10 @@ python3 tests/release/verify_matrix.py "$out/matrix"
 sha=$(head -1 "$out/matrix/version")
 pin=tests/evidence/proj7-acceptance-1226/version
 current=0
+overwrite_args=()
 if [[ $sha = "$(head -1 "$pin")" || -d "$out/footprint/riscv/placement" ]]; then
   current=1
+  overwrite_args=(--claims)
   cmp "$pin" "$out/matrix/version"
   cmp "$pin" "$out/paired/version"
   cmp "$pin" "$out/demo.version"
@@ -60,7 +62,7 @@ for arch in riscv loongarch; do
   if test -f "$d/stream/spans.txt" || test -f "$d/files/spans.txt"; then
     cmp "$d/stream/spans.txt" "$d/files/spans.txt"
     python3 tests/service/check_overwrite_route.py "$d/files"
-    python3 tests/ext2_overwrite/audit.py "$arch" "$sha" "$d"
+    python3 tests/ext2_overwrite/audit.py "$arch" "$sha" "$d" "${overwrite_args[@]}"
   fi
   python3 tests/namespace/audit.py "$d/namespace"
   if test -e "$d/namespace/slots.txt" || test -d "$d/placement"; then
