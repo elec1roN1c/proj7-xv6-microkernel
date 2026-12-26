@@ -42,6 +42,13 @@ def acceptance(sha, tree):
                 raise ValueError("performance and acceptance revisions differ")
         sums = (f"{sha256(raw).hexdigest()}  {ACCEPTANCE}/dual.tar.xz\n"
                 f"{sha256(measured).hexdigest()}  {PERFORMANCE}/dual.tar.xz\n")
+        trace = f"{ACCEPTANCE}/stream-traces.tar.xz"
+        if git("ls-tree", sha, trace):
+            data = git("show", f"{sha}:{trace}")
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:xz") as bundle:
+                if bundle.extractfile("./version").read() != pin:
+                    raise ValueError("stream test and acceptance revisions differ")
+            sums += f"{sha256(data).hexdigest()}  {trace}\n"
         if git("show", f"{sha}:tests/release/archives.sha256") != sums.encode():
             raise ValueError("evidence checksums do not match")
     return tested

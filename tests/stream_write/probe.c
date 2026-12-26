@@ -13,6 +13,7 @@
 extern uint64 __real_sys_ipc_recv(void);
 extern uint64 __real_sys_ipc_reply(void);
 extern uint64 __real_sys_fs_write_request(void);
+extern int consolewrite(int, uint64, int);
 
 static uint64 first[4];
 static int used[4][60];
@@ -45,8 +46,12 @@ __wrap_sys_ipc_recv(void)
   struct ipc_msg m;
   uint64 rc = __real_sys_ipc_recv();
   if(rc == 0 && capture(&m) && m.op >= SVC_FILE_WRITE && m.op != SVC_FS_CREATE){
-    printf("stream rx %d %d %lu %d %lu %lu %lu %ld\n", myproc()->pid, m.sender,
+    printf("stream rx %d %d %lu %d %lu %lu %lu %ld", myproc()->pid, m.sender,
            m.token, m.op, m.args[0], m.args[1], m.args[2], (long)m.args[3]);
+    // Kernel printf drops bytes on overflow. In this test-only process context
+    // finish the line with a blocking write before admitting another request.
+    if(consolewrite(0, (uint64)"\n", 1) != 1)
+      panic("stream trace drain");
     if(inject(&m, 23))
       setkilled(myproc());
   }

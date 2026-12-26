@@ -19,7 +19,11 @@ if test -f VERSION; then
     export GIT_DIR="$out/check.git" GIT_WORK_TREE="$PWD"
     git init -q --object-format=sha1
     awk -F '  ' '$2 ~ /^src\// {print $2}' SHA256SUMS | git -c core.fileMode=false update-index --add --stdin
-    test "$(git write-tree --prefix=src/)" = "${pin[1]}"
+    actual=$(git write-tree --prefix=src/)
+    if [[ $actual != "${pin[1]}" ]]; then
+      echo "Source tree mismatch: reconstructed $actual, expected ${pin[1]}" >&2
+      exit 1
+    fi
   )
 else
   test "$(git rev-parse HEAD:src)" = "${pin[1]}"
@@ -33,6 +37,11 @@ cmp "$a/version" "$d/matrix/version"
 bash tests/release/replay.sh "$d" >"$out/acceptance.log"
 tail -1 "$out/acceptance.log"
 python3 tests/release/story.py "$d" --check
+
+python3 -m tarfile --filter data -e "$a/stream-traces.tar.xz" "$out/stream"
+(cd "$out/stream" && sha256sum --quiet -c SHA256SUMS)
+cmp "$a/version" "$out/stream/version"
+python3 tests/stream_write/replay_trace.py "$out/stream"
 
 python3 -m tarfile --filter data -e "$p/dual.tar.xz" "$m"
 (cd "$m" && sha256sum --quiet -c SHA256SUMS)

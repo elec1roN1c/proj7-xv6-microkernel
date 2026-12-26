@@ -24,10 +24,16 @@ tree=$(awk '$1 == "source-tree" {print $2}' VERSION)
 cp VERSION "$out/"
 cd "$work"
 git init --quiet --object-format=sha1
-git add -f Makefile src tests
+git add -f Makefile tests
+# DrvFS can mark every ZIP entry executable. The shipped src tree has only 100644 files.
+git -c core.fileMode=false add -f src
 git -c user.name="Export verification" -c user.email="offline@example.invalid" \
   commit -qm "Local verification snapshot without project history"
-test "$(git rev-parse HEAD:src)" = "$tree"
+actual=$(git rev-parse HEAD:src)
+if [[ $actual != "$tree" ]]; then
+  echo "Source tree mismatch: reconstructed $actual, expected $tree" >&2
+  exit 1
+fi
 echo "Verified source tree $tree, temporary local commit $(git rev-parse HEAD)"
 if [[ $1 = matrix ]]; then
   bash tests/release/matrix.sh HEAD "$out/matrix"

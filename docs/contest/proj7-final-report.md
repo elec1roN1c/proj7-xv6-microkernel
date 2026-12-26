@@ -326,7 +326,7 @@ LoongArch 的 8 核文件实验在两个不同的卷上超时。临时加入的�
 
 生产树固定。每种架构通过北航 11 组、服务 3 组及完整 MIT usertests 一组，合计 30/30。完整组按原顺序检查 63 项快测和 6 项慢测。三卷文件模型 18 组全部通过。故障注入和实验开关另计。
 
-首轮集成中，旧探针在两端误拦了硬链接的持锁查重。改为先核对服务选槽再放行一次查重，原 44 条普通路径回复仍逐一核验。重新从头执行通过，原始失败记录随包保留。[先前八核超时盘](../../tests/evidence/proj7-orphan-1226/README.md)单独归档。
+旧探针误拦硬链接查重，现保留 44 条路径回复检查，另验服务选槽和锁内查重。交付复演时，LoongArch 大文件内容正确，日志却不全，故判失败。探针等日志排空再继续，双架构都核齐 275 对记录。原失败日志和[先前八核超时盘](../../tests/evidence/proj7-orphan-1226/README.md)均保留。
 
 | 层次 | 保留什么 | 能回答的问题 |
 |---|---|---|
@@ -350,7 +350,7 @@ bash tests/release/from-export.sh integration "$d/verify"
 bash tests/release/from-export.sh model "$d/model"
 ```
 
-[统一验收](../../tests/evidence/proj7-acceptance-1226/README.md)和[性能复测](../../tests/evidence/proj7-perf-current-1226/README.md)均带清单和离线命令。无须 QEMU 即可核对请求、收据、分区及 6 个故障回放窗口。
+[统一验收](../../tests/evidence/proj7-acceptance-1226/README.md)、[跨块写入反例](../../tests/stream_write/replay_trace.py)与[性能复测](../../tests/evidence/proj7-perf-current-1226/README.md)可离线核验，含 6 个故障回放窗口。
 
 ## 16　性能随负载而变
 

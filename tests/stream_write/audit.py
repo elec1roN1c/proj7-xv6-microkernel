@@ -223,6 +223,13 @@ def audit_layout(out):
     print("layout PASS: direct and indirect holes, second-level overwrite, fragmented FAT and neighbor")
 
 
+def check_guest(out, mode):
+    text = (out / f"{mode}.log").read_text()
+    require(text.count(f"stream PASS {mode}\n") == 1 and
+            not any(x in text for x in ("stream FAIL", "panic:", "kerneltrap")), mode)
+    return text
+
+
 def audit(out):
     batch = (out / "append.txt").exists()
     unified = (out / "spans.txt").exists()
@@ -230,10 +237,8 @@ def audit(out):
         audit_layout(out)
     if batch:
         require((out / "append.txt").read_text() == "4096\n", out)
-    for mode in ("normal", "fault", "cold", "large", "largecold"):
-        text = (out / f"{mode}.log").read_text()
-        require(text.count(f"stream PASS {mode}\n") == 1 and
-                not any(x in text for x in ("stream FAIL", "panic:", "kerneltrap")), mode)
+    for mode in ("normal", "fault", "cold"):
+        check_guest(out, mode)
     root = (out / "cold.xv6").read_bytes()
     fat = FatImage(out / "cold.fat.gz")
     rows = [s for s in (out / "fault.log").read_text().splitlines() if s.startswith("stream ")]
@@ -252,14 +257,29 @@ def audit(out):
             tokens.extend(audit_case(rows[:finish], dev, tail, ino, targets, fat, batch=batch, unified=unified))
             del rows[:finish]
     require(rows == ["stream PASS fault"] and tokens == sorted(set(tokens)), "unexpected events or reused token")
+    count, size = audit_large(out, unified)
+    print(f"stream audit PASS: {len(tokens)} requests, 19 files, 6 exits, 11 rejected claims, "
+          f"plus {count} requests for {size} bytes via ext2 double indirection")
+
+
+def audit_large(out, unified):
+    text = check_guest(out, "large")
+    check_guest(out, "largecold")
     ino, data, blocks = ext_file(out / "largecold.ext2", "flow")
     require(data == contents(2, large=True) and len(blocks) == 270, "double indirect contents")
-    rows = [s for s in (out / "large.log").read_text().splitlines() if s.startswith("stream ")]
-    require(rows[-1] == "stream PASS large", "missing large write result")
-    large = audit_case(rows[:-1], 2, 0, ino, blocks, fat, True, unified=unified)
+    rows = [s for s in text.splitlines() if s.startswith("stream ")]
+    require(rows and rows[-1] == "stream PASS large", "missing large write result")
+    if unified:
+        # One receive and one admission per block, the two-byte append and
+        # each span of the unaligned patch. A guest PASS alone is insufficient.
+        expected = len(blocks) + 1 + len(list(spans(1024, 1019, 2060)))
+        rx = sum(row.startswith("stream rx ") for row in rows)
+        admitted = sum(row.startswith("stream admit ") for row in rows)
+        require((rx, admitted) == (expected, expected),
+                f"large trace incomplete: rx={rx} admit={admitted}, expected {expected} each")
+    large = audit_case(rows[:-1], 2, 0, ino, blocks, None, True, unified=unified)
     require(large == sorted(set(large)), "large write token reuse")
-    print(f"stream audit PASS: {len(tokens)} requests, 19 files, 6 exits, 11 rejected claims, "
-          f"plus {len(large)} requests for {len(data)} bytes via ext2 double indirection")
+    return len(large), len(data)
 
 
 if __name__ == "__main__":
