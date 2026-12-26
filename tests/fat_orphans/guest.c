@@ -69,6 +69,25 @@ main(int argc, char **argv)
     check(!mkdir("/fat/dir"), "make directory");
     check(!close(create("/fat/dir/nest", 619, 'S')), "nested file");
     verify(open("/fat/dir/nest", O_RDONLY), 619, 'S', 'S');
+  } else if(!strcmp(mode, "drop") || !strcmp(mode, "swap")){
+    int fd = open("/fat/old", O_RDONLY);
+    check(fd >= 0, "open old");
+    getpid();
+    check(!unlink("/fat/old"), "delete old");
+    if(!strcmp(mode, "swap")){
+      check(!close(create("/fat/new", 7, 'N')), "replace");
+      printf("orphan parked\n");
+      for(;;)
+        pause(1);
+    }
+    check(!close(fd), "release old");
+    getpid();
+  } else if(!strcmp(mode, "check") || !strcmp(mode, "swapped")){
+    if(!strcmp(mode, "swapped")){
+      check(open("/fat/old", O_RDONLY) < 0, "old revived");
+      verify(open("/fat/new", O_RDONLY), 7, 'N', 'N');
+    }
+    verify(open("/fat/two", O_RDONLY), 7, 'T', 'T');
   } else if(park || trace || gap){
     int writer = open("/fat/old", O_RDWR);
     int alias = dup(writer);

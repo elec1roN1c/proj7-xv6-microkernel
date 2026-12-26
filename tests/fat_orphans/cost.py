@@ -42,7 +42,7 @@ def run(arch, out, revision):
             (out / mode / "start.sha256").write_text(sha256(image[OFFSET:]).hexdigest() + "\n")
 
 
-def audit(arch, out):
+def audit(arch, out, original):
     log_ok(arch, out / "seed.log", "seed", "orphan seed PASS\n$ ")
     seed = FatImage(out / "seed.gz")
     fat_allocation(seed)
@@ -65,12 +65,18 @@ def audit(arch, out):
                 require(next(lines) == f"cost {phase} {n}", phase)
                 if phase == "unlink":
                     expected[slot] = 0xe5
-                    blocks = [15, 1040, 15] if mode == "tracked" else [1040]
+                    blocks = [1040] if mode == "legacy" else ([15, 1040, 15] if original else [15, 1040])
                 else:
                     for table in (seed.fat, (seed.fat + seed.start)//2):
                         for c in chain:
                             expected[table+4*c:table+4*c+4] = bytes(4)
-                    blocks = [15, 16, 528]*n + [15] if mode == "tracked" else [16, 528]*(n+1)
+                    if mode == "legacy":
+                        blocks = [16, 528]*(n+1)
+                    elif original:
+                        blocks = [15, 16, 528]*n + [15]
+                    else:
+                        require(chain == list(range(chain[0], chain[0]+n)) and chain[-1] < 128, name)
+                        blocks = [528, 16, 15]
                 start = serial
                 for block in blocks:
                     serial += 1
@@ -105,4 +111,5 @@ if __name__ == "__main__":
         revision = (out / "revision").read_text().strip()
         require(re.fullmatch("[0-9a-f]{40}", revision) and revision == (pin or revision), out)
         pin = revision
-        audit(arch, out)
+        # Preserve the exact original write order in the December 26 archive.
+        audit(arch, out, revision == "743c41b39b71d84987641859c6f416f18c8400c5")

@@ -20,9 +20,9 @@ CONTROL = "f38e7a30bad5d0681e4477ad3fe373318f2774b1"
 def ordinary(arch, kernel, disk, out, mode):
     with Guest(arch, kernel, disk, out / f"{mode}.log", cpus=3) as g:
         g.wait_for(b"\n$ ")
-        if mode == "park":
+        if mode in ("park", "swap"):
             start = len(g.output)
-            g.proc.stdin.write(b"orphan park\n")
+            g.proc.stdin.write(f"orphan {mode}\n".encode())
             g.proc.stdin.flush()
             g.wait_for(b"\norphan parked\n", start)
         else:
@@ -89,7 +89,7 @@ def restarts(arch, kernel, disk, out, initial):
         ordinary(arch, kernel, disk, case, "reuse" if out.name == "recovery" else mode)
 
 
-def run(arch, sha, out, control):
+def run(arch, sha, out, control, extra=None):
     out.mkdir(parents=True)
     (out / "revision").write_text(sha + "\n")
     with tempfile.TemporaryDirectory() as tmp:
@@ -105,6 +105,9 @@ def run(arch, sha, out, control):
         kernel, special = src / "kernel/kernel", src / "kernel/kernel-orphan"
         ordinary(arch, kernel, disk, out, "seed")
         fixture = disk.read_bytes()
+        if extra:
+            extra(arch, kernel, special, disk, out, fixture)
+            return
         ordinary(arch, kernel, disk, out, "park")
         ordinary(arch, kernel, disk, out, "reuse")
         if not control:
