@@ -948,7 +948,7 @@ index 00ca9a921d27d92ac1dea34062667e2f3d5f27f6..a5da2197ca3b1fb61cc1a60dfcec0d42
    uartinit();
  
 diff --git a/src/kernel/defs.h b/src/kernel/defs.h
-index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..cd0b5cbf67963472508903c3a95972b3b7aeeaba 100644
+index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..a0795be40ea860b697734cc34c488c40313f6f15 100644
 --- a/src/kernel/defs.h
 +++ b/src/kernel/defs.h
 @@ -1,3 +1,4 @@
@@ -964,7 +964,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..cd0b5cbf67963472508903c3a95972b3
  
  // bio.c
  void            binit(void);
-@@ -18,6 +20,22 @@ void            bwrite(struct buf*);
+@@ -18,6 +20,20 @@ void            bwrite(struct buf*);
  void            bpin(struct buf*);
  void            bunpin(struct buf*);
  
@@ -977,17 +977,15 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..cd0b5cbf67963472508903c3a95972b3
 +int             fs_write_eligible(struct inode*, uint, uint);
 +int             fs_write_request(struct file*, uint64, int);
 +extern struct sleeplock fs_creation;
-+struct inode*   fs_create_file(struct inode*, char*, uint);
++struct inode*   fs_create_file(struct inode*, char*, uint64, uint64);
 +struct inode*   fs_create_request(struct inode*, char*);
-+int             fs_grow_file(struct file*, uint64, uint);
++int             fs_write_span(struct file*, uint64, uint);
 +int             fs_first_write(struct file*, uint64, uint);
-+int             fs_mapped_overwrite(struct file*, uint64, uint, uint, uint);
-+int             ext2_file_read_block(struct inode*, uint, uint*);
 +
  // block.c
  int             block_read_bytes(uint, uint, uchar*, uint);
  int             block_write_bytes(uint, uint, uchar*, uint);
-@@ -29,13 +47,37 @@ void            hal_intr_init(void);
+@@ -29,13 +45,37 @@ void            hal_intr_init(void);
  void            hal_intr_inithart(void);
  int             hal_irq_claim(void);
  void            hal_irq_complete(int);
@@ -1025,7 +1023,7 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..cd0b5cbf67963472508903c3a95972b3
  
  // console.c
  void            consoleinit(void);
-@@ -46,19 +88,28 @@ void            consputc(int);
+@@ -46,19 +86,31 @@ void            consputc(int);
  int             kexec(char*, char**);
  
  // file.c
@@ -1047,16 +1045,20 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..cd0b5cbf67963472508903c3a95972b3
  
  // fs.c
  void            fsinit(int);
- int             dirlink(struct inode*, char*, uint);
+-int             dirlink(struct inode*, char*, uint);
 -struct inode*   dirlookup(struct inode*, char*, uint*);
 -struct inode*   ialloc(uint, short);
++int             dirlink(struct inode*, char*, uint, uint);
++int             xv6_claim_slot(struct inode*, uint, uint64, int);
++int             fs_link_slot(struct inode*, char*, uint64*);
++uint64          fs_alloc_slot(struct inode*, char*, short, uint64*);
 +struct inode*   dirlookup(struct inode*, char*);
 +struct inode*   xv6_unlink_target(struct inode*, char*, uint*);
-+struct inode*   ialloc(uint, short, uint);
++struct inode*   ialloc(struct inode*, short, uint, uint, uint64);
  struct inode*   iget(uint, uint);
  struct inode*   idup(struct inode*);
  void            iinit();
-@@ -69,9 +120,12 @@ void            iunlockput(struct inode*);
+@@ -69,9 +121,12 @@ void            iunlockput(struct inode*);
  void            iupdate(struct inode*);
  int             namecmp(const char*, const char*);
  struct inode*   namei(char*);
@@ -1069,12 +1071,12 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..cd0b5cbf67963472508903c3a95972b3
  int             writei(struct inode*, int, uint64, uint, uint);
  void            itrunc(struct inode*);
  void            ireclaim(int);
-@@ -85,20 +139,48 @@ int             vfs_umount(char*);
+@@ -85,20 +140,47 @@ int             vfs_umount(char*);
  struct mount*   vfs_mountpoint(struct inode*);
  struct inode*   vfs_mounted_root(struct inode*);
  struct inode*   vfs_lookup(struct inode*, char*);
 -struct inode*   vfs_create(struct inode*, char*, short, short, short);
-+struct inode*   vfs_create(struct inode*, char*, short, uint);
++struct inode*   vfs_create(struct inode*, char*, short, uint, uint, uint64);
  int             vfs_unlink(struct inode*, char*);
  int             vfs_link(struct inode*, struct inode*, char*);
 -int             vfs_readi(struct inode*, int, uint64, uint, uint);
@@ -1094,7 +1096,6 @@ index 1753b0c7f7c1e99def1d24fdc21ab6b35aee305d..cd0b5cbf67963472508903c3a95972b3
  struct fs_ops*  ext2_get_fs_ops(void);
  
  // fat32.c
-+int             fat32_file_read_span(struct inode*, uint, uint*, uint*, uint*);
  struct fs_ops*  fat32_get_fs_ops(void);
  
 +// ipc.c
@@ -1722,7 +1723,7 @@ index 56c404d661d314da8c5bcac35116fd6e6af4032d..2a7f423991b02b9c50b560c3850ff6db
    }
    
 diff --git a/src/kernel/ext2.c b/src/kernel/ext2.c
-index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8daf2434b 100644
+index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9fbae41fa1b29d3e69e9fd93942df88b4f589c89 100644
 --- a/src/kernel/ext2.c
 +++ b/src/kernel/ext2.c
 @@ -1,4 +1,5 @@
@@ -1750,28 +1751,22 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
  } __attribute__((packed));
  
  struct ext2_dinode {
-@@ -354,45 +356,64 @@ ext2_clear_bit(uchar *buf, uint bit)
+@@ -354,45 +356,87 @@ ext2_clear_bit(uchar *buf, uint bit)
    buf[bit / 8] &= ~(1 << (bit % 8));
  }
  
 -static uint
 -ext2_alloc_block(struct ext2_fs *fs)
-+// svcfs supplies the complete data/index plan. Directory edits pick their
-+// own blocks here. In either case check the whole set before touching disk.
++// One allocator lock covers both bitmaps. Check the complete proposal
++// before changing an inode, a link count, a bitmap or a free counter.
 +static int
-+ext2_reserve(struct ext2_fs *fs, uint *blocks, int need, uint64 plan)
++ext2_reserve(struct ext2_fs *fs, uint *blocks, int need, uint64 plan, uint inum, short type)
  {
 -  struct buf *bp, *dbp;
 -  uchar *bitmap;
 -  uint i, blockno, start, nblocks;
-+  uint start = fs->sb.s_first_data_block;
-+  uint limit = ext2_min(fs->sb.s_blocks_count, EXT2SIZE);
-+  uint64 first = fs->gd.bg_inode_table +
-+                 ((uint64)fs->sb.s_inodes_count * fs->inode_size + BSIZE - 1) / BSIZE;
-+  uint proposed[3] = {(uint)plan, (ushort)(plan >> 32), plan >> 48};
-+  int rc = -1;
- 
-   acquiresleep(&fs->lock);
+-
+-  acquiresleep(&fs->lock);
 -  bp = bread(fs->dev, fs->gd.bg_block_bitmap);
 -  bitmap = (uchar*)bp->data;
 -
@@ -1797,46 +1792,77 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -      brelse(dbp);
 -      releasesleep(&fs->lock);
 -      return blockno;
-+  struct buf *bp = bread(fs->dev, fs->gd.bg_block_bitmap);
-+  if(plan){
-+    for(int i = 0; i < 3; i++){
-+      uint b = proposed[i];
-+      if(i >= need){
-+        if(b)
-+          goto out;
-+        continue;
-+      }
-+      if(b < first || b < start || b >= limit ||
-+         b == fs->gd.bg_block_bitmap || b == fs->gd.bg_inode_bitmap)
-+        goto out;
-+      for(int j = 0; j < i; j++)
-+        if(proposed[j] == b)
-+          goto out;
-+      if(ext2_test_bit(bp->data, b - start)){
++  uint start = fs->sb.s_first_data_block;
++  uint limit = ext2_min(fs->sb.s_blocks_count, EXT2SIZE);
++  uint64 first = fs->gd.bg_inode_table +
++                 ((uint64)fs->sb.s_inodes_count * fs->inode_size + BSIZE - 1) / BSIZE;
++  uint proposed[] = {(ushort)plan, (ushort)(plan >> 32), plan >> 48, (ushort)(plan >> 16)};
++  int count = need + (type == T_DIR);
++  uint minino = fs->sb.s_first_ino ? fs->sb.s_first_ino : 11;
++  if(type && (inum < minino || inum > fs->sb.s_inodes_count ||
++              inum > fs->sb.s_inodes_per_group || inum > BPB))
++    return -1;
++  for(int i = 0; i < 4; i++){
++    uint b = proposed[i];
++    if(!(i < need || (i == 3 && type == T_DIR))){
++      if(b)
++        return -1;
++      continue;
+     }
++    if(b < first || b < start || b >= limit ||
++       b == fs->gd.bg_block_bitmap || b == fs->gd.bg_inode_bitmap)
++      return -1;
++    for(int j = 0; j < i; j++)
++      if(proposed[j] == b)
++        return -1;
+   }
++  if(!count && !type)
++    return 0;
+ 
+-  brelse(bp);
++  int rc = -1;
++  struct buf *imap = 0, *bmap = 0;
++  acquiresleep(&fs->lock);
++  if(type){
++    if(!fs->sb.s_free_inodes_count || !fs->gd.bg_free_inodes_count ||
++       fs->gd.bg_inode_bitmap == fs->gd.bg_block_bitmap)
++      goto out;
++    imap = bread(fs->dev, fs->gd.bg_inode_bitmap);
++    if(ext2_test_bit(imap->data, inum - 1))
++      goto out;
++  }
++  if(count){
++    if(fs->sb.s_free_blocks_count < count || fs->gd.bg_free_blocks_count < count)
++      goto out;
++    bmap = bread(fs->dev, fs->gd.bg_block_bitmap);
++    for(int i = 0; i < 4; i++)
++      if(proposed[i] && ext2_test_bit(bmap->data, proposed[i] - start)){
 +        rc = FS_RESELECT;
 +        goto out;
 +      }
-+      blocks[i] = b;
-     }
-+  } else {
-+    int found = 0;
-+    for(uint b = start; b < limit && found < need; b++)
-+      if(!ext2_test_bit(bp->data, b - start))
-+        blocks[found++] = b;
-+    if(found != need)
-+      goto out;
-   }
--
-+  if(fs->sb.s_free_blocks_count < need || fs->gd.bg_free_blocks_count < need)
-+    goto out;
-+  for(int i = 0; i < need; i++)
-+    ext2_set_bit(bp->data, blocks[i] - start);
-+  bwrite(bp);
-+  fs->sb.s_free_blocks_count -= need;
-+  fs->gd.bg_free_blocks_count -= need;
++    for(int i = 0; i < 4; i++)
++      if(proposed[i])
++        ext2_set_bit(bmap->data, proposed[i] - start);
++    for(int i = 0; i < need; i++)
++      blocks[i] = proposed[i];
++    bwrite(bmap);
++    fs->sb.s_free_blocks_count -= count;
++    fs->gd.bg_free_blocks_count -= count;
++  }
++  if(imap){
++    ext2_set_bit(imap->data, inum - 1);
++    bwrite(imap);
++    fs->sb.s_free_inodes_count--;
++    fs->gd.bg_free_inodes_count--;
++    if(type == T_DIR)
++      fs->gd.bg_used_dirs_count++;
++  }
 +  rc = 0;
 +out:
-   brelse(bp);
++  if(bmap)
++    brelse(bmap);
++  if(imap)
++    brelse(imap);
 +  if(rc == 0){
 +    ext2_write_super(fs);
 +    ext2_write_group(fs);
@@ -1847,24 +1873,18 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
  }
  
  static void
-@@ -420,47 +441,37 @@ ext2_free_block(struct ext2_fs *fs, uint blockno)
+@@ -420,47 +464,9 @@ ext2_free_block(struct ext2_fs *fs, uint blockno)
    releasesleep(&fs->lock);
  }
  
 -static uint
 -ext2_alloc_inode(struct ext2_fs *fs)
-+static int
-+ext2_claim_inode(struct ext2_fs *fs, short type, uint inum)
- {
+-{
 -  struct buf *bp;
 -  uchar *bitmap;
 -  uint i, inum, first, ninodes;
 -
-+  uint first = fs->sb.s_first_ino ? fs->sb.s_first_ino : 11;
-+  if(inum < first || inum > fs->sb.s_inodes_count || inum > fs->sb.s_inodes_per_group ||
-+     inum > BSIZE * 8)
-+    return -1;
-   acquiresleep(&fs->lock);
+-  acquiresleep(&fs->lock);
 -  bp = bread(fs->dev, fs->gd.bg_inode_bitmap);
 -  bitmap = (uchar*)bp->data;
 -
@@ -1889,27 +1909,12 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -      releasesleep(&fs->lock);
 -      return inum;
 -    }
-+  struct buf *bp = bread(fs->dev, fs->gd.bg_inode_bitmap);
-+  if(ext2_test_bit(bp->data, inum - 1)){
-+    brelse(bp);
-+    releasesleep(&fs->lock);
-+    return -1;
-   }
+-  }
 -
-+  ext2_set_bit(bp->data, inum - 1);
-+  bwrite(bp);
-   brelse(bp);
-+  if(fs->sb.s_free_inodes_count)
-+    fs->sb.s_free_inodes_count--;
-+  if(fs->gd.bg_free_inodes_count)
-+    fs->gd.bg_free_inodes_count--;
-+  if(type == T_DIR)
-+    fs->gd.bg_used_dirs_count++;
-+  ext2_write_super(fs);
-+  ext2_write_group(fs);
-   releasesleep(&fs->lock);
-   return 0;
- }
+-  brelse(bp);
+-  releasesleep(&fs->lock);
+-  return 0;
+-}
  
  static void
 -ext2_free_inode(struct ext2_fs *fs, uint inum)
@@ -1917,7 +1922,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
  {
    struct buf *bp;
    uchar *bitmap;
-@@ -478,6 +489,8 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
+@@ -478,6 +484,8 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
      bwrite(bp);
      fs->sb.s_free_inodes_count++;
      fs->gd.bg_free_inodes_count++;
@@ -1926,7 +1931,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
      ext2_write_super(fs);
      ext2_write_group(fs);
    }
-@@ -488,104 +501,87 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
+@@ -488,104 +496,78 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
    releasesleep(&fs->lock);
  }
  
@@ -2019,11 +2024,8 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
  
 -static uint
 -ext2_bmap(struct inode *ip, uint bn, int alloc)
-+// Called under the inode lock. Publish the new branch bottom up. A caller
-+// creating a directory entry initializes its entire block before unlock.
 +static int
-+ext2_install(struct inode *ip, struct ext2_path *p, uint64 plan,
-+             char *src, uint off, uint count)
++ext2_missing(struct ext2_path *p)
  {
 -  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
 -  struct buf *bp;
@@ -2046,24 +2048,15 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -    ip->addrs[NDIRECT] = ext2_alloc_block(fs);
 -    if(ip->addrs[NDIRECT] == 0)
 -      return 0;
-+  if(p->level < 0 || p->block[0])
-+    return -1;
-+  int need = 1;
-+  while(need <= p->level && !p->block[need])
-+    need++;
-+  int rc = ext2_reserve(ip->mnt->fs_private, p->block, need, plan);
-+  if(rc < 0)
-+    return rc;
-+  if(src){
-+    struct buf *bp = bread(ip->dev, p->block[0]);
-+    memset(bp->data, 0, BSIZE);
-+    memmove(bp->data + off, src, count);
-+    bwrite(bp);
-+    brelse(bp);
-   }
+-  }
 -
 -  bp = bread(fs->dev, ip->addrs[NDIRECT]);
--
++  int need = 0;
++  while(need <= p->level && !p->block[need])
++    need++;
++  return need;
++}
+ 
 -  indirect = (uint*)bp->data;
 -  blockno = indirect[bn];
 -  if(blockno == 0 && alloc){
@@ -2071,6 +2064,10 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -    if(blockno == 0){
 -      brelse(bp);
 -      return 0;
++// Publish a reserved branch bottom up, after initializing its data.
++static void
++ext2_install(struct inode *ip, struct ext2_path *p, int need)
++{
 +  for(int i = 0; i < need; i++){
 +    if(i == p->level){
 +      ip->addrs[p->slot[i]] = p->block[i];
@@ -2084,7 +2081,6 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
      bwrite(bp);
 +    brelse(bp);
    }
-+  return 0;
 +}
  
 -  brelse(bp);
@@ -2100,7 +2096,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
  }
  
  static struct inode*
-@@ -605,7 +601,7 @@ ext2_lookup(struct inode *dp, char *name)
+@@ -605,7 +587,7 @@ ext2_lookup(struct inode *dp, char *name)
    // an exact short match always wins.
    alias = 0;
    for(off = 0; off < dp->size; off += fs->block_size){
@@ -2109,7 +2105,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
      if(bno == 0)
        continue;
      if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
-@@ -634,42 +630,36 @@ ext2_lookup(struct inode *dp, char *name)
+@@ -634,42 +616,36 @@ ext2_lookup(struct inode *dp, char *name)
    return 0;
  }
  
@@ -2179,18 +2175,39 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
  }
  
  static int
-@@ -683,36 +673,6 @@ ext2_remove_dirent(struct ext2_fs *fs, uint entry_off)
+@@ -683,114 +659,77 @@ ext2_remove_dirent(struct ext2_fs *fs, uint entry_off)
    return block_write_bytes(fs->dev, entry_off, (uchar*)&de, 8) == 8 ? 0 : -1;
  }
  
--static int
++// Under the parent lock, bind a proposed insertion to a record boundary.
++// A free record can be reused. An occupied one may be split at its exact
++// aligned length. A missing block denotes an append at the directory end.
++struct ext2_slot {
++  struct ext2_path path;
++  uint base, pos;
++  int need;
++};
++
+ static int
 -ext2_is_dir_empty(struct inode *ip)
--{
++ext2_check_slot(struct inode *dp, char *name, uint off, struct ext2_slot *slot)
+ {
 -  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
 -  uchar buf[BSIZE];
 -  struct ext2_dirent *de;
 -  uint off, bno, pos;
--
++  uint len = ext2_namelen(name);
++  if(!len || len > EXT2_NAME_MAX || off > dp->size || off % 4 || dp->size % BSIZE)
++    return -1;
++  struct ext2_path path = ext2_walk(dp, off / BSIZE);
++  if(path.level < 0)
++    return -1;
++  *slot = (struct ext2_slot){.path = path, .pos = off % BSIZE, .need = ext2_missing(&path)};
++  if(off == dp->size)
++    return slot->need ? 0 : -1;
++  if(slot->need)
++    return -1;
+ 
 -  for(off = 0; off < ip->size; off += fs->block_size){
 -    bno = ext2_bmap(ip, off / fs->block_size, 0);
 -    if(bno == 0)
@@ -2207,43 +2224,139 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -         !ext2_nameeq("..", de->name, de->name_len))
 -        return 0;
 -      pos += de->rec_len;
--    }
--  }
++  struct buf *bp = bread(dp->dev, path.block[0]);
++  int ok = 0;
++  for(uint pos = 0; pos <= slot->pos && pos + 8 <= BSIZE; ){
++    struct ext2_dirent *de = (void*)(bp->data + pos);
++    if(de->rec_len < 8 || de->rec_len % 4 || pos + de->rec_len > BSIZE ||
++       de->name_len > de->rec_len - 8)
++      break;
++    uint used = de->inode ? ext2_align4(8 + de->name_len) : 0;
++    if(pos + used == slot->pos && used + ext2_align4(8 + len) <= de->rec_len){
++      slot->base = pos;
++      ok = 1;
++      break;
+     }
++    pos += de->rec_len;
+   }
 -
 -  return 1;
--}
--
- static int
- ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
++  brelse(bp);
++  return ok ? 0 : -1;
+ }
+ 
+-static int
+-ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
++static void
++ext2_dir_add(struct inode *dp, char *name, uint inum, uchar type, struct ext2_slot *slot)
  {
-@@ -728,7 +688,7 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
-   need = ext2_align4(8 + namelen);
- 
-   for(off = 0; off < dp->size; off += fs->block_size){
+-  struct ext2_fs *fs = (struct ext2_fs*)dp->mnt->fs_private;
+-  struct buf *bp;
+-  struct ext2_dirent *de, *newde;
+-  uint off, bno, pos, namelen, need, actual;
+-  int bad;
+-
+-  namelen = ext2_namelen(name);
+-  if(namelen == 0 || namelen > EXT2_NAME_MAX)
+-    return -1;
+-  need = ext2_align4(8 + namelen);
+-
+-  for(off = 0; off < dp->size; off += fs->block_size){
 -    bno = ext2_bmap(dp, off / fs->block_size, 0);
-+    bno = ext2_walk(dp, off / fs->block_size).block[0];
-     if(bno == 0)
-       continue;
-     bp = bread(fs->dev, bno);
-@@ -772,9 +732,10 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
-       return -1;
+-    if(bno == 0)
+-      continue;
+-    bp = bread(fs->dev, bno);
+-    bad = 0;
+-    for(pos = 0; pos < fs->block_size; ){
+-      de = (struct ext2_dirent*)(bp->data + pos);
+-      if(de->rec_len < 8 || pos + de->rec_len > fs->block_size){
+-        bad = 1;
+-        break;
+-      }
+-      actual = ext2_align4(8 + de->name_len);
+-      if(actual > de->rec_len){
+-        bad = 1;
+-        break;
+-      }
+-      if(de->inode == 0 && de->rec_len >= need){
+-        de->inode = inum;
+-        de->name_len = namelen;
+-        de->file_type = file_type;
+-        memmove(de->name, name, namelen);
+-        bwrite(bp);
+-        brelse(bp);
+-        return 0;
+-      }
+-      if(de->rec_len >= actual + need){
+-        newde = (struct ext2_dirent*)(bp->data + pos + actual);
+-        newde->inode = inum;
+-        newde->rec_len = de->rec_len - actual;
+-        newde->name_len = namelen;
+-        newde->file_type = file_type;
+-        memmove(newde->name, name, namelen);
+-        de->rec_len = actual;
+-        bwrite(bp);
+-        brelse(bp);
+-        return 0;
+-      }
+-      pos += de->rec_len;
+-    }
+-    brelse(bp);
+-    if(bad)
+-      return -1;
++  struct buf *bp = bread(dp->dev, slot->path.block[0]);
++  struct ext2_dirent *de = (void*)(bp->data + slot->pos);
++  if(slot->need){
++    memset(bp->data, 0, BSIZE);
++    de->rec_len = BSIZE;
++  } else if(slot->pos != slot->base){
++    struct ext2_dirent *prev = (void*)(bp->data + slot->base);
++    uint used = slot->pos - slot->base;
++    de->rec_len = prev->rec_len - used;
++    prev->rec_len = used;
    }
- 
+-
 -  bno = ext2_bmap(dp, dp->size / fs->block_size, 1);
 -  if(bno == 0)
-+  struct ext2_path path = ext2_walk(dp, dp->size / fs->block_size);
-+  if(ext2_install(dp, &path, 0, 0, 0, 0) < 0)
-     return -1;
-+  bno = path.block[0];
-   bp = bread(fs->dev, bno);
-   memset(bp->data, 0, BSIZE);
-   de = (struct ext2_dirent*)bp->data;
-@@ -821,20 +782,16 @@ ext2_init_dir(struct ext2_fs *fs, uint inum, uint parent, uint bno)
+-    return -1;
+-  bp = bread(fs->dev, bno);
+-  memset(bp->data, 0, BSIZE);
+-  de = (struct ext2_dirent*)bp->data;
+   de->inode = inum;
+-  de->rec_len = fs->block_size;
+-  de->name_len = namelen;
+-  de->file_type = file_type;
+-  memmove(de->name, name, namelen);
++  de->name_len = ext2_namelen(name);
++  de->file_type = type;
++  memmove(de->name, name, de->name_len);
+   bwrite(bp);
+   brelse(bp);
+-  dp->size += fs->block_size;
+-  ext2_sync_inode(dp);
+-  return 0;
++  if(slot->need){
++    ext2_install(dp, &slot->path, slot->need);
++    dp->size += BSIZE;
++    ext2_sync_inode(dp);
++  }
+ }
+ 
+-static int
++static void
+ ext2_init_dir(struct ext2_fs *fs, uint inum, uint parent, uint bno)
+ {
+   struct buf *bp;
+@@ -817,24 +756,21 @@ ext2_init_dir(struct ext2_fs *fs, uint inum, uint parent, uint bno)
+ 
+   bwrite(bp);
+   brelse(bp);
+-  return 0;
  }
  
  static struct inode*
 -ext2_create(struct inode *dp, char *name, short type, short major, short minor)
-+ext2_create(struct inode *dp, char *name, short type, uint inum)
++ext2_create(struct inode *dp, char *name, short type, uint inum, uint off, uint64 blocks)
  {
    struct ext2_fs *fs = (struct ext2_fs*)dp->mnt->fs_private;
    struct ext2_dinode di;
@@ -2251,37 +2364,42 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -
 -  (void)major;
 -  (void)minor;
-+  uint bno = 0;
++  uint bno = (ushort)(blocks >> 16);
  
    if(type != T_FILE && type != T_DIR)
      return 0;
  
 -  inum = ext2_alloc_inode(fs);
 -  if(inum == 0)
-+  if(ext2_claim_inode(fs, type, inum) < 0)
++  struct ext2_slot slot;
++  if(ext2_check_slot(dp, name, off, &slot) < 0 ||
++     ext2_reserve(fs, slot.path.block, slot.need, blocks, inum, type) < 0)
      return 0;
  
    memset(&di, 0, sizeof(di));
-@@ -842,14 +799,13 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -842,35 +778,22 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
    di.i_links_count = type == T_DIR ? 2 : 1;
  
    if(type == T_DIR){
 -    bno = ext2_alloc_block(fs);
 -    if(bno == 0){
 -      ext2_free_inode(fs, inum);
-+    if(ext2_reserve(fs, &bno, 1, 0) < 0){
-+      ext2_free_inode(fs, inum, type);
-       return 0;
-     }
-     if(ext2_init_dir(fs, inum, dp->inum, bno) < 0){
-       ext2_free_block(fs, bno);
+-      return 0;
+-    }
+-    if(ext2_init_dir(fs, inum, dp->inum, bno) < 0){
+-      ext2_free_block(fs, bno);
 -      ext2_free_inode(fs, inum);
-+      ext2_free_inode(fs, inum, type);
-       return 0;
-     }
+-      return 0;
+-    }
++    ext2_init_dir(fs, inum, dp->inum, bno);
      di.i_size = fs->block_size;
-@@ -860,7 +816,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+     di.i_blocks = fs->block_size / 512;
+     di.i_block[0] = bno;
+   }
+ 
    if(ext2_write_dinode(fs, inum, &di) < 0){
++    for(int i = 0; i < slot.need; i++)
++      ext2_free_block(fs, slot.path.block[i]);
      if(type == T_DIR)
        ext2_free_block(fs, bno);
 -    ext2_free_inode(fs, inum);
@@ -2289,16 +2407,18 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
      return 0;
    }
  
-@@ -868,7 +824,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
-                   type == T_DIR ? EXT2_FT_DIR : EXT2_FT_REG_FILE) < 0){
-     if(type == T_DIR)
-       ext2_free_block(fs, bno);
+-  if(ext2_dir_add(dp, name, inum,
+-                  type == T_DIR ? EXT2_FT_DIR : EXT2_FT_REG_FILE) < 0){
+-    if(type == T_DIR)
+-      ext2_free_block(fs, bno);
 -    ext2_free_inode(fs, inum);
-+    ext2_free_inode(fs, inum, type);
-     return 0;
-   }
+-    return 0;
+-  }
++  ext2_dir_add(dp, name, inum, type == T_DIR ? EXT2_FT_DIR : EXT2_FT_REG_FILE, &slot);
  
-@@ -884,19 +840,13 @@ static int
+   if(type == T_DIR){
+     dp->nlink++;
+@@ -884,19 +807,13 @@ static int
  ext2_unlink(struct inode *dp, char *name)
  {
    struct ext2_fs *fs = (struct ext2_fs*)dp->mnt->fs_private;
@@ -2320,44 +2440,71 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
      iunlockput(ip);
      return -1;
    }
-@@ -930,7 +880,7 @@ ext2_unlink(struct inode *dp, char *name)
+@@ -930,147 +847,84 @@ ext2_unlink(struct inode *dp, char *name)
  static int
  ext2_link(struct inode *ip, struct inode *dp, char *name)
  {
 -  struct inode *old;
-+  struct inode *old = 0;
- 
+-
    if(ip->type != T_FILE || dp->type != T_DIR)
      return -1;
-@@ -945,8 +895,9 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
-   iunlock(ip);
  
+-  ilock(ip);
+-  ip->nlink++;
+-  if(ext2_sync_inode(ip) < 0){
+-    ip->nlink--;
+-    iunlock(ip);
+-    return -1;
+-  }
+-  iunlock(ip);
+-
    ilock(dp);
 -  if((old = ext2_lookup(dp, name)) != 0){
 -    iput(old);
-+  if(!dp->nlink || (old = ext2_lookup(dp, name)) != 0){
-+    if(old)
-+      iput(old);
++  struct ext2_slot slot;
++  uint64 blocks;
++  int off = fs_link_slot(dp, name, &blocks);
++  if(!dp->nlink || off < 0 || ext2_check_slot(dp, name, off, &slot) < 0){
      iunlock(dp);
-     ilock(ip);
-     ip->nlink--;
-@@ -954,6 +905,7 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
-     iunlock(ip);
+-    ilock(ip);
+-    ip->nlink--;
+-    ext2_sync_inode(ip);
+-    iunlock(ip);
      return -1;
    }
-+  fs_dir_changed(dp->dev);
-   if(ext2_dir_add(dp, name, ip->inum, EXT2_FT_REG_FILE) < 0){
+-  if(ext2_dir_add(dp, name, ip->inum, EXT2_FT_REG_FILE) < 0){
++  ilock(ip);
++  struct ext2_fs *fs = dp->mnt->fs_private;
++  if(!ip->nlink || ext2_reserve(fs, slot.path.block, slot.need, blocks, 0, 0) < 0){
++    iunlock(ip);
      iunlock(dp);
-     ilock(ip);
-@@ -967,110 +919,48 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
+-    ilock(ip);
++    return -1;
++  }
++  ip->nlink++;
++  if(ext2_sync_inode(ip) < 0){
+     ip->nlink--;
+-    ext2_sync_inode(ip);
++    for(int i = 0; i < slot.need; i++)
++      ext2_free_block(fs, slot.path.block[i]);
+     iunlock(ip);
++    iunlock(dp);
+     return -1;
+   }
++  iunlock(ip);
++
++  fs_dir_changed(dp->dev);
++  ext2_dir_add(dp, name, ip->inum, EXT2_FT_REG_FILE, &slot);
+   iunlock(dp);
+ 
    return 0;
  }
  
 -static int
 -ext2_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
-+// The caller holds the inode lock for mapping and the subsequent data read.
++// A mapped overwrite must name the existing block and no new tables.
 +int
-+ext2_file_read_block(struct inode *ip, uint off, uint *block)
++ext2_commit_span(struct inode *ip, uint off, uint64 target, char *bytes, uint count)
  {
 -  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
 -  struct dirent xde;
@@ -2411,33 +2558,55 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -      memset(buf, 0, fs->block_size);
 -    } else if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
 -                               buf, fs->block_size) < 0){
--      return -1;
++  if(!target || !count || count > BSIZE - off % BSIZE)
++    return -1;
++  uint index = off / BSIZE;
++  struct ext2_path path = ext2_walk(ip, index);
++  uint old = path.block[0];
++  if(old){
++    struct ext2_fs *fs = ip->mnt->fs_private;
++    if(old != target || old >= fs->sb.s_blocks_count || old >= EXT2SIZE ||
++       block_write_bytes(ip->dev, old * BSIZE + off % BSIZE, (uchar*)bytes, count) != count)
+       return -1;
 -    }
 -    if(either_copyout(user_dst, dst, buf + off % fs->block_size, m) < 0)
--      return -1;
--  }
++    if(off + count <= ip->size)
++      return count;
++  } else {
++    if(path.level < 0)
+       return -1;
++    int need = ext2_missing(&path);
++    int rc = ext2_reserve(ip->mnt->fs_private, path.block, need, target, 0, 0);
++    if(rc < 0)
++      return rc;
++    struct buf *bp = bread(ip->dev, path.block[0]);
++    memset(bp->data, 0, BSIZE);
++    memmove(bp->data + off % BSIZE, bytes, count);
++    bwrite(bp);
++    brelse(bp);
++    ext2_install(ip, &path, need);
+   }
 -
 -  return tot;
-+  struct ext2_fs *fs = ip->mnt->fs_private;
-+  uint bno = ext2_walk(ip, off / fs->block_size).block[0];
-+  if(bno != 0 && (bno >= fs->sb.s_blocks_count || bno >= EXT2SIZE))
-+    return -1;
-+  *block = bno;
-+  return 0;
- }
- 
+-}
+-
 -static int
 -ext2_writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
-+// A mapped overwrite must name the existing block and no new tables.
-+int
-+ext2_commit_span(struct inode *ip, uint off, uint64 target, char *bytes, uint count)
- {
+-{
 -  struct ext2_fs *fs = (struct ext2_fs*)ip->mnt->fs_private;
 -  uchar buf[BSIZE];
 -  uint tot, m, bno;
 -
 -  if(off + n < off)
-+  if(!target || !count || count > BSIZE - off % BSIZE)
++  uint size = ip->size;
++  if(off + count > size)
++    ip->size = off + count;
++  if(ext2_sync_inode(ip) < 0){
++    ip->size = size;
++    if(!old && index < NDIRECT){
++      ip->addrs[index] = 0;
++      ext2_free_block(ip->mnt->fs_private, path.block[0]);
++    }
      return -1;
 -
 -  for(tot = 0; tot < n; tot += m, off += m, src += m){
@@ -2452,17 +2621,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -      return -1;
 -    if(block_write_bytes(fs->dev, ext2_block_offset(fs, bno),
 -                         buf, fs->block_size) < 0)
-+  uint index = off / BSIZE;
-+  struct ext2_path path = ext2_walk(ip, index);
-+  uint old = path.block[0];
-+  if(old){
-+    if(old != target || block_write_bytes(ip->dev, old * BSIZE + off % BSIZE,
-+                                        (uchar*)bytes, count) != count)
-       return -1;
-+  } else {
-+    int rc = ext2_install(ip, &path, target, bytes, off % BSIZE, count);
-+    if(rc < 0)
-+      return rc;
+-      return -1;
    }
 -
 -  if(off > ip->size)
@@ -2480,22 +2639,11 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
 -  st->type = ip->type;
 -  st->nlink = ip->nlink;
 -  st->size = ip->size;
-+  uint size = ip->size;
-+  if(off + count > size)
-+    ip->size = off + count;
-+  if(ext2_sync_inode(ip) < 0){
-+    ip->size = size;
-+    if(!old && index < NDIRECT){
-+      ip->addrs[index] = 0;
-+      ext2_free_block(ip->mnt->fs_private, path.block[0]);
-+    }
-+    return -1;
-+  }
 +  return count;
  }
  
  static void
-@@ -1129,54 +1019,41 @@ ext2_itrunc(struct inode *ip)
+@@ -1129,54 +983,41 @@ ext2_itrunc(struct inode *ip)
    // iput() after the last close of an unlinked file) also releases
    // the inode itself; O_TRUNC on a linked file keeps it.
    if(ip->nlink == 0)
@@ -2569,7 +2717,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
    if(mnt->root == 0){
      memset(&ext2fs, 0, sizeof(ext2fs));
      mnt->fs_private = 0;
-@@ -1194,9 +1071,6 @@ ext2_unmount(struct mount *mnt)
+@@ -1194,9 +1035,6 @@ ext2_unmount(struct mount *mnt)
  }
  
  static struct inode_ops ext2_inode_ops = {
@@ -2580,7 +2728,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8
    .lookup = ext2_lookup,
    .create = ext2_create,
 diff --git a/src/kernel/fat32.c b/src/kernel/fat32.c
-index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe42f7eead 100644
+index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..d2ff8a51be3c57b7744087481113e72ac928075f 100644
 --- a/src/kernel/fat32.c
 +++ b/src/kernel/fat32.c
 @@ -1,4 +1,5 @@
@@ -2689,7 +2837,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
  static void
  fat32_set_cluster(struct fat32_dirent *de, uint clus)
  {
-@@ -181,15 +138,75 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
+@@ -181,15 +138,95 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
    return 0;
  }
  
@@ -2704,27 +2852,46 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 +    panic("FAT orphan record");
 +}
 +
-+// Once the head advances, clearing owns the old head until both FAT
-+// writes finish. A second reboot can repeat the clear without guessing
-+// the successor from an entry which might already have been zeroed.
- static int
--fat32_zero_cluster(struct fat32_fs *fs, uint clus)
++// Each run is contained in one sector of each FAT. Clear the mirror
++// first: while the primary is intact it still describes the whole run.
++static void
++clear_run(struct fat32_fs *fs, uint first, uint count)
++{
++  static uchar zero[512];
++  for(int i = 1; i >= 0; i--)
++    if(block_write_bytes(fs->dev, fat32_fat_offset(fs, i, first), zero, 4*count) != 4*count)
++      panic("FAT orphan clear");
++  if(first < fs->next_free)
++    fs->next_free = first;
++}
++
++static int
 +release_orphan(struct fat32_fs *fs, int slot)
 +{
 +  struct fat_orphans *s = &fs->orphans.state;
 +  while(s->head[slot]){
-+    uint cur = s->head[slot], next;
-+    if(fat32_read_fat(fs, cur, &next) < 0 ||
-+       (!fat32_is_eoc(next) && (next <= 2 || next - 2 >= fs->nclus || next == cur)))
-+      return -1;
++    uint first = s->head[slot], last = first, next;
++    for(;;){
++      if(fat32_read_fat(fs, last, &next) < 0 ||
++         (!fat32_is_eoc(next) && (next <= 2 || next - 2 >= fs->nclus ||
++                                  (next >= first && next <= last))))
++        return -1;
++      if(next != last+1 || next % FAT_PER_SECTOR == 0)
++        break;
++      last = next;
++    }
 +    s->head[slot] = fat32_is_eoc(next) ? 0 : next;
-+    s->clearing = cur;
-+    save_orphans(fs);
-+    fat32_write_fat(fs, cur, 0);
-+    if(cur < fs->next_free)
-+      fs->next_free = cur;
++    // An unreused tombstone and the saved intent already identify a
++    // single terminal run. Otherwise persist the successor and range
++    // before clearing anything. Never infer a successor from zeros.
++    if(s->head[slot] || fs->orphans.copy.removing != slot+1){
++      s->clearing = first;
++      s->entry = last - first;
++      save_orphans(fs);
++    }
++    clear_run(fs, first, last-first+1);
 +  }
-+  s->clearing = 0;
++  s->clearing = s->entry = 0;
 +  save_orphans(fs);
 +  return 0;
 +}
@@ -2752,7 +2919,8 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 +  }
 +}
 +
-+static int
+ static int
+-fat32_zero_cluster(struct fat32_fs *fs, uint clus)
 +fat32_init_cluster(struct fat32_fs *fs, uint clus, char *initial, uint pos, uint count)
  {
    uchar zero[BSIZE];
@@ -2767,7 +2935,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
      if(block_write_bytes(fs->dev, fat32_clus_offset(fs, clus) + off,
                           zero, n) != n)
        return -1;
-@@ -197,8 +214,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
+@@ -197,8 +234,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
    return 0;
  }
  
@@ -2778,7 +2946,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
  {
    uint clus, val, start;
  
-@@ -206,7 +223,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
+@@ -206,7 +243,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
  
    // Next-free hint: continue where the last allocation stopped
    // instead of rescanning the FAT from cluster 2 every time.
@@ -2787,7 +2955,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
    if(start < 2 || start > fs->nclus + 1)
      start = 2;
    clus = start;
-@@ -215,13 +232,20 @@ fat32_alloc_cluster(struct fat32_fs *fs)
+@@ -215,13 +252,20 @@ fat32_alloc_cluster(struct fat32_fs *fs)
        releasesleep(&fs->lock);
        return 0;
      }
@@ -2809,7 +2977,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
          releasesleep(&fs->lock);
          return 0;
        }
-@@ -264,11 +288,22 @@ static void
+@@ -264,11 +308,22 @@ static void
  fat32_free_chain(struct fat32_fs *fs, uint first)
  {
    acquiresleep(&fs->lock);
@@ -2832,7 +3000,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
    }
    releasesleep(&fs->lock);
  }
-@@ -297,13 +332,16 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
+@@ -297,13 +352,16 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
      if(fat32_is_eoc(next)){
        if(!alloc)
          return 0;
@@ -2850,7 +3018,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
      }
      clus = next;
      cur++;
-@@ -314,80 +352,6 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
+@@ -314,80 +372,6 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
    return clus;
  }
  
@@ -2931,15 +3099,33 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
  static void
  fat32_fill_inode(struct inode *ip, struct mount *mnt, struct fat32_dirent *de,
                   uint entry_off)
-@@ -511,12 +475,91 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
-   return -1;
+@@ -512,70 +496,173 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
  }
  
-+static int
+ static int
+-fat32_find_free_entry(struct inode *dp, uint *entry_off)
 +fat32_remove_entry(struct fat32_fs *fs, uint entry_off)
-+{
-+  struct fat32_dirent de;
-+
+ {
+-  struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
+   struct fat32_dirent de;
+-  uint clus, next, pos, off, newclus;
+ 
+-  clus = dp->addrs[0];
+-  while(clus >= 2){
+-    for(pos = 0; pos < fs->cluster_size; pos += sizeof(de)){
+-      off = fat32_clus_offset(fs, clus) + pos;
+-      if(fat32_read_entry(fs, off, &de) < 0)
+-        return -1;
+-      if(de.name[0] == 0x00 || de.name[0] == 0xe5){
+-        *entry_off = off;
+-        return 0;
+-      }
+-    }
+-    if(fat32_read_fat(fs, clus, &next) < 0)
+-      return -1;
+-    if(fat32_is_eoc(next))
+-      break;
+-    clus = next;
 +  if(!entry_off || fat32_read_entry(fs, entry_off, &de) < 0)
 +    return -1;
 +  de.name[0] = 0xe5;
@@ -2947,8 +3133,9 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 +}
 +
 +// Register the first cluster before deleting the directory entry.
-+// On a cut in between, the still-live entry cancels the intent. After
-+// commit the old slot can be reused and must never be consulted again.
++// On a cut in between, the still-live entry cancels the intent. Until
++// slot reuse, the tombstone itself confirms the deletion. The next
++// record write folds in that confirmation (copy is the durable state).
 +static int
 +detach_orphan(struct fat32_fs *fs, uint off, uint head)
 +{
@@ -2968,34 +3155,44 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 +    if(result < 0)
 +      s->head[i] = 0;
 +    s->removing = s->entry = 0;
-+    save_orphans(fs);
++    if(result < 0)
++      save_orphans(fs);
 +    break;
-+  }
+   }
 +  releasesleep(&fs->lock);
 +  return result;
 +}
-+
+ 
+-  newclus = fat32_alloc_cluster(fs);
+-  if(newclus == 0)
+-    return -1;
+-  if(fat32_write_fat(fs, clus, newclus) < 0){
+-    fat32_write_fat(fs, newclus, 0);
 +static int
 +recover_orphans(struct fat32_fs *fs)
 +{
 +  struct fat_orphan_disk *disk = &fs->orphans;
 +  if(block_read_bytes(fs->dev, FAT_ORPHAN_BLOCK*BSIZE, (uchar*)disk, sizeof(*disk)) != sizeof(*disk) ||
 +     !fat_orphans_valid(disk, fs->nclus))
-+    return -1;
+     return -1;
 +  struct fat_orphans *s = &disk->state;
 +  if(s->removing){
 +    struct fat32_dirent de;
 +    uint *head = &s->head[s->removing-1];
 +    if(fat32_read_entry(fs, s->entry, &de) < 0 || fat32_first_cluster(&de) != *head)
 +      return -1;
-+    if(de.name[0] != 0xe5)
++    uint value;
++    if(fat32_read_fat(fs, *head, &value) < 0)
++      return -1;
++    // svcfs accepts a zero head only after both copies were cleared.
++    if(de.name[0] != 0xe5 || !value)
 +      *head = 0;
 +    s->removing = s->entry = 0;
 +    save_orphans(fs);
 +  }
 +  if(s->clearing){
-+    fat32_write_fat(fs, s->clearing, 0);
-+    s->clearing = 0;
++    clear_run(fs, s->clearing, s->entry+1);
++    s->clearing = s->entry = 0;
 +    save_orphans(fs);
 +  }
 +  for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
@@ -3009,59 +3206,25 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 +      s->loose[i] = 0;
 +      save_orphans(fs);
 +    }
-+  }
-+  return 0;
-+}
-+
- static int
- fat32_find_free_entry(struct inode *dp, uint *entry_off)
- {
-   struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
-   struct fat32_dirent de;
-   uint clus, next, pos, off, newclus;
-+  uint fragments[20], used = 0;
- 
-   clus = dp->addrs[0];
-   while(clus >= 2){
-@@ -525,9 +568,20 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
-       if(fat32_read_entry(fs, off, &de) < 0)
-         return -1;
-       if(de.name[0] == 0x00 || de.name[0] == 0xe5){
--        *entry_off = off;
-+        // A matching 8.3 checksum could resurrect a deleted long name.
-+        // Only this run, immediately preceding a free slot, is orphaned.
-+        for(uint i = 0; i < used; i++)
-+          if(fat32_remove_entry(fs, fragments[i]) < 0)
-+            return -1;
-+        *entry_off = used ? fragments[0] : off;
-         return 0;
-       }
-+      if((de.attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN){
-+        if(used == 20)
-+          return -1;
-+        fragments[used++] = off;
-+      } else
-+        used = 0;
-     }
-     if(fat32_read_fat(fs, clus, &next) < 0)
-       return -1;
-@@ -536,7 +590,7 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
-     clus = next;
    }
- 
--  newclus = fat32_alloc_cluster(fs);
-+  newclus = fat32_claim_cluster(fs, 0, 0, 0, 0, NOT_TRACKED);
-   if(newclus == 0)
-     return -1;
-   if(fat32_write_fat(fs, clus, newclus) < 0){
-@@ -547,19 +601,6 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+-  *entry_off = fat32_clus_offset(fs, newclus);
    return 0;
  }
  
 -static void
 -fat32_remove_entry(struct fat32_fs *fs, uint entry_off)
--{
--  struct fat32_dirent de;
++// A service-selected hole may follow dangling LFN entries. Validate the
++// entire prefix up to that hole before changing either FAT. Never accept
++// space beyond a directory terminator or a live short/long-name entry.
++struct fat32_slot {
++  uint off, tail, used, fragments[20];
++};
++
++static int
++fat32_check_slot(struct inode *dp, uint wanted, struct fat32_slot *slot)
+ {
++  struct fat32_fs *fs = dp->mnt->fs_private;
+   struct fat32_dirent de;
 -
 -  if(entry_off == 0)
 -    return;
@@ -3069,12 +3232,91 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 -    return;
 -  de.name[0] = 0xe5;
 -  fat32_write_entry(fs, entry_off, &de);
--}
--
++  if(wanted % sizeof(de) || wanted / fs->cluster_size >= fs->nclus)
++    return -1;
++  uint logical = 0, clus = dp->addrs[0];
++  while(clus >= 2 && clus - 2 < fs->nclus){
++    for(uint pos = 0; pos < fs->cluster_size; pos += sizeof(de), logical += sizeof(de)){
++      uint off = fat32_clus_offset(fs, clus) + pos;
++      if(fat32_read_entry(fs, off, &de) < 0)
++        return -1;
++      if(logical == wanted){
++        if(de.name[0] && de.name[0] != 0xe5)
++          return -1;
++        slot->off = off;
++        return 0;
++      }
++      if(!de.name[0])
++        return -1;
++      if(de.name[0] != 0xe5 && (de.attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN){
++        if(slot->used == 20)
++          return -1;
++        slot->fragments[slot->used++] = off;
++      } else
++        slot->used = 0;
++    }
++    uint next;
++    if(fat32_read_fat(fs, clus, &next) < 0)
++      return -1;
++    if(fat32_is_eoc(next)){
++      slot->tail = clus;
++      return logical == wanted ? 0 : -1;
++    }
++    clus = next;
++  }
++  return -1;
+ }
+ 
  static int
- fat32_add_entry(struct inode *dp, uchar name83[11], uchar attr,
-                 uint clus, uint size, uint *entry_off)
-@@ -594,64 +635,52 @@ fat32_sync_inode(struct inode *ip)
+-fat32_add_entry(struct inode *dp, uchar name83[11], uchar attr,
+-                uint clus, uint size, uint *entry_off)
++fat32_put_name(struct fat32_fs *fs, uint off, uchar name83[11], uchar attr, uint clus)
+ {
+-  struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
+   struct fat32_dirent de;
+-
+-  if(fat32_find_free_entry(dp, entry_off) < 0)
+-    return -1;
+-
+   memset(&de, 0, sizeof(de));
+   memmove(de.name, name83, 11);
+   de.attr = attr;
+   fat32_set_cluster(&de, clus);
+-  de.size = size;
+-  return fat32_write_entry(fs, *entry_off, &de);
++  return fat32_write_entry(fs, off, &de);
++}
++
++static int
++fat32_add_entry(struct fat32_fs *fs, struct fat32_slot *slot, uchar name83[11],
++                uchar attr, uint clus, uint extent)
++{
++  if(slot->tail){
++    if(fat32_claim_cluster(fs, extent, 0, 0, 0, NOT_TRACKED) != extent)
++      return -1;
++    if(fat32_write_fat(fs, slot->tail, extent) < 0){
++      fat32_write_fat(fs, extent, 0);
++      return -1;
++    }
++    slot->off = fat32_clus_offset(fs, extent);
++  }
++
++  // Only a run immediately preceding this hole is orphaned.
++  for(uint i = 0; i < slot->used; i++)
++    if(fat32_remove_entry(fs, slot->fragments[i]) < 0)
++      return -1;
++  // Do not overwrite the only durable evidence of an open deletion.
++  if(fs->tracked){
++    acquiresleep(&fs->lock);
++    if(fs->orphans.copy.removing && fs->orphans.copy.entry == slot->off)
++      save_orphans(fs);
++    releasesleep(&fs->lock);
++  }
++  return fat32_put_name(fs, slot->off, name83, attr, clus);
+ }
+ 
+ static int
+@@ -594,64 +681,52 @@ fat32_sync_inode(struct inode *ip)
  }
  
  static int
@@ -3089,27 +3331,13 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 -    return -1;
 -
 -  if(block_read_bytes(mnt->dev, 0, boot, sizeof(boot)) < 0)
-+  if(fat32fs.used || block_read_bytes(mnt->dev, 0, boot, sizeof(boot)) < 0)
-     return -1;
- 
+-    return -1;
+-
 -  if(boot[BPB_BOOTSIG] != FAT32_SIG0 || boot[BPB_BOOTSIG+1] != FAT32_SIG1)
-+  // The service checked format and root chain. Rebind all writable
-+  // ranges to this BPB and do the products in 64 bits before narrowing.
-+  uint reserved = fat32_get16(boot + BPB_RSVDSECCNT);
-+  uint copies = boot[BPB_NUMFATS], sectors = fat32_get32(boot + BPB_FATSZ32);
-+  uint total = fat32_get32(boot + BPB_TOTSEC32);
-+  if(fat32_get16(boot + 510) != 0xaa55 || fat32_get16(boot + BPB_BYTSPERSEC) != 512 ||
-+     plan->stride != boot[BPB_SECPERCLUS] || !plan->stride ||
-+     !reserved || !copies || !sectors ||
-+     plan->start != reserved + (uint64)copies * sectors ||
-+     plan->start >= total || total > FAT32_BLOCKS * (BSIZE / 512))
-     return -1;
+-    return -1;
 -  if(!fat32_check_type(boot))
-+  uint clusters = (total - plan->start) / plan->stride;
-+  if(plan->root != fat32_get32(boot + BPB_ROOTCLUS) || plan->root < 2 ||
-+     plan->root - 2 >= clusters || (uint64)sectors * 512 < (clusters + 2) * 4)
-     return -1;
- 
+-    return -1;
+-
 -  fat32fs.bytes_per_sec = fat32_get16(boot + BPB_BYTSPERSEC);
 -  fat32fs.sec_per_clus = boot[BPB_SECPERCLUS];
 -  fat32fs.rsvd_sec = fat32_get16(boot + BPB_RSVDSECCNT);
@@ -3125,30 +3353,44 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 -  if(fat32fs.bytes_per_sec != 512)
 -    return -1;
 -  if(!fat32_is_power2(fat32fs.sec_per_clus))
-+  int tracked = fat_tracks_orphans(boot);
-+  if(tracked && (plan->root != 2 || plan->stride != 1 || reserved != 32 ||
-+                 copies != 2 || sectors != 1024 || total != FAT32_BLOCKS * 2))
-     return -1;
+-    return -1;
 -  if(fat32fs.rsvd_sec == 0 || fat32fs.num_fats == 0 ||
 -     fat32fs.fat_sz == 0 || fat32fs.total_sec == 0 ||
 -     fat32fs.root_clus < FAT32_ROOT_INO)
 -    return -1;
 -  if(root_entries != 0 || total16 != 0 || fat16 != 0)
--    return -1;
--
++  if(fat32fs.used || block_read_bytes(mnt->dev, 0, boot, sizeof(boot)) < 0)
+     return -1;
+ 
 -  fat32fs.data_start_sec = fat32fs.rsvd_sec + fat32fs.num_fats * fat32fs.fat_sz;
 -  if(fat32fs.total_sec <= fat32fs.data_start_sec)
--    return -1;
++  // The service checked format and root chain. Rebind all writable
++  // ranges to this BPB and do the products in 64 bits before narrowing.
++  uint reserved = fat32_get16(boot + BPB_RSVDSECCNT);
++  uint copies = boot[BPB_NUMFATS], sectors = fat32_get32(boot + BPB_FATSZ32);
++  uint total = fat32_get32(boot + BPB_TOTSEC32);
++  if(fat32_get16(boot + 510) != 0xaa55 || fat32_get16(boot + BPB_BYTSPERSEC) != 512 ||
++     plan->stride != boot[BPB_SECPERCLUS] || !plan->stride ||
++     !reserved || !copies || !sectors ||
++     plan->start != reserved + (uint64)copies * sectors ||
++     plan->start >= total || total > FAT32_BLOCKS * (BSIZE / 512))
+     return -1;
 -  fat32fs.data_sec = fat32fs.total_sec - fat32fs.data_start_sec;
 -  fat32fs.cluster_size = fat32fs.bytes_per_sec * fat32fs.sec_per_clus;
 -  fat32fs.nclus = fat32fs.data_sec / fat32fs.sec_per_clus;
 -  if(fat32fs.cluster_size == 0 || fat32fs.nclus == 0)
--    return -1;
--
++  uint clusters = (total - plan->start) / plan->stride;
++  if(plan->root != fat32_get32(boot + BPB_ROOTCLUS) || plan->root < 2 ||
++     plan->root - 2 >= clusters || (uint64)sectors * 512 < (clusters + 2) * 4)
+     return -1;
+ 
 -  fat_bytes = fat32fs.fat_sz * fat32fs.bytes_per_sec;
 -  needed = (fat32fs.nclus + 2) * 4;
 -  if(fat_bytes < needed)
--    return -1;
++  int tracked = fat_tracks_orphans(boot);
++  if(tracked && (plan->root != 2 || plan->stride != 1 || reserved != 32 ||
++                 copies != 2 || sectors != 1024 || total != FAT32_BLOCKS * 2))
+     return -1;
 -
 +  fat32fs.tracked = tracked;
 +  fat32fs.bytes_per_sec = 512;
@@ -3173,7 +3415,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
    mnt->fs_private = &fat32fs;
    mnt->root = fat32_root_inode(mnt);
    if(mnt->root == 0){
-@@ -670,137 +699,6 @@ fat32_unmount(struct mount *mnt)
+@@ -670,137 +745,6 @@ fat32_unmount(struct mount *mnt)
    mnt->fs_private = 0;
  }
  
@@ -3311,16 +3553,16 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
  // Long-name fallback of fat32_lookup: scan the directory for an LFN
  // chain whose assembled name matches the query.
  static struct inode*
-@@ -846,125 +744,70 @@ fat32_lookup_lfn(struct inode *dp, char *name)
+@@ -846,125 +790,48 @@ fat32_lookup_lfn(struct inode *dp, char *name)
    return 0;
  }
  
 -static int
 -fat32_readi(struct inode *ip, int user_dst, uint64 dst, uint off, uint n)
-+// Map one span under the inode lock. A FAT cluster may start halfway
-+// through a cache block, and adjacent clusters need not be contiguous.
++// Keep the new cluster private while its contents are initialized. The
++// inode is locked. A stale proposal must not overwrite an unrelated file.
 +int
-+fat32_file_read_span(struct inode *ip, uint off, uint *block, uint *start, uint *count)
++fat32_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint count)
  {
 -  struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
 -  struct dirent xde;
@@ -3392,46 +3634,37 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 -                               fat32_clus_offset(fs, clus) + off % fs->cluster_size,
 -                               buf, m) != m){
 +  struct fat32_fs *fs = ip->mnt->fs_private;
-+  uint clus = fat32_cluster_at(ip, off / fs->cluster_size, 0);
++  uint index = off / fs->cluster_size;
 +  uint within = off % fs->cluster_size;
-+  uint64 disk = 0;
-+  if(clus){
-+    if(clus < 2 || clus - 2 >= fs->nclus)
++  if(!count || count > 512 - off % 512 || index >= fs->nclus ||
++     target < 2 || target - 2 >= fs->nclus)
++    return -1;
++  uint old = fat32_cluster_at(ip, index, 0);
++  if(old){
++    if(old != target || block_write_bytes(ip->dev, fat32_clus_offset(fs, old) + within,
++                                         (uchar*)bytes, count) != count)
        return -1;
 -    }
 -    if(either_copyout(user_dst, dst, (char*)buf, m) < 0)
-+    disk = ((uint64)fs->data_start_sec + (uint64)(clus - 2) * fs->sec_per_clus) *
-+           fs->bytes_per_sec + within;
-+    if(disk >= (uint64)FAT32_BLOCKS * BSIZE)
++    if(off + count <= ip->size)
++      return count;
++  } else {
++    if(!index)
        return -1;
-   }
+-  }
 -
 -  return want;
-+  *block = disk / BSIZE;
-+  *start = disk % BSIZE;
-+  *count = fat32_min(*count, fs->cluster_size - within);
-+  *count = fat32_min(*count, BSIZE - *start);
-+  return 0;
- }
- 
+-}
+-
 -static int
 -fat32_writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
-+// Keep the new cluster private while its contents are initialized. The
-+// inode is locked. A stale proposal must not overwrite an unrelated file.
-+int
-+fat32_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint count)
- {
+-{
 -  struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
 -  uchar buf[BSIZE];
 -  uint tot, m, clus;
 -
 -  if(ip->type != T_FILE || off + n < off)
-+  struct fat32_fs *fs = ip->mnt->fs_private;
-+  uint index = off / fs->cluster_size;
-+  uint within = off % fs->cluster_size;
-+  if(!count || count > 512 - off % 512 || index >= fs->nclus ||
-+     target < 2 || target - 2 >= fs->nclus)
-     return -1;
+-    return -1;
 -
 -  for(tot = 0; tot < n; tot += m, off += m, src += m){
 -    clus = fat32_cluster_at(ip, off / fs->cluster_size, 1);
@@ -3440,30 +3673,22 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 -    m = fat32_min(n - tot, fs->cluster_size - off % fs->cluster_size);
 -    m = fat32_min(m, BSIZE);
 -    if(either_copyin((char*)buf, user_src, src, m) < 0)
-+  uint old = fat32_cluster_at(ip, index, 0);
-+  if(old){
-+    if(old != target || block_write_bytes(ip->dev, fat32_clus_offset(fs, old) + within,
-+                                         (uchar*)bytes, count) != count)
-+      return -1;
-+  } else {
-+    if(!index)
-       return -1;
--    if(block_write_bytes(fs->dev,
--                         fat32_clus_offset(fs, clus) + off % fs->cluster_size,
--                         buf, m) != m)
 +    int role = ip->nlink ? NOT_TRACKED : TARGET;
 +    int claimed = fat32_claim_cluster(fs, target, bytes, within, count, role);
 +    if(claimed == FS_RESELECT)
 +      return FS_RESELECT;
 +    if(claimed != target)
        return -1;
+-    if(block_write_bytes(fs->dev,
+-                         fat32_clus_offset(fs, clus) + off % fs->cluster_size,
+-                         buf, m) != m)
 +    // An alias may still point beyond a truncate. Preserve the backend's
 +    // zero-filled intermediate clusters before linking the chosen extent.
 +    uint prev = fat32_cluster_at(ip, index - 1, 1), next;
 +    if(!prev || fat32_read_fat(fs, prev, &next) < 0 || !fat32_is_eoc(next) ||
 +       fat32_write_fat(fs, prev, target) < 0){
 +      fat32_free_chain(fs, target);
-+      return -1;
+       return -1;
 +    }
 +    finish_orphan(fs, role);
 +    ip->addrs[2] = index;
@@ -3490,7 +3715,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
  }
  
  static void
-@@ -972,6 +815,8 @@ fat32_itrunc(struct inode *ip)
+@@ -972,6 +839,8 @@ fat32_itrunc(struct inode *ip)
  {
    struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
  
@@ -3499,7 +3724,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
    if(ip->nlink == 0){
      // Called from iput() after the last close of an unlinked file
      // or empty directory: the directory entry is already gone, so
-@@ -990,13 +835,29 @@ fat32_itrunc(struct inode *ip)
+@@ -990,13 +859,29 @@ fat32_itrunc(struct inode *ip)
    acquiresleep(&fs->lock);
    fat32_free_after(fs, ip->addrs[0]);
    releasesleep(&fs->lock);
@@ -3530,23 +3755,23 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
  static struct inode*
  fat32_lookup(struct inode *dp, char *name)
  {
-@@ -1022,27 +883,22 @@ fat32_lookup(struct inode *dp, char *name)
+@@ -1022,55 +907,50 @@ fat32_lookup(struct inode *dp, char *name)
  }
  
  static struct inode*
 -fat32_create(struct inode *dp, char *name, short type, short major, short minor)
-+fat32_create(struct inode *dp, char *name, short type, uint clus)
++fat32_create(struct inode *dp, char *name, short type, uint clus, uint off, uint64 extent)
  {
    struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
    struct fat32_dirent de;
-   struct inode tmp;
+-  struct inode tmp;
++  struct fat32_slot slot = {0};
    uchar name83[11], dot[11], dotdot[11];
    uchar attr;
 -  uint clus, entry_off, dot_off;
 -
 -  (void)major;
 -  (void)minor;
-+  uint entry_off, dot_off;
  
    if(type != T_FILE && type != T_DIR)
      return 0;
@@ -3557,34 +3782,62 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
  
 -  clus = fat32_alloc_cluster(fs);
 -  if(clus == 0)
-+  if(clus < 2 || clus - 2 >= fs->nclus ||
-+     fat32_claim_cluster(fs, clus, 0, 0, 0, NOT_TRACKED) != clus)
++  if(clus < 2 || clus - 2 >= fs->nclus || fat32_check_slot(dp, off, &slot) < 0 ||
++     (slot.tail != 0) != (extent != 0))
++    return 0;
++  // fs_creation excludes other creates and the I/O gate excludes data
++  // growth. Check both candidates before zeroing either free cluster.
++  if(extent){
++    uint val;
++    if(extent == clus || extent < 2 || extent - 2 >= fs->nclus ||
++       fat32_read_fat(fs, extent, &val) < 0 || val)
++      return 0;
++  }
++  if(fat32_claim_cluster(fs, clus, 0, 0, 0, NOT_TRACKED) != clus)
      return 0;
  
    attr = type == T_DIR ? FAT32_ATTR_DIR : FAT32_ATTR_ARCH;
-@@ -1063,14 +919,14 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+-  if(fat32_add_entry(dp, name83, attr, clus, 0, &entry_off) < 0){
++  if(fat32_add_entry(fs, &slot, name83, attr, clus, extent) < 0){
+     fat32_write_fat(fs, clus, 0);
+     return 0;
+   }
+ 
+   if(type == T_DIR){
+-    memset(&tmp, 0, sizeof(tmp));
+-    tmp.mnt = dp->mnt;
+-    tmp.type = T_DIR;
+-    tmp.addrs[0] = clus;
+-
++    uint start = fat32_clus_offset(fs, clus);
+     memset(dot, ' ', sizeof(dot));
+     memset(dotdot, ' ', sizeof(dotdot));
+     dot[0] = '.';
      dotdot[0] = '.';
      dotdot[1] = '.';
-     if(fat32_add_entry(&tmp, dot, FAT32_ATTR_DIR, clus, 0, &dot_off) < 0){
+-    if(fat32_add_entry(&tmp, dot, FAT32_ATTR_DIR, clus, 0, &dot_off) < 0){
 -      fat32_remove_entry(fs, entry_off);
 -      fat32_write_fat(fs, clus, 0);
-+      if(fat32_remove_entry(fs, entry_off) == 0)
-+        fat32_write_fat(fs, clus, 0);
-       return 0;
-     }
-     if(fat32_add_entry(&tmp, dotdot, FAT32_ATTR_DIR, dp->addrs[0], 0,
-                        &dot_off) < 0){
+-      return 0;
+-    }
+-    if(fat32_add_entry(&tmp, dotdot, FAT32_ATTR_DIR, dp->addrs[0], 0,
+-                       &dot_off) < 0){
 -      fat32_remove_entry(fs, entry_off);
 -      fat32_write_fat(fs, clus, 0);
-+      if(fat32_remove_entry(fs, entry_off) == 0)
++    if(fat32_put_name(fs, start, dot, FAT32_ATTR_DIR, clus) < 0 ||
++       fat32_put_name(fs, start + sizeof(de), dotdot, FAT32_ATTR_DIR, dp->addrs[0]) < 0){
++      if(fat32_remove_entry(fs, slot.off) == 0)
 +        fat32_write_fat(fs, clus, 0);
        return 0;
      }
    }
-@@ -1083,35 +939,6 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
-   return fat32_iget(dp->mnt, &de, entry_off);
- }
- 
+@@ -1080,36 +960,7 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+   de.attr = attr;
+   fat32_set_cluster(&de, clus);
+   de.size = 0;
+-  return fat32_iget(dp->mnt, &de, entry_off);
+-}
+-
 -static int
 -fat32_is_dir_empty(struct inode *ip)
 -{
@@ -3612,12 +3865,11 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
 -  }
 -
 -  return 1;
--}
--
++  return fat32_iget(dp->mnt, &de, slot.off);
+ }
+ 
  static int
- fat32_unlink(struct inode *dp, char *name)
- {
-@@ -1123,7 +950,16 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1123,7 +974,16 @@ fat32_unlink(struct inode *dp, char *name)
  
    if(fat32_name83(name, name83) < 0)
      return -1;
@@ -3635,7 +3887,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
      return -1;
  
    ip = fat32_iget(dp->mnt, &de, entry_off);
-@@ -1131,7 +967,7 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1131,7 +991,7 @@ fat32_unlink(struct inode *dp, char *name)
      return -1;
  
    ilock(ip);
@@ -3644,7 +3896,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
      iunlockput(ip);
      return -1;
    }
-@@ -1142,10 +978,15 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1142,10 +1002,15 @@ fat32_unlink(struct inode *dp, char *name)
      return -1;
    }
  
@@ -3663,7 +3915,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..08ac6d2be402b362098738b0825f99fe
    ip->nlink = 0;
    iunlockput(ip);
    return 0;
-@@ -1161,9 +1002,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
+@@ -1161,9 +1026,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
  }
  
  static struct inode_ops fat32_inode_ops = {
@@ -3910,10 +4162,10 @@ index 0000000000000000000000000000000000000000..d34790bd56527fe00913f046184a82f1
 +#endif
 diff --git a/src/kernel/fatorphan.h b/src/kernel/fatorphan.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..26d3b1250d90c57a51383f4e4d4f072e71e98065
+index 0000000000000000000000000000000000000000..0e0373816600d21b95c42b614e908c8a592a1148
 --- /dev/null
 +++ b/src/kernel/fatorphan.h
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,74 @@
 +// SPDX-License-Identifier: BSD-2-Clause
 +#ifndef XV6_FAT_ORPHAN_H
 +#define XV6_FAT_ORPHAN_H
@@ -3924,13 +4176,14 @@ index 0000000000000000000000000000000000000000..26d3b1250d90c57a51383f4e4d4f072e
 +#define FAT_ORPHAN_OEM "P7XV6O01"
 +#define FAT_ORPHAN_BLOCK 15
 +#define FAT_ORPHAN_SLOTS 50
++#define FAT_PER_SECTOR (512 / 4)
 +_Static_assert(NINODE <= FAT_ORPHAN_SLOTS, "one record per open inode");
 +
 +struct fat_orphans {
 +  unsigned int head[FAT_ORPHAN_SLOTS];
 +  unsigned int removing;  // one-based slot, until the name is durably removed
-+  unsigned int entry;     // byte offset used only while removing is nonzero
-+  unsigned int clearing;  // the head has advanced, clear both copies of this cluster
++  unsigned int entry;     // directory byte offset when removing, extra entries when clearing
++  unsigned int clearing;  // first cluster of a same-sector run, old records have zero extra
 +  unsigned int loose[2];  // unlinked write target and optional gap filler
 +};
 +
@@ -3961,7 +4214,9 @@ index 0000000000000000000000000000000000000000..26d3b1250d90c57a51383f4e4d4f072e
 +      return 0;
 +  if((s->removing && (s->clearing || s->loose[0] || s->loose[1])) ||
 +     (s->loose[1] && (!s->loose[0] || s->loose[0] == s->loose[1])) ||
-+     s->removing > FAT_ORPHAN_SLOTS || (!s->removing && s->entry) ||
++     s->removing > FAT_ORPHAN_SLOTS || (!s->removing && !s->clearing && s->entry) ||
++     (s->clearing && (s->entry >= FAT_PER_SECTOR - s->clearing % FAT_PER_SECTOR ||
++                      s->clearing + s->entry > clusters + 1)) ||
 +     (s->removing && (!s->head[s->removing-1] || s->entry % 32 ||
 +                      s->entry < 2080*512 || s->entry >= (2080+clusters)*512)))
 +    return 0;
@@ -3969,7 +4224,8 @@ index 0000000000000000000000000000000000000000..26d3b1250d90c57a51383f4e4d4f072e
 +    unsigned int head = s->head[i];
 +    if(!head)
 +      continue;
-+    if(head <= 2 || head - 2 >= clusters || head == s->clearing)
++    if(head <= 2 || head - 2 >= clusters ||
++       (s->clearing && head - s->clearing <= s->entry))
 +      return 0;
 +    for(int j = 0; j < i; j++)
 +      if(s->head[j] == head)
@@ -3985,7 +4241,7 @@ index 0000000000000000000000000000000000000000..26d3b1250d90c57a51383f4e4d4f072e
 +
 +#endif
 diff --git a/src/kernel/file.c b/src/kernel/file.c
-index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..3210f78773ade04c1253ebba9652b2d16269c6b8 100644
+index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..f58d5fd2347c26cf494804e24f5dd697d2e15fc0 100644
 --- a/src/kernel/file.c
 +++ b/src/kernel/file.c
 @@ -1,3 +1,4 @@
@@ -4239,13 +4495,12 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..3210f78773ade04c1253ebba9652b2d1
    } else {
      panic("fileread");
    }
-@@ -129,52 +307,110 @@ fileread(struct file *f, uint64 addr, int n)
+@@ -129,52 +307,95 @@ fileread(struct file *f, uint64 addr, int n)
    return r;
  }
  
-+// One write ticket covers every piece of one syscall. Keep a mapped
-+// overwrite pinned across IPC, but release the inode before asking svcfs
-+// for an operation that takes its own transaction and inode lock.
++// A ticket covers one syscall. Send logical spans only. The service
++// needs the inode lock to validate and commit its selected mapping.
 +static int
 +write_chunk(struct file *f, uint64 addr, uint n)
 +{
@@ -4267,22 +4522,8 @@ index 5023cf8d0313f681058d6fe8c682ec3b1857d8d0..3210f78773ade04c1253ebba9652b2d1
 +    return fs_write_request(f, addr, n);
 +  }
 +
-+  if(f->off < ip->size && n <= ip->size - f->off){
-+    uint block = 0, start = f->off % BSIZE, span = n;
-+    int rc = ip->fstype == FS_EXT2 ? ext2_file_read_block(ip, f->off, &block) :
-+             fat32_file_read_span(ip, f->off, &block, &start, &span);
-+    if(rc < 0 || span != n){
-+      iunlock(ip);
-+      return -1;
-+    }
-+    if(block){
-+      rc = fs_mapped_overwrite(f, addr, n, block, start);
-+      iunlock(ip);
-+      return rc;
-+    }
-+  }
 +  iunlock(ip);
-+  return fs_grow_file(f, addr, n);
++  return fs_write_span(f, addr, n);
 +}
 +
  // Write to file f.
@@ -4412,7 +4653,7 @@ index 7722a538865a57cc4067ec77fc9f45144704f136..adbfdf7f6898d4b9c37d313b498ffa51
  #define minor(dev)  ((dev) & 0xFFFF)
  #define	mkdev(m,n)  ((uint)((m)<<16| (n)))
 diff --git a/src/kernel/fs.c b/src/kernel/fs.c
-index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a198f9eb1 100644
+index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..d24878fc057c089c15f1da6e5a62f2bfa0e8e3e0 100644
 --- a/src/kernel/fs.c
 +++ b/src/kernel/fs.c
 @@ -1,3 +1,4 @@
@@ -4420,16 +4661,17 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
  // File system implementation.  Five layers:
  //   + Blocks: allocator for raw disk blocks.
  //   + Log: crash recovery for multi-step updates.
-@@ -20,6 +21,8 @@
+@@ -20,6 +21,9 @@
  #include "fs.h"
  #include "buf.h"
  #include "file.h"
 +#include "ipc.h"
 +#include "svc.h"
++#include "svcproxy.h"
  
  #define min(a, b) ((a) < (b) ? (a) : (b))
  // there should be one superblock per disk device, but we run with
-@@ -44,6 +47,7 @@ fsinit(int dev) {
+@@ -44,6 +48,7 @@ fsinit(int dev) {
    if(sb.magic != FSMAGIC)
      panic("invalid file system");
    initlog(dev, &sb);
@@ -4437,7 +4679,41 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
    ireclaim(dev);
  }
  
-@@ -191,31 +195,24 @@ iinit()
+@@ -61,33 +66,6 @@ bzero(int dev, int bno)
+ 
+ // Blocks.
+ 
+-// Allocate a zeroed disk block.
+-// returns 0 if out of disk space.
+-static uint
+-balloc(uint dev)
+-{
+-  int b, bi, m;
+-  struct buf *bp;
+-
+-  bp = 0;
+-  for(b = 0; b < sb.size; b += BPB){
+-    bp = bread(dev, BBLOCK(b, sb));
+-    for(bi = 0; bi < BPB && b + bi < sb.size; bi++){
+-      m = 1 << (bi % 8);
+-      if((bp->data[bi/8] & m) == 0){  // Is block free?
+-        bp->data[bi/8] |= m;  // Mark block in use.
+-        log_write(bp);
+-        brelse(bp);
+-        bzero(dev, b + bi);
+-        return b + bi;
+-      }
+-    }
+-    brelse(bp);
+-  }
+-  printf("balloc: out of blocks\n");
+-  return 0;
+-}
+-
+ // Free a disk block.
+ static void
+ bfree(int dev, uint b)
+@@ -191,31 +169,26 @@ iinit()
    }
  }
  
@@ -4449,7 +4725,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
 +// bit and must still be zero under the buffer lock.
  struct inode*
 -ialloc(uint dev, short type)
-+ialloc(uint dev, short type, uint inum)
++ialloc(struct inode *dp, short type, uint inum, uint off, uint64 blocks)
  {
 -  int inum;
 -  struct buf *bp;
@@ -4465,11 +4741,12 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
 -      brelse(bp);
 -      return iget(dev, inum);
 -    }
++  uint dev = dp->dev;
 +  if(inum <= ROOTINO || inum >= sb.ninodes)
 +    return 0;
 +  struct buf *bp = bread(dev, IBLOCK(inum, sb));
 +  struct dinode *dip = (struct dinode*)bp->data + inum%IPB;
-+  if(dip->type){
++  if(dip->type || !xv6_claim_slot(dp, off, blocks, type == T_DIR)){
      brelse(bp);
 +    return 0;
    }
@@ -4477,13 +4754,14 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
 -  return 0;
 +  memset(dip, 0, sizeof(*dip));
 +  dip->type = type;
++  dip->addrs[0] = (ushort)(blocks >> 16);
 +  log_write(bp);
 +  brelse(bp);
 +  return iget(dev, inum);
  }
  
  // Copy a modified in-memory inode to disk.
-@@ -230,6 +227,7 @@ iupdate(struct inode *ip)
+@@ -230,6 +203,7 @@ iupdate(struct inode *ip)
  
    bp = bread(ip->dev, IBLOCK(ip->inum, sb));
    dip = (struct dinode*)bp->data + ip->inum%IPB;
@@ -4491,19 +4769,116 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
    dip->type = ip->type;
    dip->major = ip->major;
    dip->minor = ip->minor;
-@@ -240,7 +238,10 @@ iupdate(struct inode *ip)
+@@ -240,7 +214,10 @@ iupdate(struct inode *ip)
    // double-indirect pointer, which must not spill into the next
    // dinode in the block.
    memmove(dip->addrs, ip->addrs, sizeof(dip->addrs));
 -  log_write(bp);
 +  // An in-place overwrite can leave the entire on-disk inode unchanged.
-+  // Compare the addresses too: bmap may allocate without growing the file.
++  // Compare the addresses too, including a newly installed directory block.
 +  if(memcmp(&before, dip, sizeof(before)) != 0)
 +    log_write(bp);
    brelse(bp);
  }
  
-@@ -622,6 +623,94 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
+@@ -379,11 +356,14 @@ iput(struct inode *ip)
+       // ip->ref == 1 means no other process can have ip locked,
+       // so this acquiresleep() won't block (or deadlock).
+       acquiresleep(&ip->lock);
++      // Publish the cache miss before dropping itable.lock. A concurrent
++      // iget may share this inode while truncation frees its disk identity,
++      // but its backend lookup must wait for the lock and refill or reject.
++      __atomic_store_n(&ip->valid, 0, __ATOMIC_RELEASE);
+ 
+       release(&itable.lock);
+ 
+       vfs_itrunc(ip);
+-      ip->valid = 0;
+ 
+       releasesleep(&ip->lock);
+ 
+@@ -406,13 +386,13 @@ iput(struct inode *ip)
+     // ip->ref == 1 means no other process can have ip locked,
+     // so this acquiresleep() won't block (or deadlock).
+     acquiresleep(&ip->lock);
++    __atomic_store_n(&ip->valid, 0, __ATOMIC_RELEASE);
+ 
+     release(&itable.lock);
+ 
+     itrunc(ip);
+     ip->type = 0;
+     iupdate(ip);
+-    ip->valid = 0;
+ 
+     releasesleep(&ip->lock);
+ 
+@@ -460,48 +440,20 @@ ireclaim(int dev)
+ // are listed in ip->addrs[].  The next NINDIRECT blocks are
+ // listed in block ip->addrs[NDIRECT].
+ 
+-// Return the disk block address of the nth block in inode ip.
+-// If there is no such block, bmap allocates one.
+-// returns 0 if out of disk space.
++// Lookup cannot allocate. Both file and directory growth require a
++// complete svcfs proposal, including any new indirect block.
+ static uint
+ bmap(struct inode *ip, uint bn)
+ {
+-  uint addr, *a;
+-  struct buf *bp;
+-
+-  if(bn < NDIRECT){
+-    if((addr = ip->addrs[bn]) == 0){
+-      addr = balloc(ip->dev);
+-      if(addr == 0)
+-        return 0;
+-      ip->addrs[bn] = addr;
+-    }
+-    return addr;
+-  }
+-  bn -= NDIRECT;
+-
+-  if(bn < NINDIRECT){
+-    // Load indirect block, allocating if necessary.
+-    if((addr = ip->addrs[NDIRECT]) == 0){
+-      addr = balloc(ip->dev);
+-      if(addr == 0)
+-        return 0;
+-      ip->addrs[NDIRECT] = addr;
+-    }
+-    bp = bread(ip->dev, addr);
+-    a = (uint*)bp->data;
+-    if((addr = a[bn]) == 0){
+-      addr = balloc(ip->dev);
+-      if(addr){
+-        a[bn] = addr;
+-        log_write(bp);
+-      }
+-    }
++  if(bn >= MAXFILE)
++    return 0;
++  uint addr = ip->addrs[bn < NDIRECT ? bn : NDIRECT];
++  if(bn >= NDIRECT && addr >= sb.size - sb.nblocks && addr < sb.size){
++    struct buf *bp = bread(ip->dev, addr);
++    addr = ((uint*)bp->data)[bn - NDIRECT];
+     brelse(bp);
+-    return addr;
+   }
+-
+-  panic("bmap: out of range");
++  return addr >= sb.size - sb.nblocks && addr < sb.size ? addr : 0;
+ }
+ 
+ // Truncate inode (discard contents).
+@@ -614,14 +566,99 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
+   if(off > ip->size)
+     ip->size = off;
+ 
+-  // write the i-node back to disk even if the size didn't change
+-  // because the loop above might have called bmap() and added a new
+-  // block to ip->addrs[].
+   iupdate(ip);
+ 
    return tot;
  }
  
@@ -4598,7 +4973,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
  // Directories
  
  int
-@@ -631,9 +720,8 @@ namecmp(const char *s, const char *t)
+@@ -631,9 +668,8 @@ namecmp(const char *s, const char *t)
  }
  
  // Look for a directory entry in a directory.
@@ -4609,7 +4984,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
  {
    uint off, inum;
    struct dirent de;
-@@ -648,8 +736,6 @@ dirlookup(struct inode *dp, char *name, uint *poff)
+@@ -648,8 +684,6 @@ dirlookup(struct inode *dp, char *name, uint *poff)
        continue;
      if(namecmp(name, de.name) == 0){
        // entry matches path element
@@ -4618,10 +4993,12 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
        inum = de.inum;
        return iget(dp->dev, inum);
      }
-@@ -658,27 +744,39 @@ dirlookup(struct inode *dp, char *name, uint *poff)
+@@ -658,29 +692,92 @@ dirlookup(struct inode *dp, char *name, uint *poff)
    return 0;
  }
  
+-// Write a new directory entry (name, inum) into the directory dp.
+-// Returns 0 on success, -1 on failure (e.g. out of disk blocks).
 +// The service nominates a slot. Re-read just that slot under the parent
 +// lock and bind both its exact name and its inode before changing it.
 +struct inode*
@@ -4638,42 +5015,94 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
 +  return iget(dp->dev, ino);
 +}
 +
- // Write a new directory entry (name, inum) into the directory dp.
- // Returns 0 on success, -1 on failure (e.g. out of disk blocks).
++// The caller holds the parent and has checked the source link or the new
++// inode. Validate every bit before reserving any of them, in one log op.
  int
- dirlink(struct inode *dp, char *name, uint inum)
+-dirlink(struct inode *dp, char *name, uint inum)
++xv6_claim_slot(struct inode *dp, uint off, uint64 blocks, int child)
  {
 -  int off;
    struct dirent de;
 -  struct inode *ip;
--
++  if(off > dp->size || off >= MAXFILE * BSIZE || off % sizeof(de) || sb.size > BPB)
++    return 0;
++  uint bn = off / BSIZE;
++  int grow = off == dp->size && off % BSIZE == 0;
++  int index = bn >= NDIRECT && !dp->addrs[NDIRECT];
++  uint chosen[] = {(ushort)blocks, (ushort)(blocks >> 16), blocks >> 32};
++  if((chosen[0] != 0) != grow || (chosen[1] != 0) != child ||
++     (chosen[2] != 0) != index || (index && (!grow || bn != NDIRECT)))
++    return 0;
+ 
 -  // Check that name is not present.
 -  if((ip = dirlookup(dp, name, 0)) != 0){
 -    iput(ip);
 -    return -1;
 -  }
--
++  if(grow){
++    if(bmap(dp, bn))
++      return 0;
++  } else if(off == dp->size){
++    if(!bmap(dp, bn))
++      return 0;
++  } else if(readi(dp, 0, (uint64)&de, off, sizeof(de)) != sizeof(de) || de.inum)
++    return 0;
++  if(!blocks)
++    return 1;
+ 
 -  // Look for an empty dirent.
 -  for(off = 0; off < dp->size; off += sizeof(de)){
 -    if(readi(dp, 0, (uint64)&de, off, sizeof(de)) != sizeof(de))
 -      panic("dirlink read");
 -    if(de.inum == 0)
 -      break;
-+  uint off = dp->size;
-+  // A hole can precede a live duplicate. Check the name and remember the
-+  // first usable slot in the same pass, while the parent stays locked.
-+  for(uint pos = 0; pos < dp->size; pos += sizeof(de)){
-+    if(readi(dp, 0, (uint64)&de, pos, sizeof(de)) != sizeof(de))
-+      return -1;
-+    if(!de.inum){
-+      if(off == dp->size)
-+        off = pos;
-+    } else if(namecmp(name, de.name) == 0)
-+      return -1;
++  struct buf *bp = bread(dp->dev, sb.bmapstart);
++  for(int i = 0; i < 3; i++){
++    uint b = chosen[i];
++    if(!b)
++      continue;
++    if(b < sb.size - sb.nblocks || b >= sb.size || (bp->data[b/8] & (1 << (b%8))) ||
++       (i > 0 && b == chosen[0]) || (i == 2 && b == chosen[1])){
++      brelse(bp);
++      return 0;
++    }
++  }
++  for(int i = 0; i < 3; i++){
++    uint b = chosen[i];
++    if(b)
++      bp->data[b/8] |= 1 << (b%8);
    }
++  log_write(bp);
++  brelse(bp);
++  if(child)
++    bzero(dp->dev, chosen[1]);
++  if(grow){
++    bzero(dp->dev, chosen[0]);
++    if(bn < NDIRECT)
++      dp->addrs[bn] = chosen[0];
++    else {
++      if(index)
++        dp->addrs[NDIRECT] = chosen[2];
++      bp = bread(dp->dev, dp->addrs[NDIRECT]);
++      if(index)
++        memset(bp->data, 0, BSIZE);
++      ((uint*)bp->data)[bn - NDIRECT] = chosen[0];
++      log_write(bp);
++      brelse(bp);
++    }
++  }
++  return 1;
++}
  
++// Caller validated the slot, or is initializing a private dot entry.
++int
++dirlink(struct inode *dp, char *name, uint inum, uint off)
++{
++  struct dirent de;
    strncpy(de.name, name, DIRSIZ);
-@@ -728,6 +826,87 @@ skipelem(char *path, char *name)
+   de.inum = inum;
+   if(writei(dp, 0, (uint64)&de, off, sizeof(de)) != sizeof(de))
+@@ -728,6 +825,118 @@ skipelem(char *path, char *name)
    return path;
  }
  
@@ -4702,8 +5131,8 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
 +// The caller holds the shared I/O gate and the parent lock. The service
 +// uses raw cache reads only. A missing or invalid reply cannot fall through
 +// to the old directory scan.
-+uint64
-+fs_directory_query(int op, uint parent, uint size, uint dev, char *name)
++static uint64
++directory_request(int op, uint parent, uint size, uint dev, char *name, uint64 *blocks)
 +{
 +  uint64 stamp = (uint64)fs_volume_epoch(dev) << 32 | size;
 +  _Static_assert(SVC_FS_NAME_OFFSET + DIRSIZ == sizeof(((struct ipc_msg *)0)->args),
@@ -4721,12 +5150,43 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
 +        continue;
 +      return 0;
 +    }
++    if(blocks)
++      *blocks = svc_dir_unpack(msg.args);
 +    if(msg.sender != pid || msg.op != op ||
 +       msg.args[0] != parent || msg.args[1] != stamp || msg.args[2] != dev)
 +      return 0;
 +    return msg.args[3];
 +  }
 +  return 0;
++}
++
++uint64
++fs_directory_query(int op, uint parent, uint size, uint dev, char *name)
++{
++  return directory_request(op, parent, size, dev, name, 0);
++}
++
++uint64
++fs_alloc_slot(struct inode *dp, char *name, short type, uint64 *blocks)
++{
++  uint parent = dp->dev == FAT32DEV ? dp->addrs[0] : dp->inum;
++  return directory_request(SVC_FS_ALLOC, parent, type, dp->dev, name, blocks);
++}
++
++// A hard link needs a name slot but no free inode. Keep the duplicate
++// check under the same parent lock as the subsequent slot validation.
++int
++fs_link_slot(struct inode *dp, char *name, uint64 *blocks)
++{
++  uint64 plan = directory_request(SVC_FS_LINK_SLOT, dp->inum, dp->size, dp->dev, name, blocks);
++  if(!(plan & SVC_FS_HAS_SLOT) || (uint)plan)
++    return -1;
++  struct inode *old = vfs_lookup(dp, name);
++  if(old){
++    iput(old);
++    return -1;
++  }
++  return SVC_FS_SLOT_OFFSET(plan);
 +}
 +
 +// The unlink caller pins and locks both parent and victim. Only a
@@ -4761,7 +5221,7 @@ index 030fbdf7b0b889b1d7ab04bddba87eb6ad1918ef..e53cd5a83e0d81a3e8278920635c604a
  // Look up and return the inode for a path name.
  // If parent != 0, return the inode for the parent and copy the final
  // path element into name, which must have room for DIRSIZ bytes.
-@@ -753,7 +932,8 @@ namex(char *path, int nameiparent, char *name)
+@@ -753,7 +962,8 @@ namex(char *path, int nameiparent, char *name)
        iunlock(ip);
        return ip;
      }
@@ -4907,10 +5367,10 @@ index 0000000000000000000000000000000000000000..7f17483be0b3b09fd7f0e8e1db9b2bd2
 +#endif
 diff --git a/src/kernel/fswrite.c b/src/kernel/fswrite.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1afcf84173
+index 0000000000000000000000000000000000000000..f8ec143c373445418cd4fe4a923654425f6fb719
 --- /dev/null
 +++ b/src/kernel/fswrite.c
-@@ -0,0 +1,743 @@
+@@ -0,0 +1,723 @@
 +// Uses the MIT xv6 rev5 redo journal and BUAA HandsoMeOS 41290d3 inode formats. See src/NOTICE.md.
 +#include "types.h"
 +#include "riscv.h"
@@ -4961,7 +5421,6 @@ index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1a
 +  int op;
 +  uint arg0;
 +  uint arg1;
-+  uint permitted; // private byte position under the caller's inode lock
 +  uint count;
 +  int active;
 +  int result;
@@ -5160,24 +5619,19 @@ index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1a
 +static int
 +accept_mutation(struct ipc_msg *msg)
 +{
-+  // Check the entire proposed address before consuming the one-shot payload.
-+  // Authenticate the original IPC envelope separately from the service output.
-+  uint64 target = 0;
-+  int grow = msg->op == SVC_FS_GROW_EXT2 || msg->op == SVC_FS_GROW_FAT32;
-+  int allocate = grow || msg->op == SVC_FS_FIRST_WRITE;
++  // Check the wire shape and the original envelope before accepting the
++  // payload. commit_span then checks ownership under the inode lock.
 +  int create = msg->op == SVC_FS_CREATE;
-+  if(allocate || create || msg->op == SVC_FS_WRITE_EXT2 || msg->op == SVC_FS_WRITE_FAT32){
-+    target = msg->args[3];
-+    msg->args[3] = 0;
-+  }
++  uint64 blocks = create ? svc_dir_unpack(msg->args) : 0;
++  uint64 target = msg->args[3];
++  msg->args[3] = 0;
 +  acquire(&request_lock);
 +  if(!current.caller || current.caller != msg->sender || current.op != msg->op ||
 +     current.active || current.result != SVC_NOT_COMMITTED ||
 +     current.arg0 != msg->args[0] || current.arg1 != msg->args[1] ||
 +     current.count != msg->args[2] ||
-+     (target >> 32 && (msg->op != SVC_FS_GROW_EXT2 || current.arg1 < NDIRECT*BSIZE)) ||
-+     (allocate && !target) ||
-+     (!allocate && !create && target != current.permitted) ||
++     (!create && target >> 32 && (msg->op != SVC_FS_SPAN_EXT2 || current.arg1 < NDIRECT*BSIZE)) ||
++     (!create && !target) ||
 +     kipc_accept_request(msg, snapshot, current.count, create) < 0){
 +    release(&request_lock);
 +    return SVC_RESULT_UNKNOWN;
@@ -5188,14 +5642,10 @@ index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1a
 +  int result;
 +  struct inode *created = 0;
 +  if(msg->op == SVC_FS_CREATE){
-+    created = fs_create_file(current.ip, snapshot, target);
++    created = fs_create_file(current.ip, snapshot, target, blocks);
 +    result = created ? 0 : -1;
-+  } else if(grow || msg->op == SVC_FS_FIRST_WRITE){
-+    result = commit_span(msg->op, target);
 +  } else {
-+    result = block_write_bytes(current.ip->dev, target, (uchar *)snapshot, current.count);
-+    if(result != current.count)
-+      result = SVC_RESULT_UNKNOWN;
++    result = commit_span(msg->op, target);
 +  }
 +
 +  acquire(&request_lock);
@@ -5220,8 +5670,7 @@ index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1a
 +    return SVC_RESULT_UNKNOWN;
 +
 +  if(msg.op == SVC_FS_CREATE || msg.op == SVC_FS_FIRST_WRITE ||
-+     msg.op == SVC_FS_GROW_EXT2 || msg.op == SVC_FS_GROW_FAT32 ||
-+     msg.op == SVC_FS_WRITE_EXT2 || msg.op == SVC_FS_WRITE_FAT32)
++     msg.op == SVC_FS_SPAN_EXT2 || msg.op == SVC_FS_SPAN_FAT32)
 +    return accept_mutation(&msg);
 +
 +  int size = 0;
@@ -5578,13 +6027,13 @@ index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1a
 +// Even if the sender is killed, wait for an admitted operation before
 +// releasing a parent reference, settling an offset or reusing the slot.
 +static int
-+dispatch_mutation(struct inode *ip, int op, uint a, uint b, char *data, uint count, uint permitted)
++dispatch_mutation(struct inode *ip, int op, uint a, uint b, char *data, uint count)
 +{
 +  struct proc *p = myproc();
 +  acquire(&request_lock);
 +  current = (struct mutation){
 +    .ip = ip, .caller = p->pid, .op = op, .arg0 = a, .arg1 = b,
-+    .count = count, .permitted = permitted, .result = SVC_NOT_COMMITTED,
++    .count = count, .result = SVC_NOT_COMMITTED,
 +  };
 +  release(&request_lock);
 +  while(!killed(p)){
@@ -5609,22 +6058,22 @@ index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1a
 +fs_create_request(struct inode *dp, char *name)
 +{
 +  uint parent = dp->fstype == FS_FAT32 ? dp->addrs[0] : dp->inum;
-+  if(dispatch_mutation(dp, SVC_FS_CREATE, dp->dev, parent, name, DIRSIZ, 0) < 0)
++  if(dispatch_mutation(dp, SVC_FS_CREATE, dp->dev, parent, name, DIRSIZ) < 0)
 +    return 0;
 +  return current.created;
 +}
 +
 +static int
-+dispatch_write(struct file *file, uint64 addr, uint count, int op, uint a, uint b, uint permitted)
++dispatch_write(struct file *file, uint64 addr, uint count, int op, uint a, uint b)
 +{
 +  char data[BSIZE];
 +  if(!count || count > BSIZE || copyin(myproc()->pagetable, data, addr, count) < 0)
 +    return -1;
-+  int result = dispatch_mutation(file->ip, op, a, b, data, count, permitted);
++  int result = dispatch_mutation(file->ip, op, a, b, data, count);
 +  // mkdir can allocate between the service scan and bitmap lock. Only
 +  // a proven collision may resubmit the same bytes with a fresh token.
 +  if(result == FS_RESELECT){
-+    result = dispatch_mutation(file->ip, op, a, b, data, count, permitted);
++    result = dispatch_mutation(file->ip, op, a, b, data, count);
 +    if(result == FS_RESELECT)
 +      return -1;
 +  }
@@ -5634,25 +6083,16 @@ index 0000000000000000000000000000000000000000..d90b47fde56360150234194f479cfa1a
 +}
 +
 +int
-+fs_grow_file(struct file *file, uint64 addr, uint count)
++fs_write_span(struct file *file, uint64 addr, uint count)
 +{
-+  int op = file->ip->dev == EXT2DEV ? SVC_FS_GROW_EXT2 : SVC_FS_GROW_FAT32;
-+  return dispatch_write(file, addr, count, op, file->ip->inum, file->off, 0);
++  int op = file->ip->dev == EXT2DEV ? SVC_FS_SPAN_EXT2 : SVC_FS_SPAN_FAT32;
++  return dispatch_write(file, addr, count, op, file->ip->inum, file->off);
 +}
 +
 +int
 +fs_first_write(struct file *file, uint64 addr, uint count)
 +{
-+  return dispatch_write(file, addr, count, SVC_FS_FIRST_WRITE, file->ip->dev, file->ip->inum, 0);
-+}
-+
-+// The caller additionally holds the inode lock to pin this mapping.
-+int
-+fs_mapped_overwrite(struct file *file, uint64 addr, uint count, uint block, uint start)
-+{
-+  int op = file->ip->dev == EXT2DEV ? SVC_FS_WRITE_EXT2 : SVC_FS_WRITE_FAT32;
-+  return dispatch_write(file, addr, count, op, file->ip->inum, file->off,
-+                        block * BSIZE + start);
++  return dispatch_write(file, addr, count, SVC_FS_FIRST_WRITE, file->ip->dev, file->ip->inum);
 +}
 diff --git a/src/kernel/hal.c b/src/kernel/hal.c
 index a39bb743f18f2df9269e7c9880dc20432ae3a128..edba281e90f1b8f9b26a572a271c936cef0346f9 100644
@@ -7031,10 +7471,10 @@ index 153536fc11c03cf1dbd968e7f335af9f4d027a09..1458004120276178e6e0059ea88e4ee3
        *d++ = *s++;
 diff --git a/src/kernel/svc.h b/src/kernel/svc.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..dd1ba184fce82075fab1c7595f02c02ed82becb2
+index 0000000000000000000000000000000000000000..02b9127c2ca67aaa4be621482413ceb6653b9c67
 --- /dev/null
 +++ b/src/kernel/svc.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,68 @@
 +#ifndef XV6_SVC_H
 +#define XV6_SVC_H
 +
@@ -7092,12 +7532,15 @@ index 0000000000000000000000000000000000000000..dd1ba184fce82075fab1c7595f02c02e
 +// Same key as lookup, but exact matches only. Upper 32 bits identify
 +// the victim, lower 32 bits are an offset *within the parent directory*.
 +#define SVC_FS_UNLINK_SLOT 11
-+// mkdir/mknod proposal. Parent, stamp, device, candidate inode/cluster.
++// mkdir/mknod and hard links carry the same inline name as lookup.
++// ALLOC has the node type instead of the directory size. A hard link
++// requires no new inode. Both can propose growth blocks (svcproxy.h).
 +#define SVC_FS_ALLOC 12
 +// Mount probe: device, 16-byte type name, zero. Reply: device, root,
 +// inode table block and inode size (ext2) or first data sector and
 +// sectors per cluster (FAT32). Only the kernel can publish a mount.
 +#define SVC_FS_MOUNT 13
++#define SVC_FS_LINK_SLOT 14
 +
 +#endif
 diff --git a/src/kernel/svcproxy.c b/src/kernel/svcproxy.c
@@ -7357,10 +7800,10 @@ index 0000000000000000000000000000000000000000..5de8a35166940dd5488bb1b018f92938
 +}
 diff --git a/src/kernel/svcproxy.h b/src/kernel/svcproxy.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa5174f8b6a7f292180ce8500171bc3c2bdc6871
+index 0000000000000000000000000000000000000000..29444015d997fa1d64428ac1455e2c6ab3ea22a7
 --- /dev/null
 +++ b/src/kernel/svcproxy.h
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,52 @@
 +#ifndef XV6_SVCPROXY_H
 +#define XV6_SVCPROXY_H
 +
@@ -7374,19 +7817,40 @@ index 0000000000000000000000000000000000000000..fa5174f8b6a7f292180ce8500171bc3c
 +#define SVC_FILE_WRITE  0x4602
 +#define SVC_FILE_STATUS 0x4603
 +#define SVC_FILE_ACK    0x4604
-+// CREATE carries the original name as a read-only attachment. The proposal
-+// is either a fresh inode/cluster or a tagged existing identity.
++// A fresh CREATE names both an object (low word) and a directory byte
++// position (upper 31 bits, relative to the parent). A reopen carries
++// only the tagged existing identity. Offset zero is not a missing slot.
 +#define SVC_FS_CREATE 0x4607
 +#define SVC_FS_REOPEN (1U << 31)
++#define SVC_FS_HAS_SLOT (1UL << 63)
++#define SVC_FS_SLOT_OFFSET(plan) ((uint)(((plan) & ~SVC_FS_HAS_SLOT) >> 32))
++// CREATE, ALLOC and LINK_SLOT use the spare high halves of words 0 and
++// 2 for a directory allocation. Keep both original low words and the
++// complete epoch intact. xv6/ext2 use four 16-bit numbers (parent data,
++// child data, inner and outer index). FAT32 uses one parent cluster.
++static inline void
++svc_dir_pack(uint64 *args, uint64 blocks)
++{
++  args[0] |= blocks << 32;
++  args[2] |= blocks & ~0xffffffffUL;
++}
++
++static inline uint64
++svc_dir_unpack(uint64 *args)
++{
++  uint64 blocks = (args[0] >> 32) | (args[2] & ~0xffffffffUL);
++  args[0] = (uint)args[0];
++  args[2] = (uint)args[2];
++  return blocks;
++}
++
 +#define SVC_FS_FIRST_WRITE 0x4608 // args: device, file inode, byte count at offset zero
-+// 0x4605/6 retired. Send inode (FAT: first cluster), file offset, count,
-+// zero. svcfs supplies the volume byte position in args[3] at admission.
-+#define SVC_FS_WRITE_EXT2 0x4609
-+#define SVC_FS_WRITE_FAT32 0x460a
-+// Growth or a sparse extent. The last word holds a FAT cluster or the
-+// ext2 data block (low 32), new inner (16) and new outer (16) tables.
-+#define SVC_FS_GROW_EXT2 0x460b
-+#define SVC_FS_GROW_FAT32 0x460c
++// Mounted writes carry inode (FAT first cluster), file offset, count
++// and zero. svcfs selects an existing mapping or proposes a free one.
++// The proposal is a FAT cluster or ext2 data block (low 32) plus any
++// missing inner (16) and outer (16) tables. 0x4609..0x460c are retired.
++#define SVC_FS_SPAN_EXT2  0x460d
++#define SVC_FS_SPAN_FAT32 0x460e
 +#define SVC_NOT_COMMITTED (-2)
 +// Data-fd result when a delivered WRITE still needs authoritative evidence.
 +#define SVC_RESULT_UNKNOWN (-3)
@@ -7519,7 +7983,7 @@ index 88fece36099891cdec769ab6fe329eb672b55cfb..d3792756e0b77486fe74d10c920b9f9a
 +#define SYS_console_input   46
 +#define SYS_console_ctrl    47
 diff --git a/src/kernel/sysfile.c b/src/kernel/sysfile.c
-index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fba8b7b0cd 100644
+index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..ab0fc90f26641c3af0ed07a82fc0e92892ce0457 100644
 --- a/src/kernel/sysfile.c
 +++ b/src/kernel/sysfile.c
 @@ -1,3 +1,4 @@
@@ -7586,7 +8050,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
  // Create the path new as a link to the same inode as old.
  uint64
  sys_link(void)
-@@ -154,41 +182,25 @@ sys_link(void)
+@@ -154,41 +182,27 @@ sys_link(void)
    if(argstr(0, old, MAXPATH) < 0 || argstr(1, new, MAXPATH) < 0)
      return -1;
  
@@ -7604,7 +8068,9 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
 +    end_path();
      return -1;
    }
++  acquiresleep(&fs_creation);
    r = vfs_link(ip, dp, name);
++  releasesleep(&fs_creation);
    iput(dp);
    iput(ip);
  
@@ -7632,7 +8098,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
  uint64
  sys_unlink(void)
  {
-@@ -200,9 +212,9 @@ sys_unlink(void)
+@@ -200,9 +214,9 @@ sys_unlink(void)
    if(argstr(0, path, MAXPATH) < 0)
      return -1;
  
@@ -7644,7 +8110,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
      return -1;
    }
  
-@@ -212,15 +224,16 @@ sys_unlink(void)
+@@ -212,15 +226,16 @@ sys_unlink(void)
    if(namecmp(name, ".") == 0 || namecmp(name, "..") == 0)
      goto bad;
  
@@ -7663,7 +8129,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
      goto bad;
    ilock(ip);
  
-@@ -232,7 +245,7 @@ sys_unlink(void)
+@@ -232,7 +247,7 @@ sys_unlink(void)
  
    if(ip->nlink < 1)
      panic("unlink: nlink < 1");
@@ -7672,7 +8138,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
      iunlockput(ip);
      goto bad;
    }
-@@ -250,45 +263,54 @@ sys_unlink(void)
+@@ -250,45 +265,55 @@ sys_unlink(void)
    iupdate(ip);
    iunlockput(ip);
  
@@ -7688,46 +8154,47 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
    return -1;
  }
  
-+// Consumes the parent reference and returns a locked inode on success.
++// Consumes the locked parent and returns a locked inode on success.
  static struct inode*
 -create(char *path, short type, short major, short minor)
-+create_at(struct inode *dp, char *name, short type, short major, short minor, uint64 target)
++create_at(struct inode *dp, char *name, short type, short major, short minor,
++          uint64 target, uint64 blocks)
  {
 -  struct inode *ip, *dp;
 -  char name[DIRSIZ];
 -
 -  if((dp = nameiparent(path, name)) == 0)
--    return 0;
--
 +  struct inode *ip;
-   ilock(dp);
 +  // A cwd can stay referenced after unlink. Do not populate an orphan.
-+  if(!dp->nlink || !target || target > 0xffffffffU){
++  if(!dp->nlink || !(uint)target){
 +    iunlockput(dp);
-+    return 0;
+     return 0;
 +  }
  
+-  ilock(dp);
+-
 +  // Neither a stale miss nor an unrelated positive ID may authorize
 +  // O_TRUNC. Recheck the original name while holding the parent lock.
    if((ip = vfs_lookup(dp, name)) != 0){
      iunlockput(dp);
      ilock(ip);
 -    if(type == T_FILE && (ip->type == T_FILE || ip->type == T_DEVICE))
-+    if(type == T_FILE && target == (SVC_FS_REOPEN | ip->inum) &&
++    if(type == T_FILE && !blocks && target == (SVC_FS_REOPEN | ip->inum) &&
 +       (ip->type == T_FILE || ip->type == T_DEVICE))
        return ip;
      iunlockput(ip);
      return 0;
    }
  
-+  if(target & SVC_FS_REOPEN){
++  uint slot = SVC_FS_SLOT_OFFSET(target);
++  if((target & SVC_FS_REOPEN) || !(target & SVC_FS_HAS_SLOT)){
 +    iunlockput(dp);
 +    return 0;
 +  }
 +  fs_dir_changed(dp->dev);
    if(dp->fstype != FS_XV6){
 -    ip = vfs_create(dp, name, type, major, minor);
-+    ip = vfs_create(dp, name, type, target);
++    ip = vfs_create(dp, name, type, (uint)target, slot, blocks);
      iunlockput(dp);
      if(ip)
        ilock(ip);
@@ -7735,11 +8202,26 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
    }
  
 -  if((ip = ialloc(dp->dev, type)) == 0){
-+  if((ip = ialloc(dp->dev, type, target)) == 0){
++  if((ip = ialloc(dp, type, (uint)target, slot, blocks)) == 0){
      iunlockput(dp);
      return 0;
    }
-@@ -327,52 +349,102 @@ create(char *path, short type, short major, short minor)
+@@ -301,11 +326,12 @@ create(char *path, short type, short major, short minor)
+ 
+   if(type == T_DIR){  // Create . and .. entries.
+     // No ip->nlink++ for ".": avoid cyclic ref count.
+-    if(dirlink(ip, ".", ip->inum) < 0 || dirlink(ip, "..", dp->inum) < 0)
++    if(dirlink(ip, ".", ip->inum, 0) < 0 ||
++       dirlink(ip, "..", dp->inum, sizeof(struct dirent)) < 0)
+       goto fail;
+   }
+ 
+-  if(dirlink(dp, name, ip->inum) < 0)
++  if(dirlink(dp, name, ip->inum, slot) < 0)
+     goto fail;
+ 
+   if(type == T_DIR){
+@@ -327,52 +353,107 @@ create(char *path, short type, short major, short minor)
    return 0;
  }
  
@@ -7754,13 +8236,16 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
 +    return -1;
 +  }
 +  acquiresleep(&fs_creation);
-+  uint64 target = fs_directory_query(SVC_FS_ALLOC, dp->inum, 0, dp->dev, 0);
-+  // The FAT cluster may also be selected for data growth. Hold the gate
-+  // until claimed. Other volumes have disjoint data and inode allocators.
++  ilock(dp);
++  uint64 blocks = 0;
++  uint64 target = fs_alloc_slot(dp, name, type, &blocks);
++  // No more svcfs calls here. Keep fs_creation and the log reservation
++  // through publication. A data writer can plan concurrently but must
++  // wait for end_op() and revalidate its bitmap before committing.
 +  int fat = dp->dev == FAT32DEV;
 +  if(!fat)
 +    root_io_leave(0);
-+  struct inode *ip = create_at(dp, name, type, major, minor, target);
++  struct inode *ip = create_at(dp, name, type, major, minor, target, blocks);
 +  if(ip)
 +    iunlockput(ip);
 +  releasesleep(&fs_creation);
@@ -7773,10 +8258,12 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
 +// Only invoked by an admitted CREATE. Transfer a reference, never a lock,
 +// across the service boundary. The caller keeps its own parent reference.
 +struct inode*
-+fs_create_file(struct inode *dp, char *name, uint target)
++fs_create_file(struct inode *dp, char *name, uint64 target, uint64 blocks)
 +{
 +  begin_op_exclusive();
-+  struct inode *ip = create_at(idup(dp), name, T_FILE, 0, 0, target);
++  idup(dp);
++  ilock(dp);
++  struct inode *ip = create_at(dp, name, T_FILE, 0, 0, target, blocks);
 +  if(ip)
 +    iunlock(ip);
 +  end_op();
@@ -7860,7 +8347,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
    }
  
    if(ip->type == T_DEVICE){
-@@ -391,8 +463,9 @@ sys_open(void)
+@@ -391,8 +472,9 @@ sys_open(void)
    }
  
    iunlock(ip);
@@ -7871,7 +8358,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
    return fd;
  }
  
-@@ -400,40 +473,23 @@ uint64
+@@ -400,40 +482,23 @@ uint64
  sys_mkdir(void)
  {
    char path[MAXPATH];
@@ -7916,7 +8403,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
  }
  
  uint64
-@@ -443,20 +499,20 @@ sys_chdir(void)
+@@ -443,20 +508,20 @@ sys_chdir(void)
    struct inode *ip;
    struct proc *p = myproc();
    
@@ -7941,7 +8428,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
    p->cwd = ip;
    return 0;
  }
-@@ -504,8 +560,8 @@ sys_exec(void)
+@@ -504,8 +569,8 @@ sys_exec(void)
    return -1;
  }
  
@@ -7952,7 +8439,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
  {
    uint64 fdarray; // user pointer to array of two integers
    struct file *rf, *wf;
-@@ -513,7 +569,7 @@ sys_pipe(void)
+@@ -513,7 +578,7 @@ sys_pipe(void)
    struct proc *p = myproc();
  
    argaddr(0, &fdarray);
@@ -7961,7 +8448,7 @@ index a6b6cdb57b60c980c8e1b89377ffa97806f93fd4..bccab70d87efde4fa37cff8cfd4d38fb
      return -1;
    fd0 = -1;
    if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0){
-@@ -533,3 +589,35 @@ sys_pipe(void)
+@@ -533,3 +598,35 @@ sys_pipe(void)
    }
    return 0;
  }
@@ -8132,7 +8619,7 @@ index 2877d7c3cfa5ade2ac152e9c8959f6215e7f31f2..20f25d81bb49b7c8c65394bb4e6ae3ff
  
  
 diff --git a/src/kernel/vfs.c b/src/kernel/vfs.c
-index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b38ef7cb1 100644
+index 8c6ad122e10d781807e9c363c2724abcee871d3f..b5f115ade9b7992b257aff1bf2ff3348733775a0 100644
 --- a/src/kernel/vfs.c
 +++ b/src/kernel/vfs.c
 @@ -1,4 +1,5 @@
@@ -8150,7 +8637,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
  
  static struct {
    struct spinlock lock;
-@@ -20,7 +23,7 @@ static struct {
+@@ -20,40 +23,40 @@ static struct {
  static struct inode*
  xv6_lookup(struct inode *dp, char *name)
  {
@@ -8159,17 +8646,47 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
  }
  
  static int
-@@ -37,7 +40,8 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
+ xv6_link(struct inode *ip, struct inode *dp, char *name)
+ {
++  // Check the type before nesting locks. The source may itself be dp.
+   ilock(ip);
+-  if(ip->type == T_DIR){
+-    iunlock(ip);
+-    return -1;
+-  }
+-
+-  ip->nlink++;
+-  iupdate(ip);
++  int directory = ip->type == T_DIR;
    iunlock(ip);
++  if(directory)
++    return -1;
  
    ilock(dp);
 -  if(dp->dev != ip->dev || dirlink(dp, name, ip->inum) < 0){
-+  fs_dir_changed(dp->dev);
-+  if(!dp->nlink || dp->dev != ip->dev || dirlink(dp, name, ip->inum) < 0){
++  uint64 blocks;
++  int slot = fs_link_slot(dp, name, &blocks);
++  if(!dp->nlink || slot < 0){
      iunlock(dp);
-     ilock(ip);
-     ip->nlink--;
-@@ -51,9 +55,6 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
+-    ilock(ip);
+-    ip->nlink--;
+-    iupdate(ip);
+-    iunlock(ip);
+     return -1;
+   }
++  ilock(ip);
++  int rc = ip->nlink && xv6_claim_slot(dp, slot, blocks, 0) ?
++           dirlink(dp, name, ip->inum, slot) : -1;
++  if(rc == 0){
++    fs_dir_changed(dp->dev);
++    ip->nlink++;
++    iupdate(ip);
++  }
++  iunlock(ip);
+   iunlock(dp);
+-
+-  return 0;
++  return rc;
  }
  
  static struct inode_ops xv6_inode_ops = {
@@ -8179,7 +8696,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
    .trunc = itrunc,
    .lookup = xv6_lookup,
    .create = 0,
-@@ -61,7 +62,7 @@ static struct inode_ops xv6_inode_ops = {
+@@ -61,7 +64,7 @@ static struct inode_ops xv6_inode_ops = {
  };
  
  static int
@@ -8188,7 +8705,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
  {
    if(mnt == 0)
      return -1;
-@@ -75,31 +76,31 @@ static struct fs_ops xv6_fs_ops = {
+@@ -75,31 +78,31 @@ static struct fs_ops xv6_fs_ops = {
    .unmount = 0,
  };
  
@@ -8242,7 +8759,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
  }
  
  void
-@@ -119,7 +120,7 @@ vfsinit(void)
+@@ -119,7 +122,7 @@ vfsinit(void)
    root->fsops = &xv6_fs_ops;
    root->fs_private = 0;
  
@@ -8251,7 +8768,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
      panic("vfsinit: xv6 mount");
  
    root->state = MOUNTED;
-@@ -133,6 +134,38 @@ vfs_init_inode(struct inode *ip)
+@@ -133,6 +136,38 @@ vfs_init_inode(struct inode *ip)
    ip->ops = &xv6_inode_ops;
  }
  
@@ -8290,7 +8807,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
  int
  vfs_mount(char *fstype, char *path, int dev)
  {
-@@ -146,14 +179,15 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -146,14 +181,15 @@ vfs_mount(char *fstype, char *path, int dev)
    if(fstype == 0 || path == 0 || dev <= 0)
      return -1;
  
@@ -8314,7 +8831,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
      return -1;
  
    if(path[0] == '/' && path[1] == '\0')
-@@ -181,9 +215,11 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -181,9 +217,11 @@ vfs_mount(char *fstype, char *path, int dev)
    // Resolve the final component in the parent we just found. Besides
    // avoiding a second path walk, this keeps parent and mp in one view.
    ilock(parent);
@@ -8328,7 +8845,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
      iput(parent);
      end_op();
      releasesleep(&mtable.oplock);
-@@ -245,7 +281,8 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -245,7 +283,8 @@ vfs_mount(char *fstype, char *path, int dev)
    release(&mtable.lock);
    iunlock(mp);
  
@@ -8338,7 +8855,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
      acquire(&mtable.lock);
      memset(mnt, 0, sizeof(*mnt));
      release(&mtable.lock);
-@@ -256,6 +293,7 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -256,6 +295,7 @@ vfs_mount(char *fstype, char *path, int dev)
      return -1;
    }
  
@@ -8346,7 +8863,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
    acquire(&mtable.lock);
    mnt->state = MOUNTED;
    release(&mtable.lock);
-@@ -287,7 +325,7 @@ vfs_umount(char *path)
+@@ -287,7 +327,7 @@ vfs_umount(char *path)
      goto bad;
  
    ilock(parent);
@@ -8355,21 +8872,21 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
    iunlock(parent);
    if(mp == 0)
      goto bad;
-@@ -449,11 +487,11 @@ vfs_lookup(struct inode *dp, char *name)
+@@ -449,11 +489,11 @@ vfs_lookup(struct inode *dp, char *name)
  }
  
  struct inode*
 -vfs_create(struct inode *dp, char *name, short type, short major, short minor)
-+vfs_create(struct inode *dp, char *name, short type, uint target)
++vfs_create(struct inode *dp, char *name, short type, uint target, uint slot, uint64 blocks)
  {
    if(dp == 0 || dp->ops == 0 || dp->ops->create == 0)
      return 0;
 -  return dp->ops->create(dp, name, type, major, minor);
-+  return dp->ops->create(dp, name, type, target);
++  return dp->ops->create(dp, name, type, target, slot, blocks);
  }
  
  int
-@@ -474,30 +512,6 @@ vfs_link(struct inode *ip, struct inode *dp, char *name)
+@@ -474,30 +514,6 @@ vfs_link(struct inode *ip, struct inode *dp, char *name)
    return ip->ops->link(ip, dp, name);
  }
  
@@ -8401,7 +8918,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b
  vfs_itrunc(struct inode *ip)
  {
 diff --git a/src/kernel/vfs.h b/src/kernel/vfs.h
-index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..1a2989511a3d2d1a2725535174a80501859d7f0c 100644
+index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..73bc6a685916df6567b99fd9a7281deef8162cd5 100644
 --- a/src/kernel/vfs.h
 +++ b/src/kernel/vfs.h
 @@ -1,4 +1,5 @@
@@ -8434,7 +8951,7 @@ index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..1a2989511a3d2d1a2725535174a80501
    void (*trunc)(struct inode *ip);
    struct inode *(*lookup)(struct inode *dp, char *name);
 -  struct inode *(*create)(struct inode *dp, char *name, short type, short major, short minor);
-+  struct inode *(*create)(struct inode *dp, char *name, short type, uint target);
++  struct inode *(*create)(struct inode *dp, char *name, short type, uint target, uint slot, uint64 blocks);
    int  (*unlink)(struct inode *dp, char *name);
    int  (*link)(struct inode *ip, struct inode *dp, char *name);
  };
@@ -10826,10 +11343,10 @@ index 0000000000000000000000000000000000000000..6fd47b9ca7643bfbf090066ceb4345c9
 +}
 diff --git a/src/user/svcfs.c b/src/user/svcfs.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca6d4424a3
+index 0000000000000000000000000000000000000000..9a5ef029db73562b07f376d8d055ba8c18f087f7
 --- /dev/null
 +++ b/src/user/svcfs.c
-@@ -0,0 +1,1172 @@
+@@ -0,0 +1,1246 @@
 +// Disk layouts and lookup rules from BUAA HandsoMeOS 41290d3 and MIT xv6 rev5. See src/NOTICE.md.
 +#include "kernel/types.h"
 +#include "kernel/fs.h"
@@ -10966,6 +11483,15 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +  return name[0] ? 0 : -1;
 +}
 +
++// CREATE uses a private scan, with args[1] free for a prospective slot.
++// Remember the first usable one but keep looking for a later duplicate.
++static void
++offer_slot(struct ipc_msg *query, uint off)
++{
++  if(query->op == SVC_FS_CREATE && !query->args[1])
++    query->args[1] = SVC_FS_HAS_SLOT | ((uint64)off << 32);
++}
++
 +static int
 +scan_root(struct ipc_msg *request, char *name)
 +{
@@ -10983,8 +11509,10 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +    if(off % BSIZE == 0 && root_fetch(addrs, off / BSIZE, block.data) < 0)
 +      return -1;
 +    struct dirent *de = &block.entries[off % BSIZE / sizeof(struct dirent)];
-+    if(!de->inum)
++    if(!de->inum){
++      offer_slot(request, off);
 +      continue;
++    }
 +    if(!name){
 +      if(de->name[0] == '.' && (!de->name[1] ||
 +         (de->name[1] == '.' && !de->name[2])))
@@ -11005,6 +11533,9 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +      break;
 +    }
 +  }
++  if(request->op == SVC_FS_CREATE && !request->args[1] && !(size % BSIZE))
++    request->args[2] = 1 + (size / BSIZE >= NDIRECT && !addrs[NDIRECT]);
++  offer_slot(request, size);
 +  return 0;
 +}
 +
@@ -11140,6 +11671,25 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +  return number;
 +}
 +
++// Pick one disjoint set. The child block is needed only for a new
++// subdirectory. An ext2 data write uses the same layout with no child.
++static uint64
++free_blocks(uint first, uint limit, uint origin, uint need, int child)
++{
++  uint64 plan = 0;
++  uint found = 0;
++  for(uint b = first; b < limit; b++){
++    uint i = b - origin;
++    if(block.data[i/8] & (1 << (i%8)))
++      continue;
++    uint shift = found == need ? 16 : !found ? 0 : found == 1 ? 32 : 48;
++    plan |= (uint64)b << shift;
++    if(++found == need + child)
++      return plan;
++  }
++  return 0;
++}
++
 +// Propose all missing blocks together, from data up to the outer table.
 +static uint64
 +ext2_write_target(uint64 inum, uint64 offset, int first)
@@ -11158,16 +11708,7 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +  if(bitmap <= 2 || bitmap >= blocks || fs_read_block(bitmap, block.data, EXT2DEV) < 0)
 +    return 0;
 +  // Bit zero represents s_first_data_block (1 on this volume).
-+  uint64 plan = 0;
-+  uint found = 0;
-+  for(uint i = 0; i < blocks - 1; i++){
-+    if(block.data[i/8] & (1 << (i%8)))
-+      continue;
-+    plan |= (uint64)(i + 1) << (found == 0 ? 0 : found == 1 ? 32 : 48);
-+    if(++found == needed)
-+      return plan;
-+  }
-+  return 0;
++  return free_blocks(1, blocks, 1, needed, 0);
 +}
 +
 +static int
@@ -11231,6 +11772,9 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +      uint ino = disk_u32(pos), span = disk_u16(pos + 4), n = block.data[pos + 6];
 +      if(span < 8 || span % 4 || span > BSIZE - pos || n > span - 8)
 +        return -1;
++      uint used = ino ? (8+n+3) & ~3U : 0;
++      if(span - used >= ((8+len+3) & ~3U))
++        offer_slot(request, i*BSIZE + pos + used);
 +      if(ino && empty){
 +        uchar *p = block.data + pos + 8;
 +        if(!((n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.')))
@@ -11261,6 +11805,13 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +  }
 +  if(name)
 +    request->args[3] = alias;
++  if(request->op == SVC_FS_CREATE && !alias && !request->args[1]){
++    uint index = size / BSIZE, need = 1;
++    if(ext2_resolve(refs[ext2_slot(index)], index, blocks, &need) != 0)
++      return -1;
++    request->args[2] = need;
++  }
++  offer_slot(request, size);
 +  return 0;
 +}
 +
@@ -11349,7 +11900,7 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +  }
 +  for(uint i = 0; i < sizeof(orphan_targets); i++)
 +    pending_dirs[i] = orphan_targets[i] = 0;
-+  int live_slot = -1;
++  int skip = -1;
 +  if(s->removing){
 +    if(fs_read_block(s->entry / BSIZE, block.data, FAT32DEV) < 0)
 +      return -1;
@@ -11359,15 +11910,31 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +    if(de->name[0] != 0xe5){
 +      if(!fat32_is_valid_entry(de))
 +        return -1;
-+      live_slot = s->removing - 1;
++      skip = s->removing - 1;
++    } else {
++      // Only the pending tombstone permits a completed terminal clear.
++      // The mirror must have reached zero before the primary. Still
++      // exclude this head from all other chains and live files.
++      uint head = s->head[s->removing-1], pos = fs->reserved*512 + head*4;
++      if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0)
++        return -1;
++      if(!(disk_u32(pos % BSIZE) & 0x0fffffff)){
++        pos += (fs->data - fs->reserved)/2 * 512;
++        if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0 ||
++           (disk_u32(pos % BSIZE) & 0x0fffffff) || mark_orphan(fs, head, 0) < 0)
++          return -1;
++        skip = s->removing - 1;
++      }
 +    }
 +  }
 +  // The cursor has already left the chain. Mark it first so even an
 +  // interior overlap is refused. A loose allocation may have just joined.
-+  if(s->clearing && mark_orphan(fs, s->clearing, 0) < 0)
-+    return -1;
++  if(s->clearing)
++    for(uint i = 0; i <= s->entry; i++)
++      if(mark_orphan(fs, s->clearing+i, 0) < 0)
++        return -1;
 +  for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
-+    if(i != live_slot && s->head[i] && mark_orphan(fs, s->head[i], 1) < 0)
++    if(i != skip && s->head[i] && mark_orphan(fs, s->head[i], 1) < 0)
 +      return -1;
 +  if((s->loose[0] && mark_orphan(fs, s->loose[0], 0) < 0) ||
 +     (s->loose[1] && mark_orphan(fs, s->loose[1], 0) < 0))
@@ -11651,6 +12218,8 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +        return -1;
 +      for(uint j = 0; j < 512; j += sizeof(struct fat32_dirent)){
 +        struct fat32_dirent *de = (void*)(block.data + pos % BSIZE + j);
++        if(!de->name[0] || de->name[0] == 0xe5)
++          offer_slot(request, i * fs.spc * 512 + pos - start + j);
 +        if(!de->name[0])
 +          return 0;
 +        if(de->name[0] != 0xe5 && (de->attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN){
@@ -11705,6 +12274,10 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +    }
 +    uint loaded = FAT32_BLOCKS;
 +    int rc = fat_next(&fs, cluster, &loaded, &cluster);
++    if(rc == 0 && request->op == SVC_FS_CREATE && !request->args[1])
++      request->args[2] = 1;
++    if(rc == 0)
++      offer_slot(request, (i+1) * fs.spc * 512);
 +    if(rc <= 0)
 +      return rc;
 +    if(cluster == first)
@@ -11808,24 +12381,6 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +  return rc;
 +}
 +
-+static int
-+mounted_write(struct ipc_msg *request, uint dev)
-+{
-+  if(request->args[3])
-+    return -1;
-+  request->args[3] = dev;
-+  uint pos = 0;
-+  int rc = dev == EXT2DEV ? map_ext2(request, &pos) : map_fat32(request, &pos);
-+  if(rc != 0 || pos < BSIZE) // Never turn a hole into a metadata write.
-+    return -1;
-+  request->args[3] = pos;
-+  int result = submit_mutation(request);
-+  if(result == SVC_RESULT_UNKNOWN)
-+    return -1;
-+  request->args[3] = (long)result;
-+  return 0;
-+}
-+
 +// Only svcfs owns this table. Service replacement clears its writable pages.
 +// Keep the entire wire key (including device and all 14 bytes) on collisions.
 +static int
@@ -11859,29 +12414,63 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +  return rc;
 +}
 +
-+// Resolve the actual name, including long-name aliases, before consulting
-+// the free map. A full volume can still reopen an existing object.
-+static int
-+create_file(struct ipc_msg *m)
++// Resolve names, including aliases, before consulting the free map.
++// A full volume can still reopen an existing object or add a hard link.
++static uint64
++plan_entry(struct ipc_msg *m, uint64 dev, uint64 parent, char *name)
 +{
-+  uint64 dev = m->args[0];
-+  char name[DIRSIZ];
-+  if(!m->args[1] || m->args[2] != sizeof(name) || m->args[3] ||
-+     ipc_data(m, name, sizeof(name)) < 0 || !name[0])
-+    return -1;
-+  struct ipc_msg query;
-+  query.op = SVC_FS_CREATE;
-+  query.args[0] = m->args[1];
-+  query.args[1] = 0;
-+  query.args[3] = 0;
++  int link = m->op == SVC_FS_LINK_SLOT;
++  int child = m->op == SVC_FS_ALLOC && (uint)m->args[1] == T_DIR && dev != FAT32DEV;
++  struct ipc_msg query = { .op = SVC_FS_CREATE, .args = {parent} };
 +  int rc = dev == ROOTDEV ? scan_root(&query, name) :
 +           dev == EXT2DEV ? scan_ext2(&query, name, 0) :
 +           dev == FAT32DEV ? scan_fat32(&query, name, 0) : -1;
 +  if(rc < 0)
-+    return -1;
++    return 0;
 +  uint id = dev == FAT32DEV ? query.args[3] >> 32 : query.args[3];
-+  m->args[3] = id ? SVC_FS_REOPEN | id : new_object(dev);
++  if(id)
++    return link ? 0 : SVC_FS_REOPEN | id;
++  if(!link && !(id = new_object(dev)))
++    return 0;
++
++  uint need = query.args[2];
++  if(need || child){
++    uint64 blocks;
++    if(dev == ROOTDEV){
++      if(root.size > BPB || fs_read_block(root.bmapstart, block.data, ROOTDEV) < 0)
++        return 0;
++      blocks = free_blocks(root.size - root.nblocks, root.size, 0, need, child);
++    } else if(dev == EXT2DEV){
++      struct ext2_layout fs;
++      if(ext2_layout_load(&fs) < 0 || fs.bitmap <= 2 || fs.bitmap >= fs.blocks ||
++         fs_read_block(fs.bitmap, block.data, EXT2DEV) < 0)
++        return 0;
++      blocks = free_blocks(1, fs.blocks, 1, need, child);
++    } else {
++      struct fat_layout fs;
++      if(fat_layout_load(&fs) < 0)
++        return 0;
++      blocks = fat_candidate(&fs);
++      if(blocks == id)
++        return 0;
++    }
++    if(!blocks)
++      return 0;
++    svc_dir_pack(m->args, blocks);
++  }
++  return query.args[1] | id;
++}
++
++static int
++create_file(struct ipc_msg *m)
++{
++  char name[DIRSIZ];
++  if(!m->args[1] || m->args[2] != sizeof(name) || m->args[3] ||
++     ipc_data(m, name, sizeof(name)) < 0 || !name[0])
++    return -1;
++  m->args[3] = plan_entry(m, m->args[0], m->args[1], name);
 +  m->args[3] = (long)submit_mutation(m);
++  svc_dir_unpack(m->args);
 +  return 0;
 +}
 +
@@ -11890,7 +12479,7 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +{
 +  int first = m->op == SVC_FS_FIRST_WRITE;
 +  uint64 dev = first ? m->args[0] :
-+               m->op == SVC_FS_GROW_EXT2 ? EXT2DEV : FAT32DEV;
++               m->op == SVC_FS_SPAN_EXT2 ? EXT2DEV : FAT32DEV;
 +  uint64 inode = m->args[first ? 1 : 0], off = first ? 0 : m->args[1];
 +  uint unit = dev == FAT32DEV ? 512 : BSIZE;
 +  if(!inode || !m->args[2] || m->args[2] > unit - off % unit || m->args[3])
@@ -11958,20 +12547,22 @@ index 0000000000000000000000000000000000000000..4200135a1385e1f5fbadcac37fd384ca
 +    } else if(request.op == SVC_FS_READ_FAT32_LOGICAL){
 +      if(read_file(&request, FAT32DEV) < 0)
 +        request.op = IPC_OP_ERROR;
-+    } else if(request.op == SVC_FS_WRITE_EXT2 || request.op == SVC_FS_WRITE_FAT32){
-+      if(mounted_write(&request, request.op == SVC_FS_WRITE_EXT2 ? EXT2DEV : FAT32DEV) < 0)
-+        request.op = IPC_OP_ERROR;
 +    } else if(request.op == SVC_FS_READ_EXT2 || request.op == SVC_FS_READ_FAT32){
 +      uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
 +      if(read_data(&request, dev, request.args[0], request.args[1], block.data) < 0)
 +        request.op = IPC_OP_ERROR;
-+    } else if(request.op == SVC_FS_ALLOC){
-+      request.args[3] = new_object(request.args[2]);
++    } else if(request.op == SVC_FS_ALLOC || request.op == SVC_FS_LINK_SLOT){
++      char name[DIRSIZ];
++      uint dev = (ushort)request.args[2];
++      if(lookup_name(&request, dev, name) < 0)
++        request.op = IPC_OP_ERROR;
++      else
++        request.args[3] = plan_entry(&request, dev, request.args[0], name);
 +    } else if(request.op == SVC_FS_CREATE){
 +      if(create_file(&request) < 0)
 +        request.op = IPC_OP_ERROR;
-+    } else if(request.op == SVC_FS_FIRST_WRITE || request.op == SVC_FS_GROW_EXT2 ||
-+              request.op == SVC_FS_GROW_FAT32){
++    } else if(request.op == SVC_FS_FIRST_WRITE || request.op == SVC_FS_SPAN_EXT2 ||
++              request.op == SVC_FS_SPAN_FAT32){
 +      if(place_data(&request) < 0)
 +        request.op = IPC_OP_ERROR;
 +    } else if(request.op == SVC_FILE_WRITE ||
