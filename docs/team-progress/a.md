@@ -1,5 +1,12 @@
 # A · 内核、IPC 与联调
 
+## 12 月 26 日 · 文件服务一次核对双收据，整块合写配置通过 30 组验收
+
+- [310c58c](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/310c58c5615f402acff998145b2f90fd150d4500) 在一次受保护的联合确认中携带两个 inode 和第二个范围。svcfs 读取同一收据表核对两个 ID、范围、状态和结果，内核核对在途请求及附件已读，再在锁内复核。普通成功对从 WRITE、STATUS、联合 ACK 减到 WRITE、联合 ACK。丢失 WRITE 回复仍单独查 STATUS。
+- [a5a513e 的回退用例](../../tests/integration/run_pair.py) 对第二笔偏移不符和附件未读分别注入错误。前者在服务内拒绝，后者在内核拒绝，随后检查磁盘从两个 COMMITTED 到只确认第一槽，再到两槽都确认，且先前没有重复 WRITE。联合整块、联合扇区和日志合写在两架构共 (16 + 7 + 16 + 7 + 17 + 7) × 2 = **140/140** 个场景通过。
+- `PROJ7_DUAL_RECEIPTS + PROJ7_PAIR_WRITES + PROJ7_PAIR_ACK + PROJ7_FOLD_ACK` 实跑 **30/30**，每个内核均核对到 `log_write_ack` 符号。RISC-V、LoongArch 各通过 63 快、6 慢。对应源码树 `e2fdbe72eb2e9f5a1df61f431933a1ebb74dc911`。
+- 每个满配对完成确认时仍写 2 KiB，其中日志头后半块没有变化。下一步试验缩短这次传输并对照完整块，独立核对排队、尾延迟和重启数据，保留默认构建。
+
 ## 12 月 26 日 · 日志清零和双收据在同一次设备请求中完成
 
 - [e47792b](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/e47792bf601e92adbafe720d8b9087c203553729) 新增可选 `PROJ7_FOLD_ACK`。仅在两份已有数据和 COMMITTED 收据全部安装后保留已发布的重做日志。整块联合确认把相邻的 1 号块收据和 2 号块日志头同步写出。与首版联合确认相比，每对从 7 次设备写降至 6 次，仍为 9 KiB。扇区确认与本配置互斥。
