@@ -356,11 +356,14 @@ iput(struct inode *ip)
       // ip->ref == 1 means no other process can have ip locked,
       // so this acquiresleep() won't block (or deadlock).
       acquiresleep(&ip->lock);
+      // Publish the cache miss before dropping itable.lock. A concurrent
+      // iget may share this inode while truncation frees its disk identity,
+      // but its backend lookup must wait for the lock and refill or reject.
+      __atomic_store_n(&ip->valid, 0, __ATOMIC_RELEASE);
 
       release(&itable.lock);
 
       vfs_itrunc(ip);
-      ip->valid = 0;
 
       releasesleep(&ip->lock);
 
@@ -383,13 +386,13 @@ iput(struct inode *ip)
     // ip->ref == 1 means no other process can have ip locked,
     // so this acquiresleep() won't block (or deadlock).
     acquiresleep(&ip->lock);
+    __atomic_store_n(&ip->valid, 0, __ATOMIC_RELEASE);
 
     release(&itable.lock);
 
     itrunc(ip);
     ip->type = 0;
     iupdate(ip);
-    ip->valid = 0;
 
     releasesleep(&ip->lock);
 
