@@ -64,7 +64,7 @@ d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 test "$(head -1 "$d/matrix/version")" = 4cd1984c1f3c985ad0f539f046e1cd825eecb30a
 bash tests/release/replay.sh "$d"
-python3 tests/release/story.py "$d" --check
+python3 tests/release/story.py "$d"
 python3 tests/release/footprint.py "$d/footprint"
 ```
 
@@ -95,3 +95,11 @@ for a in riscv loongarch; do
   python3 tests/integration/run_slots.py "$a" "$rev" "$d/slots-$a" --sector-ack
 done
 ```
+
+## 交付包独立启动
+
+从完整提交 [`d0657aa`](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/d0657aaf9baa1df4048ba03eace6cbd622d39dae) 连续导出两份 ZIP，逐字节相同，SHA-256 为 `708c39eaefa36df3d05d2bf1a1086b6d074332f8a50dc3a74bf605b3ca771649`。本节记录的是该提交生成的归档，后续文档提交会改变 ZIP 散列。
+
+从解压内容构建镜像。正式运行时关闭网络、将源码挂成只读，按录制脚本执行普通演示及故障回放，再执行 `matrix`、`integration` 和 `model`。三次临时本地提交的源码树都与 VERSION 一致，结束时再次核对清单。六个故障场景的回放数据除版本标识外与包内页面一致。
+
+[完整控制台输出](zip-console.txt)只去除行尾空格。可在完整克隆中执行 `python3 tests/release/package.py d0657aaf9baa1df4048ba03eace6cbd622d39dae /tmp/proj7-d0657aa.zip` 重新生成该包，目标路径需尚不存在。
