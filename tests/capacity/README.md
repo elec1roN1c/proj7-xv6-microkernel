@@ -37,3 +37,17 @@ done
 ```
 
 [原始镜像与结果](../evidence/proj7-inodes-1225/README.md)
+
+## 父目录也需要新块
+
+在 xv6 的 766 条硬链接、ext2 的 503 条硬链接和 FAT32 的 14 个短名之后，父目录分别填满 12 个直接块、12 个直接块和首簇。三卷各留一个空闲单位，FAT32 最后一簇预写非零数据。每种操作从独立副本开始。先在空间不足时尝试硬链接（仅 xv6 和 ext2）、新建文件、建目录，再从同一初始盘释放空间后重试，并冷启动验证。
+
+```sh
+d=$(mktemp -d)
+for a in riscv loongarch; do
+  python3 -B tests/capacity/run.py "$a" HEAD "$d/$a" --directories
+  python3 -B tests/capacity/audit_dirs.py "$d/$a"
+done
+```
+
+QMP 对每条命令分别取写请求数与字节数。拒绝与只读复验要求两者增量均为零、三个完整分区逐字节不变。扩容后核对父目录的全部名称、链接数、分配表、子目录的点项，并执行 `e2fsck -fn`。历史反例版本 `ee3fae7` 可用同一测试运行，复核时单独加 `--before`，要求观察到旧版异常。
