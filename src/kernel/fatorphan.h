@@ -8,13 +8,14 @@
 #define FAT_ORPHAN_OEM "P7XV6O01"
 #define FAT_ORPHAN_BLOCK 15
 #define FAT_ORPHAN_SLOTS 50
+#define FAT_PER_SECTOR (512 / 4)
 _Static_assert(NINODE <= FAT_ORPHAN_SLOTS, "one record per open inode");
 
 struct fat_orphans {
   unsigned int head[FAT_ORPHAN_SLOTS];
   unsigned int removing;  // one-based slot, until the name is durably removed
-  unsigned int entry;     // byte offset used only while removing is nonzero
-  unsigned int clearing;  // the head has advanced, clear both copies of this cluster
+  unsigned int entry;     // directory byte offset when removing, extra entries when clearing
+  unsigned int clearing;  // first cluster of a same-sector run, old records have zero extra
   unsigned int loose[2];  // unlinked write target and optional gap filler
 };
 
@@ -45,7 +46,9 @@ fat_orphans_valid(const struct fat_orphan_disk *disk, unsigned int clusters)
       return 0;
   if((s->removing && (s->clearing || s->loose[0] || s->loose[1])) ||
      (s->loose[1] && (!s->loose[0] || s->loose[0] == s->loose[1])) ||
-     s->removing > FAT_ORPHAN_SLOTS || (!s->removing && s->entry) ||
+     s->removing > FAT_ORPHAN_SLOTS || (!s->removing && !s->clearing && s->entry) ||
+     (s->clearing && (s->entry >= FAT_PER_SECTOR - s->clearing % FAT_PER_SECTOR ||
+                      s->clearing + s->entry > clusters + 1)) ||
      (s->removing && (!s->head[s->removing-1] || s->entry % 32 ||
                       s->entry < 2080*512 || s->entry >= (2080+clusters)*512)))
     return 0;
@@ -53,7 +56,8 @@ fat_orphans_valid(const struct fat_orphan_disk *disk, unsigned int clusters)
     unsigned int head = s->head[i];
     if(!head)
       continue;
-    if(head <= 2 || head - 2 >= clusters || head == s->clearing)
+    if(head <= 2 || head - 2 >= clusters ||
+       (s->clearing && head - s->clearing <= s->entry))
       return 0;
     for(int j = 0; j < i; j++)
       if(s->head[j] == head)

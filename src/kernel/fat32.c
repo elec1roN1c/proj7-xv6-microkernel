@@ -149,26 +149,46 @@ save_orphans(struct fat32_fs *fs)
     panic("FAT orphan record");
 }
 
-// Once the head advances, clearing owns the old head until both FAT
-// writes finish. A second reboot can repeat the clear without guessing
-// the successor from an entry which might already have been zeroed.
+// Each run is contained in one sector of each FAT. Clear the mirror
+// first: while the primary is intact it still describes the whole run.
+static void
+clear_run(struct fat32_fs *fs, uint first, uint count)
+{
+  static uchar zero[512];
+  for(int i = 1; i >= 0; i--)
+    if(block_write_bytes(fs->dev, fat32_fat_offset(fs, i, first), zero, 4*count) != 4*count)
+      panic("FAT orphan clear");
+  if(first < fs->next_free)
+    fs->next_free = first;
+}
+
 static int
 release_orphan(struct fat32_fs *fs, int slot)
 {
   struct fat_orphans *s = &fs->orphans.state;
   while(s->head[slot]){
-    uint cur = s->head[slot], next;
-    if(fat32_read_fat(fs, cur, &next) < 0 ||
-       (!fat32_is_eoc(next) && (next <= 2 || next - 2 >= fs->nclus || next == cur)))
-      return -1;
+    uint first = s->head[slot], last = first, next;
+    for(;;){
+      if(fat32_read_fat(fs, last, &next) < 0 ||
+         (!fat32_is_eoc(next) && (next <= 2 || next - 2 >= fs->nclus ||
+                                  (next >= first && next <= last))))
+        return -1;
+      if(next != last+1 || next % FAT_PER_SECTOR == 0)
+        break;
+      last = next;
+    }
     s->head[slot] = fat32_is_eoc(next) ? 0 : next;
-    s->clearing = cur;
-    save_orphans(fs);
-    fat32_write_fat(fs, cur, 0);
-    if(cur < fs->next_free)
-      fs->next_free = cur;
+    // An unreused tombstone and the saved intent already identify a
+    // single terminal run. Otherwise persist the successor and range
+    // before clearing anything. Never infer a successor from zeros.
+    if(s->head[slot] || fs->orphans.copy.removing != slot+1){
+      s->clearing = first;
+      s->entry = last - first;
+      save_orphans(fs);
+    }
+    clear_run(fs, first, last-first+1);
   }
-  s->clearing = 0;
+  s->clearing = s->entry = 0;
   save_orphans(fs);
   return 0;
 }
@@ -487,8 +507,9 @@ fat32_remove_entry(struct fat32_fs *fs, uint entry_off)
 }
 
 // Register the first cluster before deleting the directory entry.
-// On a cut in between, the still-live entry cancels the intent. After
-// commit the old slot can be reused and must never be consulted again.
+// On a cut in between, the still-live entry cancels the intent. Until
+// slot reuse, the tombstone itself confirms the deletion. The next
+// record write folds in that confirmation (copy is the durable state).
 static int
 detach_orphan(struct fat32_fs *fs, uint off, uint head)
 {
@@ -508,7 +529,8 @@ detach_orphan(struct fat32_fs *fs, uint off, uint head)
     if(result < 0)
       s->head[i] = 0;
     s->removing = s->entry = 0;
-    save_orphans(fs);
+    if(result < 0)
+      save_orphans(fs);
     break;
   }
   releasesleep(&fs->lock);
@@ -528,14 +550,18 @@ recover_orphans(struct fat32_fs *fs)
     uint *head = &s->head[s->removing-1];
     if(fat32_read_entry(fs, s->entry, &de) < 0 || fat32_first_cluster(&de) != *head)
       return -1;
-    if(de.name[0] != 0xe5)
+    uint value;
+    if(fat32_read_fat(fs, *head, &value) < 0)
+      return -1;
+    // svcfs accepts a zero head only after both copies were cleared.
+    if(de.name[0] != 0xe5 || !value)
       *head = 0;
     s->removing = s->entry = 0;
     save_orphans(fs);
   }
   if(s->clearing){
-    fat32_write_fat(fs, s->clearing, 0);
-    s->clearing = 0;
+    clear_run(fs, s->clearing, s->entry+1);
+    s->clearing = s->entry = 0;
     save_orphans(fs);
   }
   for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
@@ -611,6 +637,13 @@ fat32_add_entry(struct inode *dp, uchar name83[11], uchar attr,
   if(fat32_find_free_entry(dp, entry_off) < 0)
     return -1;
 
+  // Do not overwrite the only durable evidence of an open deletion.
+  if(fs->tracked){
+    acquiresleep(&fs->lock);
+    if(fs->orphans.copy.removing && fs->orphans.copy.entry == *entry_off)
+      save_orphans(fs);
+    releasesleep(&fs->lock);
+  }
   memset(&de, 0, sizeof(de));
   memmove(de.name, name83, 11);
   de.attr = attr;

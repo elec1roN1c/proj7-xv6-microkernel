@@ -517,7 +517,7 @@ check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
   }
   for(uint i = 0; i < sizeof(orphan_targets); i++)
     pending_dirs[i] = orphan_targets[i] = 0;
-  int live_slot = -1;
+  int skip = -1;
   if(s->removing){
     if(fs_read_block(s->entry / BSIZE, block.data, FAT32DEV) < 0)
       return -1;
@@ -527,15 +527,31 @@ check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
     if(de->name[0] != 0xe5){
       if(!fat32_is_valid_entry(de))
         return -1;
-      live_slot = s->removing - 1;
+      skip = s->removing - 1;
+    } else {
+      // Only the pending tombstone permits a completed terminal clear.
+      // The mirror must have reached zero before the primary. Still
+      // exclude this head from all other chains and live files.
+      uint head = s->head[s->removing-1], pos = fs->reserved*512 + head*4;
+      if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0)
+        return -1;
+      if(!(disk_u32(pos % BSIZE) & 0x0fffffff)){
+        pos += (fs->data - fs->reserved)/2 * 512;
+        if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0 ||
+           (disk_u32(pos % BSIZE) & 0x0fffffff) || mark_orphan(fs, head, 0) < 0)
+          return -1;
+        skip = s->removing - 1;
+      }
     }
   }
   // The cursor has already left the chain. Mark it first so even an
   // interior overlap is refused. A loose allocation may have just joined.
-  if(s->clearing && mark_orphan(fs, s->clearing, 0) < 0)
-    return -1;
+  if(s->clearing)
+    for(uint i = 0; i <= s->entry; i++)
+      if(mark_orphan(fs, s->clearing+i, 0) < 0)
+        return -1;
   for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
-    if(i != live_slot && s->head[i] && mark_orphan(fs, s->head[i], 1) < 0)
+    if(i != skip && s->head[i] && mark_orphan(fs, s->head[i], 1) < 0)
       return -1;
   if((s->loose[0] && mark_orphan(fs, s->loose[0], 0) < 0) ||
      (s->loose[1] && mark_orphan(fs, s->loose[1], 0) < 0))
