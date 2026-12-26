@@ -7,17 +7,17 @@ case ${1-} in
   *) echo "usage: bash tests/release/from-export.sh demo|integration|matrix|model|incident NEW_OUTPUT" >&2; exit 2 ;;
 esac
 export PYTHONDONTWRITEBYTECODE=1
-sha256sum --quiet -c SHA256SUMS
-cat VERSION
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+bash tests/release/check_export.sh "$work/check.git"
 out=$(realpath -m "$2")
 if [[ $1 = demo ]]; then
-  exec python3 tests/release/demo.py "$out"
+  python3 tests/release/demo.py "$out"
+  exit 0
 fi
 
 # Only recorded inputs are copied, even if make has been run in the export.
 mkdir "$out"
-work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
 awk -F '  ' '$2 ~ /^(Makefile$|src\/|tests\/)/ && $2 !~ /^tests\/evidence\// {print $2}' SHA256SUMS |
   tar -cf - -T - | tar -xf - -C "$work"
 tree=$(awk '$1 == "source-tree" {print $2}' VERSION)

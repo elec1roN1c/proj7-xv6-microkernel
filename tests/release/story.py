@@ -7,6 +7,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -55,7 +56,9 @@ def collect(folder, window):
 def live(out):
     out.mkdir(parents=True)
     if (ROOT / "VERSION").exists():
-        subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=ROOT, check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["bash", "tests/release/check_export.sh", Path(tmp) / "check.git"],
+                           cwd=ROOT, check=True)
         revision = (ROOT / "VERSION").read_text().split()[1]
         selection = []
     else:

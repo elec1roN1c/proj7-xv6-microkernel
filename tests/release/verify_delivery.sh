@@ -10,21 +10,7 @@ readarray -t pin < "$a/version"
 [[ ${#pin[@]} == 2 && ${pin[0]} =~ ^[a-f0-9]{40}$ && ${pin[1]} =~ ^[a-f0-9]{40}$ ]]
 mkdir "$out"
 if test -f VERSION; then
-  sha256sum --quiet -c SHA256SUMS
-  grep -Ex 'revision [0-9a-f]{40}' VERSION
-  grep -Fx "acceptance ${pin[0]}" VERSION
-  grep -Fx "source-tree ${pin[1]}" VERSION
-  # Rebuild the tree from the shipped source, independently of the manifest's hashes.
-  (
-    export GIT_DIR="$out/check.git" GIT_WORK_TREE="$PWD"
-    git init -q --object-format=sha1
-    awk -F '  ' '$2 ~ /^src\// {print $2}' SHA256SUMS | git -c core.fileMode=false update-index --add --stdin
-    actual=$(git write-tree --prefix=src/)
-    if [[ $actual != "${pin[1]}" ]]; then
-      echo "Source tree mismatch: reconstructed $actual, expected ${pin[1]}" >&2
-      exit 1
-    fi
-  )
+  bash tests/release/check_export.sh "$out/check.git"
 else
   test "$(git rev-parse HEAD:src)" = "${pin[1]}"
   git diff --quiet HEAD -- src
