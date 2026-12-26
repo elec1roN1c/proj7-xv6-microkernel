@@ -20,11 +20,13 @@ main(int argc, char **argv)
 {
   check(argc == 2);
   int seed = !strcmp(argv[1], "seed");
-  check(seed || !strcmp(argv[1], "cost"));
+  int timed = !strcmp(argv[1], "timed");
+  check(seed || timed || !strcmp(argv[1], "cost"));
   if(seed)
     check(!mkdir("/fat"));
   check(!mount("fat32", "/fat", 3));
   int sizes[] = {1, 2, 8};
+  uint removed[3], closed[3];
   char path[] = "/fat/c1";
   for(int i = 0; i < 3; i++){
     int n = sizes[i];
@@ -34,6 +36,16 @@ main(int argc, char **argv)
     if(seed){
       memset(data, n, n*512);
       check(write(fd, data, n*512) == n*512 && !close(fd));
+    } else if(timed){
+      // Test-only uptime() reads the architecture counter. No console
+      // marker, tracing hook or synchronization inside the sample.
+      uint start = uptime();
+      check(!unlink(path));
+      uint middle = uptime();
+      check(!close(fd));
+      removed[i] = middle - start;
+      closed[i] = (uint)uptime() - middle;
+      check(open(path, O_RDONLY) < 0);
     } else {
       printf("cost unlink %d\n", n);
       getpid();
@@ -45,6 +57,9 @@ main(int argc, char **argv)
     }
   }
   check(!umount("/fat"));
+  if(timed)
+    for(int i = 0; i < 3; i++)
+      printf("ticks %d %lu %lu\n", sizes[i], (uint64)removed[i], (uint64)closed[i]);
   printf("orphan %s PASS\n", argv[1]);
   exit(0);
 }
