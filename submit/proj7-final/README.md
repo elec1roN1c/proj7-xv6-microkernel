@@ -7,14 +7,16 @@
 | 先看运行结果 | [故障回放](../../docs/proj7-defense/result.html) · [普通内核与双架构实跑](../../README.md#快速开始) |
 | 阅读设计与对照 | [技术报告 PDF](技术报告.pdf) · [带源码链接的正文](../../docs/contest/proj7-final-report.md) |
 | 答辩和录像 | [演示网页](答辩演示.html) · [演示 PDF](答辩演示.pdf) · [逐镜头脚本](../../docs/contest/proj7-recording-script.md) · [现场问答](../../docs/proj7-defense/qa-final.md) |
-| 复核测试与性能 | [双架构主验收](../../tests/evidence/proj7-orphan-1226/README.md) · [文件模型与故障对照](../../tests/evidence/proj7-model-1226/README.md) · [性能与原始记录](../../tests/evidence/proj7-perf-geometry-1226/README.md) · [4 B 分阶段双架构证据](../../tests/evidence/proj7-phase-1226/README.md) · [交付入口演示复核](../../tests/evidence/proj7-release-demo-1226/README.md) |
+| 复核测试与性能 | [双架构统一验收、文件模型与恢复](../../tests/evidence/proj7-acceptance-1226/README.md) · [早期文件模型反例](../../tests/evidence/proj7-model-1226/README.md) · [性能与原始记录](../../tests/evidence/proj7-perf-geometry-1226/README.md) · [4 B 分阶段证据](../../tests/evidence/proj7-phase-1226/README.md) |
 | 核对修改范围 | [源码差异](source.diff) · [第三方来源及许可证](../../docs/contest/compliance.md) · [AI 参与说明](../../docs/contest/ai_usage.md) · [关键提示词](../../docs/contest/proj7-prompts.md) |
 
 下载或解压后直接用浏览器打开 HTML，无需服务器。演示页用左右键翻页，按 N 打开或隐藏讲稿，按 F 切换全屏。网页地址末尾加 `#5` 可跳到指定页。故障回放用 1、2、3 选择退出时点，点击步骤或用左右键推进。演示讲稿只在网页中显示。PDF 中的在线源码链接要求仓库访问权限，离线阅读时从同包 Markdown 跳转。
 
 ## 核对版本
 
-主验收、目录容量、服务提案和 inode 回收竞争对应候选提交 `432941e`，源码树为 `9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd`。历史性能对照仍按各自证据页标注。无 Git 历史的交付包在根目录包含 `VERSION` 与 `SHA256SUMS`。在开发容器中执行以下命令。请在解压后的 `proj7/` 根目录运行。
+双架构统一验收、文件模型、故障恢复、目录扩容和提案测试共同使用 `5795bdfdc6c0e1e5f87145f52e3d8780ea09ada9`，生产树为 `9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd`。默认构建使用单收据槽，双槽和配对提交为独立实验。历史记录各自标明版本。
+
+在 ZIP 根目录 `proj7/` 查看 `VERSION`。`revision` 指包含最新材料的导出提交，`acceptance` 指实跑的提交，两者的 `source-tree` 必须一致。先在开发容器中核对清单，再从包内源码复跑。
 
 ```sh
 set -eu

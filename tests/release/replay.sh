@@ -7,6 +7,44 @@ export PYTHONDONTWRITEBYTECODE=1
 (cd "$out" && sha256sum --quiet -c SHA256SUMS)
 python3 tests/release/verify_matrix.py "$out/matrix"
 sha=$(head -1 "$out/matrix/version")
+pin=tests/evidence/proj7-acceptance-1226/version
+current=0
+if [[ $sha = "$(head -1 "$pin")" || -d "$out/footprint/riscv/placement" ]]; then
+  current=1
+  cmp "$pin" "$out/matrix/version"
+  cmp "$pin" "$out/paired/version"
+  cmp "$pin" "$out/demo.version"
+  test "$(tail -1 "$out/harness")" = "$(tail -1 "$pin")"
+  test "$(grep -c '^PASS: five embedded images match' "$out/images.log")" = 2
+  for arch in riscv loongarch; do
+    cmp "$pin" "$out/footprint/$arch/placement/revision"
+    grep -Fx "$arch three volumes, block service replacement and cold boot PASS" "$out/demo.log"
+    for stage in irq slots readcache volume compact geometry orphan; do
+      test -s "$out/footprint/$arch/$stage/revision"
+    done
+    for case in directories proposals lookup namespace placement topology capacity inodes \
+                stream contract exec lines redo-growth redo-extent cascade; do
+      test "$(cat "$out/$arch/$case/revision.txt")" = "$sha $arch"
+    done
+    test "$(cat "$out/$arch/map/revision.txt")" = "$sha $arch candidate"
+    for case in stall stall-page; do
+      test "$(cat "$out/$arch/$case/revision.txt")" = "$sha $arch 3"
+    done
+    python3 tests/capacity/audit_dirs.py "$out/$arch/directories"
+    python3 tests/capacity/audit_proposals.py "$out/$arch/proposals"
+    python3 tests/ext2_lookup/test_walk.py "$out/$arch/lookup"
+    python3 tests/service/test_fat32_read_route.py "$out/$arch/files"
+    grep -Fxq "ValueError: path walk failed" "$out/failures/$arch.log"
+    grep -Eq '^lookup denied [0-9]+$' "$out/failures/$arch/lookup/kernel-lookup.log"
+    grep -Fxq 'EXIT:1' "$out/failures/$arch.log"
+    for sub in pressure topology placement namespace/slots.txt stream/append.txt stream/spans.txt; do
+      test -e "$out/$arch/$sub"
+    done
+    test -s "$out/runs/$arch/revision"
+    test -s "$out/paired/$arch/slots.log"
+  done
+  python3 tests/fs_model/test_audit.py "$out/model/riscv/14029-8"
+fi
 for arch in riscv loongarch; do
   d="$out/$arch"
   test "$(cat "$d/revision.txt")" = "$arch $sha"
@@ -88,7 +126,7 @@ if test -d "$out/paired"; then
 fi
 if test -d "$out/footprint"; then
   last=ipc
-  for variant in irq slots readcache volume compact geometry orphan; do
+  for variant in irq slots readcache volume compact geometry orphan placement; do
     if test -d "$out/footprint/riscv/$variant"; then last=$variant; fi
   done
   for arch in riscv loongarch; do
@@ -152,7 +190,10 @@ if test -d "$out/footprint/riscv/orphan" || test -d "$out/orphans"; then
     done
     python3 tests/fat_orphans/runs.py "$out/runs"
   fi
-  PYTHONPATH=tests python3 - "$out" <<'PY'
+  # The old release includes a specific failed audit and an interrupted
+  # model run. They only belong to the revision that produced them.
+  if (( ! current )); then
+    PYTHONPATH=tests python3 - "$out" <<'PY'
 from pathlib import Path
 import sys
 from service.fat_snapshot import FatImage
@@ -173,8 +214,9 @@ for arch in ("riscv", "loongarch"):
     require(changed == [15, 16, 528], "unexpected cursor control")
     print(arch, "original failed audit retained, old cursor changed blocks", changed)
 PY
-  test "$(cat "$out/interrupted/revision")" = "$sha"
-  python3 tests/fs_model/restart.py "$out/interrupted" "$out/restored"
+    test "$(cat "$out/interrupted/revision")" = "$sha"
+    python3 tests/fs_model/restart.py "$out/interrupted" "$out/restored"
+  fi
 elif test -d "$out/footprint/riscv/geometry" || test -d "$out/geometry"; then
   test "$(cat "$out/interrupted/revision")" = "$sha"
   python3 tests/fs_model/restart.py "$out/interrupted" "$out/restored"

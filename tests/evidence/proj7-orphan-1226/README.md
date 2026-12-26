@@ -1,5 +1,7 @@
 # FAT32 删除后仍持有描述符，停机时如何回收
 
+本页保留旧版反例与回归记录，新版见[统一验收](../proj7-acceptance-1226/README.md)。
+
 受测提交 [743c41b](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/743c41b39b71d84987641859c6f416f18c8400c5)，生产树 `2f63786aa6322a4782ed1db3e44ccca97bb65dce`。默认单收据槽。QEMU 两种架构分别核验。对照为[容量修正版](../proj7-geometry-1226/README.md)与第一版回收实现 `8bf6069`。
 
 ## 从一份真实超时盘开始
@@ -57,7 +59,7 @@ d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 test "$(head -1 "$d/matrix/version")" = 743c41b39b71d84987641859c6f416f18c8400c5
 bash tests/release/replay.sh "$d"
-python3 tests/release/story.py "$d" --check
+python3 tests/release/story.py "$d"   # 在解压目录生成该版的历史回放
 for a in riscv loongarch; do
   python3 tests/service/test_fat32_read_route.py "$d/$a/files"
 done

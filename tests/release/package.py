@@ -10,6 +10,7 @@ import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+ACCEPTANCE = "tests/evidence/proj7-acceptance-1226"
 PATHS = (".dockerignore", ".gitattributes", ".gitignore", "Makefile", "Dockerfile",
          "LICENSE", "LICENSES", "README.md", "README.buaa.md", "src", "tests",
          "docs", "submit/proj7-final")
@@ -19,12 +20,28 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
+def acceptance(sha, tree):
+    # Historic exports predate the versioned acceptance bundle.
+    if not git("ls-tree", sha, ACCEPTANCE):
+        return None
+    pin = git("show", f"{sha}:{ACCEPTANCE}/version")
+    tested, source = pin.decode().splitlines()
+    if source != tree or git("rev-parse", tested, tested + ":src") != pin:
+        raise ValueError("acceptance and export have different source trees")
+    raw = git("show", f"{sha}:{ACCEPTANCE}/dual.tar.xz")
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:xz") as bundle:
+        if bundle.extractfile("./matrix/version").read() != pin:
+            raise ValueError("archive does not match the tested revision")
+    return tested
+
+
 def package(revision, output):
     sha = git("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
     tree = git("rev-parse", sha + ":src").decode().strip()
     diff = git("diff", "--binary", "--full-index", "41290d3", sha, "--", "src")
     if diff != git("show", sha + ":submit/proj7-final/source.diff"):
         raise ValueError("source.diff does not match the exported revision")
+    tested = acceptance(sha, tree)
     timestamp = int(git("show", "-s", "--format=%ct", sha))
     date = datetime.fromtimestamp(timestamp, timezone.utc).timetuple()[:6]
     manifest = []
@@ -43,7 +60,10 @@ def package(revision, output):
             if not item.isfile():
                 raise ValueError(item.name)
             put(item.name, source.extractfile(item).read(), item.mode & 0o111)
-        put("VERSION", f"revision {sha}\nsource-tree {tree}\n".encode())
+        version = f"revision {sha}\nsource-tree {tree}\n"
+        if tested:
+            version += f"acceptance {tested}\n"
+        put("VERSION", version.encode())
         put("SHA256SUMS", "".join(manifest).encode())
 
     with zipfile.ZipFile(output) as z:
