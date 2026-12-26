@@ -889,6 +889,11 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
     return -1;
   }
   ilock(ip);
+  if(!ip->nlink){
+    iunlock(ip);
+    iunlock(dp);
+    return -1;
+  }
   ip->nlink++;
   if(ext2_sync_inode(ip) < 0){
     ip->nlink--;

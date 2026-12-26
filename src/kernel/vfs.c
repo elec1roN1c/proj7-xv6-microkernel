@@ -29,31 +29,29 @@ xv6_lookup(struct inode *dp, char *name)
 static int
 xv6_link(struct inode *ip, struct inode *dp, char *name)
 {
+  // Check the type before nesting locks. The source may itself be dp.
   ilock(ip);
-  if(ip->type == T_DIR){
-    iunlock(ip);
-    return -1;
-  }
-
-  ip->nlink++;
-  iupdate(ip);
+  int directory = ip->type == T_DIR;
   iunlock(ip);
+  if(directory)
+    return -1;
 
   ilock(dp);
-  fs_dir_changed(dp->dev);
   int slot = fs_link_slot(dp, name);
-  if(!dp->nlink || dp->dev != ip->dev || slot < 0 || !xv6_slot_free(dp, slot) ||
-     dirlink(dp, name, ip->inum, slot) < 0){
+  if(!dp->nlink || slot < 0 || !xv6_slot_free(dp, slot)){
     iunlock(dp);
-    ilock(ip);
-    ip->nlink--;
-    iupdate(ip);
-    iunlock(ip);
     return -1;
   }
+  ilock(ip);
+  int rc = ip->nlink ? dirlink(dp, name, ip->inum, slot) : -1;
+  if(rc == 0){
+    fs_dir_changed(dp->dev);
+    ip->nlink++;
+    iupdate(ip);
+  }
+  iunlock(ip);
   iunlock(dp);
-
-  return 0;
+  return rc;
 }
 
 static struct inode_ops xv6_inode_ops = {
