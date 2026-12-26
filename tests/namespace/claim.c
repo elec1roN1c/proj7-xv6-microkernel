@@ -11,6 +11,8 @@
 #include "kernel/svcproxy.h"
 
 extern uint64 __real_sys_chdir(void);
+extern uint64 __real_sys_link(void);
+extern uint64 __real_sys_mkdir(void);
 extern uint64 __real_sys_ipc_recv(void);
 extern uint64 __real_sys_ipc_reply(void);
 extern uint64 __real_sys_fs_write_request(void);
@@ -19,6 +21,20 @@ extern uint64 __real_sys_fs_read_block(void);
 static int client, step, dev, reads;
 static uint64 token, used;
 static int rejecting;
+
+static uint64
+deny_slot(uint64 (*call)(void))
+{
+  if(myproc()->pid != client || step != 14)
+    return call();
+  rejecting = 1;
+  uint64 rc = call();
+  rejecting = 0;
+  return rc;
+}
+
+uint64 __wrap_sys_link(void) { return deny_slot(__real_sys_link); }
+uint64 __wrap_sys_mkdir(void) { return deny_slot(__real_sys_mkdir); }
 
 extern void __real_hal_disk_rw(struct buf *, int);
 
@@ -55,8 +71,9 @@ __wrap_sys_ipc_recv(void)
 {
   uint64 rc = __real_sys_ipc_recv();
   struct ipc_msg m;
-  if(!rc && message(&m) && (m.op == SVC_FS_ALLOC || m.op == SVC_FS_CREATE)){
-    dev = m.op == SVC_FS_ALLOC ? (ushort)m.args[2] : m.args[0];
+  if(!rc && message(&m) && (m.op == SVC_FS_ALLOC || m.op == SVC_FS_LINK_SLOT ||
+                             m.op == SVC_FS_CREATE)){
+    dev = m.op == SVC_FS_CREATE ? m.args[0] : (ushort)m.args[2];
     token = m.token;
     reads = 0;
   }
@@ -87,8 +104,17 @@ uint64
 __wrap_sys_ipc_reply(void)
 {
   struct ipc_msg m;
-  if(message(&m) && m.op == SVC_FS_ALLOC)
-    observe(&m, m.args[3]);
+  if(message(&m) && (m.op == SVC_FS_ALLOC || m.op == SVC_FS_LINK_SLOT)){
+    uint64 proposed = m.args[3];
+    if(rejecting){
+      uint64 addr;
+      argaddr(0, &addr);
+      m.args[3] = (1UL << 63) | (uint)proposed;
+      if(copyout(myproc()->pagetable, addr, (char*)&m, sizeof(m)))
+        panic("claim: node slot");
+    }
+    observe(&m, proposed);
+  }
   return __real_sys_ipc_reply();
 }
 

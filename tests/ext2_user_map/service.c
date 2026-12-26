@@ -168,13 +168,15 @@ empty(uint dev, uint ino, uint size, int answer)
 static void
 candidate(uint dev, uint expected)
 {
-  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 23, 37, 12, {1, 1UL << 32, dev}};
+  uint parent = dev == ROOTDEV ? 1 : dev == EXT2DEV ? 10 : 2;
+  sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 23, 37, 12,
+                          {parent, 1UL << 32, dev | ('z' << 16)}};
   transfers = reads = 0;
   if(setjmp(done) == 0)
     service_main();
   assert(reads && !transfers && reply.op == 12 && reply.token == sent.token);
-  assert(reply.args[0] == 1 && reply.args[1] == sent.args[1] && reply.args[2] == dev);
-  assert(reply.args[3] == expected);
+  assert(reply.args[0] == parent && reply.args[1] == sent.args[1] && reply.args[2] == dev);
+  assert(reply.args[3] == (expected ? (1UL << 63) | expected : 0));
 }
 
 static void
@@ -253,6 +255,7 @@ allocation_checks(uchar *di)
   put32(disk[2], 3);
   put32(disk[2] + 4, 4);
   memset(disk[4], 0xff, 2);
+  put32(di, 0x41ed);
   candidate(EXT2DEV, 0);
   disk[4][1] = 0x7f;
   candidate(EXT2DEV, 16);
@@ -260,6 +263,7 @@ allocation_checks(uchar *di)
   candidate(EXT2DEV, 16); // skip reserved inodes
   fail_block = 4;
   candidate(EXT2DEV, 0);
+  put32(di, 0x81a4);
   fail_block = 0;
   memset(disk[3], 0xff, 8);
   disk[3][7] = 0x7f;
@@ -447,6 +451,7 @@ fat32_checks(void)
   memmove(disk[4] + 512, "def", 3);
   memmove(disk[6], "ghi", 3);
   fail_block = 64;
+  disk[2][0] = 0;
   candidate(FAT32DEV, 3);
   struct ipc_msg m = {IPC_TOKEN_KERNEL | 3, 37, 5, {2, 509, 3, 3}};
   check(m, "abc");

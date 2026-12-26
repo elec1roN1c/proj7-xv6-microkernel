@@ -130,6 +130,10 @@ claim(int dev)
   check(!stat("chosen/a", &st) && !st.size && st.ino == file, "truncate result");
   for(int i = 0; i < 4; i++)
     check(open("chosen/f", create) < 0 && open("chosen/f", O_RDONLY) < 0, "invalid slot");
+  check(mkdir("chosen/g") < 0 && open("chosen/g", O_RDONLY) < 0, "invalid mkdir slot");
+  if(dev != 3)
+    check(link("chosen/a", "chosen/h") < 0 && open("chosen/h", O_RDONLY) < 0 &&
+          !stat("chosen/a", &st) && st.nlink == 1, "invalid link slot");
   check(identity("chosen/a", O_RDONLY) == file, "slot changed victim");
   printf("choice app %d %d %d %d PASS\n", dev, getpid(), dir, file);
 }
