@@ -34,7 +34,7 @@ enum mount_state {
 struct inode_ops {
   void (*trunc)(struct inode *ip);
   struct inode *(*lookup)(struct inode *dp, char *name);
-  struct inode *(*create)(struct inode *dp, char *name, short type, uint target);
+  struct inode *(*create)(struct inode *dp, char *name, short type, uint target, uint slot);
   int  (*unlink)(struct inode *dp, char *name);
   int  (*link)(struct inode *ip, struct inode *dp, char *name);
 };

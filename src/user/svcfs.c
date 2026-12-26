@@ -134,6 +134,15 @@ lookup_name(struct ipc_msg *request, uint dev, char *name)
   return name[0] ? 0 : -1;
 }
 
+// CREATE uses a private scan, with args[1] free for a prospective slot.
+// Remember the first usable one but keep looking for a later duplicate.
+static void
+offer_slot(struct ipc_msg *query, uint off)
+{
+  if(query->op == SVC_FS_CREATE && !query->args[1])
+    query->args[1] = SVC_FS_HAS_SLOT | ((uint64)off << 32);
+}
+
 static int
 scan_root(struct ipc_msg *request, char *name)
 {
@@ -151,8 +160,10 @@ scan_root(struct ipc_msg *request, char *name)
     if(off % BSIZE == 0 && root_fetch(addrs, off / BSIZE, block.data) < 0)
       return -1;
     struct dirent *de = &block.entries[off % BSIZE / sizeof(struct dirent)];
-    if(!de->inum)
+    if(!de->inum){
+      offer_slot(request, off);
       continue;
+    }
     if(!name){
       if(de->name[0] == '.' && (!de->name[1] ||
          (de->name[1] == '.' && !de->name[2])))
@@ -173,6 +184,7 @@ scan_root(struct ipc_msg *request, char *name)
       break;
     }
   }
+  offer_slot(request, size);
   return 0;
 }
 
@@ -399,6 +411,9 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
       uint ino = disk_u32(pos), span = disk_u16(pos + 4), n = block.data[pos + 6];
       if(span < 8 || span % 4 || span > BSIZE - pos || n > span - 8)
         return -1;
+      uint used = ino ? (8+n+3) & ~3U : 0;
+      if(span - used >= ((8+len+3) & ~3U))
+        offer_slot(request, i*BSIZE + pos + used);
       if(ino && empty){
         uchar *p = block.data + pos + 8;
         if(!((n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.')))
@@ -429,6 +444,7 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
   }
   if(name)
     request->args[3] = alias;
+  offer_slot(request, size);
   return 0;
 }
 
@@ -835,6 +851,8 @@ scan_fat32(struct ipc_msg *request, char *name, struct dirent *out)
         return -1;
       for(uint j = 0; j < 512; j += sizeof(struct fat32_dirent)){
         struct fat32_dirent *de = (void*)(block.data + pos % BSIZE + j);
+        if(!de->name[0] || de->name[0] == 0xe5)
+          offer_slot(request, i * fs.spc * 512 + pos - start + j);
         if(!de->name[0])
           return 0;
         if(de->name[0] != 0xe5 && (de->attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN){
@@ -889,6 +907,8 @@ scan_fat32(struct ipc_msg *request, char *name, struct dirent *out)
     }
     uint loaded = FAT32_BLOCKS;
     int rc = fat_next(&fs, cluster, &loaded, &cluster);
+    if(rc == 0)
+      offer_slot(request, (i+1) * fs.spc * 512);
     if(rc <= 0)
       return rc;
     if(cluster == first)
@@ -1025,28 +1045,34 @@ lookup_request(struct ipc_msg *m, uint dev)
   return rc;
 }
 
-// Resolve the actual name, including long-name aliases, before consulting
-// the free map. A full volume can still reopen an existing object.
-static int
-create_file(struct ipc_msg *m)
+// Resolve names, including aliases, before consulting the free map.
+// A full volume can still reopen an existing object or add a hard link.
+static uint64
+plan_entry(uint64 dev, uint64 parent, char *name, int link)
 {
-  uint64 dev = m->args[0];
-  char name[DIRSIZ];
-  if(!m->args[1] || m->args[2] != sizeof(name) || m->args[3] ||
-     ipc_data(m, name, sizeof(name)) < 0 || !name[0])
-    return -1;
-  struct ipc_msg query;
-  query.op = SVC_FS_CREATE;
-  query.args[0] = m->args[1];
-  query.args[1] = 0;
-  query.args[3] = 0;
+  struct ipc_msg query = { .op = SVC_FS_CREATE, .args = {parent} };
   int rc = dev == ROOTDEV ? scan_root(&query, name) :
            dev == EXT2DEV ? scan_ext2(&query, name, 0) :
            dev == FAT32DEV ? scan_fat32(&query, name, 0) : -1;
   if(rc < 0)
-    return -1;
+    return 0;
   uint id = dev == FAT32DEV ? query.args[3] >> 32 : query.args[3];
-  m->args[3] = id ? SVC_FS_REOPEN | id : new_object(dev);
+  if(id)
+    return link ? 0 : SVC_FS_REOPEN | id;
+  if(link)
+    return query.args[1];
+  id = new_object(dev);
+  return id ? query.args[1] | id : 0;
+}
+
+static int
+create_file(struct ipc_msg *m)
+{
+  char name[DIRSIZ];
+  if(!m->args[1] || m->args[2] != sizeof(name) || m->args[3] ||
+     ipc_data(m, name, sizeof(name)) < 0 || !name[0])
+    return -1;
+  m->args[3] = plan_entry(m->args[0], m->args[1], name, 0);
   m->args[3] = (long)submit_mutation(m);
   return 0;
 }
@@ -1128,8 +1154,13 @@ main(void)
       uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
       if(read_data(&request, dev, request.args[0], request.args[1], block.data) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FS_ALLOC){
-      request.args[3] = new_object(request.args[2]);
+    } else if(request.op == SVC_FS_ALLOC || request.op == SVC_FS_LINK_SLOT){
+      char name[DIRSIZ];
+      uint dev = (ushort)request.args[2];
+      if(lookup_name(&request, dev, name) < 0)
+        request.op = IPC_OP_ERROR;
+      else
+        request.args[3] = plan_entry(dev, request.args[0], name, request.op == SVC_FS_LINK_SLOT);
     } else if(request.op == SVC_FS_CREATE){
       if(create_file(&request) < 0)
         request.op = IPC_OP_ERROR;

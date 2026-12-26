@@ -23,6 +23,7 @@
 #include "file.h"
 #include "ipc.h"
 #include "svc.h"
+#include "svcproxy.h"
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 // there should be one superblock per disk device, but we run with
@@ -760,25 +761,22 @@ xv6_unlink_target(struct inode *dp, char *name, uint *off)
   return iget(dp->dev, ino);
 }
 
-// Write a new directory entry (name, inum) into the directory dp.
-// Returns 0 on success, -1 on failure (e.g. out of disk blocks).
+// Under the parent lock validate the nominated slot before allocating.
 int
-dirlink(struct inode *dp, char *name, uint inum)
+xv6_slot_free(struct inode *dp, uint off)
 {
   struct dirent de;
-  uint off = dp->size;
-  // A hole can precede a live duplicate. Check the name and remember the
-  // first usable slot in the same pass, while the parent stays locked.
-  for(uint pos = 0; pos < dp->size; pos += sizeof(de)){
-    if(readi(dp, 0, (uint64)&de, pos, sizeof(de)) != sizeof(de))
-      return -1;
-    if(!de.inum){
-      if(off == dp->size)
-        off = pos;
-    } else if(namecmp(name, de.name) == 0)
-      return -1;
-  }
+  if(off > dp->size || off >= MAXFILE * BSIZE || off % sizeof(de))
+    return 0;
+  return off == dp->size ||
+         (readi(dp, 0, (uint64)&de, off, sizeof(de)) == sizeof(de) && !de.inum);
+}
 
+// Caller validated the slot, or is initializing a private dot entry.
+int
+dirlink(struct inode *dp, char *name, uint inum, uint off)
+{
+  struct dirent de;
   strncpy(de.name, name, DIRSIZ);
   de.inum = inum;
   if(writei(dp, 0, (uint64)&de, off, sizeof(de)) != sizeof(de))
@@ -876,6 +874,22 @@ fs_directory_query(int op, uint parent, uint size, uint dev, char *name)
     return msg.args[3];
   }
   return 0;
+}
+
+// A hard link needs a name slot but no free inode. Keep the duplicate
+// check under the same parent lock as the subsequent slot validation.
+int
+fs_link_slot(struct inode *dp, char *name)
+{
+  uint64 plan = fs_directory_query(SVC_FS_LINK_SLOT, dp->inum, dp->size, dp->dev, name);
+  if(!(plan & SVC_FS_HAS_SLOT) || (uint)plan)
+    return -1;
+  struct inode *old = vfs_lookup(dp, name);
+  if(old){
+    iput(old);
+    return -1;
+  }
+  return SVC_FS_SLOT_OFFSET(plan);
 }
 
 // The unlink caller pins and locks both parent and victim. Only a

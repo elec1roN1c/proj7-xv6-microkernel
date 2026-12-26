@@ -273,14 +273,13 @@ bad:
   return -1;
 }
 
-// Consumes the parent reference and returns a locked inode on success.
+// Consumes the locked parent and returns a locked inode on success.
 static struct inode*
 create_at(struct inode *dp, char *name, short type, short major, short minor, uint64 target)
 {
   struct inode *ip;
-  ilock(dp);
   // A cwd can stay referenced after unlink. Do not populate an orphan.
-  if(!dp->nlink || !target || target > 0xffffffffU){
+  if(!dp->nlink || !(uint)target){
     iunlockput(dp);
     return 0;
   }
@@ -297,20 +296,22 @@ create_at(struct inode *dp, char *name, short type, short major, short minor, ui
     return 0;
   }
 
-  if(target & SVC_FS_REOPEN){
+  uint slot = SVC_FS_SLOT_OFFSET(target);
+  if((target & SVC_FS_REOPEN) || !(target & SVC_FS_HAS_SLOT) ||
+     (dp->fstype == FS_XV6 && !xv6_slot_free(dp, slot))){
     iunlockput(dp);
     return 0;
   }
   fs_dir_changed(dp->dev);
   if(dp->fstype != FS_XV6){
-    ip = vfs_create(dp, name, type, target);
+    ip = vfs_create(dp, name, type, (uint)target, slot);
     iunlockput(dp);
     if(ip)
       ilock(ip);
     return ip;
   }
 
-  if((ip = ialloc(dp->dev, type, target)) == 0){
+  if((ip = ialloc(dp->dev, type, (uint)target)) == 0){
     iunlockput(dp);
     return 0;
   }
@@ -323,11 +324,12 @@ create_at(struct inode *dp, char *name, short type, short major, short minor, ui
 
   if(type == T_DIR){  // Create . and .. entries.
     // No ip->nlink++ for ".": avoid cyclic ref count.
-    if(dirlink(ip, ".", ip->inum) < 0 || dirlink(ip, "..", dp->inum) < 0)
+    if(dirlink(ip, ".", ip->inum, 0) < 0 ||
+       dirlink(ip, "..", dp->inum, sizeof(struct dirent)) < 0)
       goto fail;
   }
 
-  if(dirlink(dp, name, ip->inum) < 0)
+  if(dirlink(dp, name, ip->inum, slot) < 0)
     goto fail;
 
   if(type == T_DIR){
@@ -360,7 +362,9 @@ create_node(char *path, short type, short major, short minor)
     return -1;
   }
   acquiresleep(&fs_creation);
-  uint64 target = fs_directory_query(SVC_FS_ALLOC, dp->inum, 0, dp->dev, 0);
+  ilock(dp);
+  uint parent = dp->dev == FAT32DEV ? dp->addrs[0] : dp->inum;
+  uint64 target = fs_directory_query(SVC_FS_ALLOC, parent, 0, dp->dev, name);
   // The FAT cluster may also be selected for data growth. Hold the gate
   // until claimed. Other volumes have disjoint data and inode allocators.
   int fat = dp->dev == FAT32DEV;
@@ -379,10 +383,12 @@ create_node(char *path, short type, short major, short minor)
 // Only invoked by an admitted CREATE. Transfer a reference, never a lock,
 // across the service boundary. The caller keeps its own parent reference.
 struct inode*
-fs_create_file(struct inode *dp, char *name, uint target)
+fs_create_file(struct inode *dp, char *name, uint64 target)
 {
   begin_op_exclusive();
-  struct inode *ip = create_at(idup(dp), name, T_FILE, 0, 0, target);
+  idup(dp);
+  ilock(dp);
+  struct inode *ip = create_at(dp, name, T_FILE, 0, 0, target);
   if(ip)
     iunlock(ip);
   end_op();

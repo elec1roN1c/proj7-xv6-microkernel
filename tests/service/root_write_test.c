@@ -54,7 +54,7 @@ struct file *filedup(struct file *f) { f->ref++; return f; }
 void fileclose(struct file *f) { f->ref--; }
 
 struct inode*
-fs_create_file(struct inode *dp, char *name, uint target)
+fs_create_file(struct inode *dp, char *name, uint64 target)
 {
   check(0, "unexpected create during receipt recovery");
   return 0;

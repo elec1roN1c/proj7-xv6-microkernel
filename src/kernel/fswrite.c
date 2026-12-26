@@ -256,7 +256,7 @@ accept_mutation(struct ipc_msg *msg)
      current.active || current.result != SVC_NOT_COMMITTED ||
      current.arg0 != msg->args[0] || current.arg1 != msg->args[1] ||
      current.count != msg->args[2] ||
-     (target >> 32 && (msg->op != SVC_FS_SPAN_EXT2 || current.arg1 < NDIRECT*BSIZE)) ||
+     (!create && target >> 32 && (msg->op != SVC_FS_SPAN_EXT2 || current.arg1 < NDIRECT*BSIZE)) ||
      (!create && !target) ||
      kipc_accept_request(msg, snapshot, current.count, create) < 0){
     release(&request_lock);

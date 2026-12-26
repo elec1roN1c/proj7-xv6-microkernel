@@ -11,10 +11,13 @@
 #define SVC_FILE_WRITE  0x4602
 #define SVC_FILE_STATUS 0x4603
 #define SVC_FILE_ACK    0x4604
-// CREATE carries the original name as a read-only attachment. The proposal
-// is either a fresh inode/cluster or a tagged existing identity.
+// A fresh CREATE names both an object (low word) and a directory byte
+// position (upper 31 bits, relative to the parent). A reopen carries
+// only the tagged existing identity. Offset zero is not a missing slot.
 #define SVC_FS_CREATE 0x4607
 #define SVC_FS_REOPEN (1U << 31)
+#define SVC_FS_HAS_SLOT (1UL << 63)
+#define SVC_FS_SLOT_OFFSET(plan) ((uint)(((plan) & ~SVC_FS_HAS_SLOT) >> 32))
 #define SVC_FS_FIRST_WRITE 0x4608 // args: device, file inode, byte count at offset zero
 // Mounted writes carry inode (FAT first cluster), file offset, count
 // and zero. svcfs selects an existing mapping or proposes a free one.

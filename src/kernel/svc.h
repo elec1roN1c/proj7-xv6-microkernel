@@ -55,11 +55,13 @@
 // Same key as lookup, but exact matches only. Upper 32 bits identify
 // the victim, lower 32 bits are an offset *within the parent directory*.
 #define SVC_FS_UNLINK_SLOT 11
-// mkdir/mknod proposal. Parent, stamp, device, candidate inode/cluster.
+// mkdir/mknod and hard links carry the same inline name as lookup.
+// An allocation proposes an object and a slot. A link needs only a slot.
 #define SVC_FS_ALLOC 12
 // Mount probe: device, 16-byte type name, zero. Reply: device, root,
 // inode table block and inode size (ext2) or first data sector and
 // sectors per cluster (FAT32). Only the kernel can publish a mount.
 #define SVC_FS_MOUNT 13
+#define SVC_FS_LINK_SLOT 14
 
 #endif

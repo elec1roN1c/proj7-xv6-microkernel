@@ -29,7 +29,7 @@ int             fs_recover_receipt(struct file*, uint64, uint, uint, int, int);
 int             fs_write_eligible(struct inode*, uint, uint);
 int             fs_write_request(struct file*, uint64, int);
 extern struct sleeplock fs_creation;
-struct inode*   fs_create_file(struct inode*, char*, uint);
+struct inode*   fs_create_file(struct inode*, char*, uint64);
 struct inode*   fs_create_request(struct inode*, char*);
 int             fs_write_span(struct file*, uint64, uint);
 int             fs_first_write(struct file*, uint64, uint);
@@ -104,7 +104,9 @@ int             proxyio(struct svcproxy*, uint64, int, int);
 
 // fs.c
 void            fsinit(int);
-int             dirlink(struct inode*, char*, uint);
+int             dirlink(struct inode*, char*, uint, uint);
+int             xv6_slot_free(struct inode*, uint);
+int             fs_link_slot(struct inode*, char*);
 struct inode*   dirlookup(struct inode*, char*);
 struct inode*   xv6_unlink_target(struct inode*, char*, uint*);
 struct inode*   ialloc(uint, short, uint);
@@ -137,7 +139,7 @@ int             vfs_umount(char*);
 struct mount*   vfs_mountpoint(struct inode*);
 struct inode*   vfs_mounted_root(struct inode*);
 struct inode*   vfs_lookup(struct inode*, char*);
-struct inode*   vfs_create(struct inode*, char*, short, uint);
+struct inode*   vfs_create(struct inode*, char*, short, uint, uint);
 int             vfs_unlink(struct inode*, char*);
 int             vfs_link(struct inode*, struct inode*, char*);
 void            vfs_itrunc(struct inode*);

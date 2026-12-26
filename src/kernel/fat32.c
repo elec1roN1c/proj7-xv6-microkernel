@@ -579,77 +579,91 @@ recover_orphans(struct fat32_fs *fs)
   return 0;
 }
 
-static int
-fat32_find_free_entry(struct inode *dp, uint *entry_off)
-{
-  struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
-  struct fat32_dirent de;
-  uint clus, next, pos, off, newclus;
-  uint fragments[20], used = 0;
+// A service-selected hole may follow dangling LFN entries. Validate the
+// entire prefix up to that hole before changing either FAT. Never accept
+// space beyond a directory terminator or a live short/long-name entry.
+struct fat32_slot {
+  uint off, tail, used, fragments[20];
+};
 
-  clus = dp->addrs[0];
-  while(clus >= 2){
-    for(pos = 0; pos < fs->cluster_size; pos += sizeof(de)){
-      off = fat32_clus_offset(fs, clus) + pos;
+static int
+fat32_check_slot(struct inode *dp, uint wanted, struct fat32_slot *slot)
+{
+  struct fat32_fs *fs = dp->mnt->fs_private;
+  struct fat32_dirent de;
+  if(wanted % sizeof(de) || wanted / fs->cluster_size >= fs->nclus)
+    return -1;
+  uint logical = 0, clus = dp->addrs[0];
+  while(clus >= 2 && clus - 2 < fs->nclus){
+    for(uint pos = 0; pos < fs->cluster_size; pos += sizeof(de), logical += sizeof(de)){
+      uint off = fat32_clus_offset(fs, clus) + pos;
       if(fat32_read_entry(fs, off, &de) < 0)
         return -1;
-      if(de.name[0] == 0x00 || de.name[0] == 0xe5){
-        // A matching 8.3 checksum could resurrect a deleted long name.
-        // Only this run, immediately preceding a free slot, is orphaned.
-        for(uint i = 0; i < used; i++)
-          if(fat32_remove_entry(fs, fragments[i]) < 0)
-            return -1;
-        *entry_off = used ? fragments[0] : off;
+      if(logical == wanted){
+        if(de.name[0] && de.name[0] != 0xe5)
+          return -1;
+        slot->off = off;
         return 0;
       }
-      if((de.attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN){
-        if(used == 20)
+      if(!de.name[0])
+        return -1;
+      if(de.name[0] != 0xe5 && (de.attr & FAT32_ATTR_LFN) == FAT32_ATTR_LFN){
+        if(slot->used == 20)
           return -1;
-        fragments[used++] = off;
+        slot->fragments[slot->used++] = off;
       } else
-        used = 0;
+        slot->used = 0;
     }
+    uint next;
     if(fat32_read_fat(fs, clus, &next) < 0)
       return -1;
-    if(fat32_is_eoc(next))
-      break;
+    if(fat32_is_eoc(next)){
+      slot->tail = clus;
+      return logical == wanted ? 0 : -1;
+    }
     clus = next;
   }
-
-  newclus = fat32_claim_cluster(fs, 0, 0, 0, 0, NOT_TRACKED);
-  if(newclus == 0)
-    return -1;
-  if(fat32_write_fat(fs, clus, newclus) < 0){
-    fat32_write_fat(fs, newclus, 0);
-    return -1;
-  }
-  *entry_off = fat32_clus_offset(fs, newclus);
-  return 0;
+  return -1;
 }
 
 static int
-fat32_add_entry(struct inode *dp, uchar name83[11], uchar attr,
-                uint clus, uint size, uint *entry_off)
+fat32_put_name(struct fat32_fs *fs, uint off, uchar name83[11], uchar attr, uint clus)
 {
-  struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
   struct fat32_dirent de;
-
-  if(fat32_find_free_entry(dp, entry_off) < 0)
-    return -1;
-
-  // Do not overwrite the only durable evidence of an open deletion.
-  if(fs->tracked){
-    acquiresleep(&fs->lock);
-    if(fs->orphans.copy.removing && fs->orphans.copy.entry == *entry_off)
-      save_orphans(fs);
-    releasesleep(&fs->lock);
-  }
   memset(&de, 0, sizeof(de));
   memmove(de.name, name83, 11);
   de.attr = attr;
   fat32_set_cluster(&de, clus);
-  de.size = size;
-  return fat32_write_entry(fs, *entry_off, &de);
+  return fat32_write_entry(fs, off, &de);
+}
+
+static int
+fat32_add_entry(struct fat32_fs *fs, struct fat32_slot *slot, uchar name83[11],
+                uchar attr, uint clus)
+{
+  if(slot->tail){
+    uint extent = fat32_claim_cluster(fs, 0, 0, 0, 0, NOT_TRACKED);
+    if(!extent)
+      return -1;
+    if(fat32_write_fat(fs, slot->tail, extent) < 0){
+      fat32_write_fat(fs, extent, 0);
+      return -1;
+    }
+    slot->off = fat32_clus_offset(fs, extent);
+  }
+
+  // Only a run immediately preceding this hole is orphaned.
+  for(uint i = 0; i < slot->used; i++)
+    if(fat32_remove_entry(fs, slot->fragments[i]) < 0)
+      return -1;
+  // Do not overwrite the only durable evidence of an open deletion.
+  if(fs->tracked){
+    acquiresleep(&fs->lock);
+    if(fs->orphans.copy.removing && fs->orphans.copy.entry == slot->off)
+      save_orphans(fs);
+    releasesleep(&fs->lock);
+  }
+  return fat32_put_name(fs, slot->off, name83, attr, clus);
 }
 
 static int
@@ -894,14 +908,13 @@ fat32_lookup(struct inode *dp, char *name)
 }
 
 static struct inode*
-fat32_create(struct inode *dp, char *name, short type, uint clus)
+fat32_create(struct inode *dp, char *name, short type, uint clus, uint off)
 {
   struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
   struct fat32_dirent de;
-  struct inode tmp;
+  struct fat32_slot slot = {0};
   uchar name83[11], dot[11], dotdot[11];
   uchar attr;
-  uint entry_off, dot_off;
 
   if(type != T_FILE && type != T_DIR)
     return 0;
@@ -909,34 +922,26 @@ fat32_create(struct inode *dp, char *name, short type, uint clus)
     return 0;
 
   if(clus < 2 || clus - 2 >= fs->nclus ||
+     fat32_check_slot(dp, off, &slot) < 0 ||
      fat32_claim_cluster(fs, clus, 0, 0, 0, NOT_TRACKED) != clus)
     return 0;
 
   attr = type == T_DIR ? FAT32_ATTR_DIR : FAT32_ATTR_ARCH;
-  if(fat32_add_entry(dp, name83, attr, clus, 0, &entry_off) < 0){
+  if(fat32_add_entry(fs, &slot, name83, attr, clus) < 0){
     fat32_write_fat(fs, clus, 0);
     return 0;
   }
 
   if(type == T_DIR){
-    memset(&tmp, 0, sizeof(tmp));
-    tmp.mnt = dp->mnt;
-    tmp.type = T_DIR;
-    tmp.addrs[0] = clus;
-
+    uint start = fat32_clus_offset(fs, clus);
     memset(dot, ' ', sizeof(dot));
     memset(dotdot, ' ', sizeof(dotdot));
     dot[0] = '.';
     dotdot[0] = '.';
     dotdot[1] = '.';
-    if(fat32_add_entry(&tmp, dot, FAT32_ATTR_DIR, clus, 0, &dot_off) < 0){
-      if(fat32_remove_entry(fs, entry_off) == 0)
-        fat32_write_fat(fs, clus, 0);
-      return 0;
-    }
-    if(fat32_add_entry(&tmp, dotdot, FAT32_ATTR_DIR, dp->addrs[0], 0,
-                       &dot_off) < 0){
-      if(fat32_remove_entry(fs, entry_off) == 0)
+    if(fat32_put_name(fs, start, dot, FAT32_ATTR_DIR, clus) < 0 ||
+       fat32_put_name(fs, start + sizeof(de), dotdot, FAT32_ATTR_DIR, dp->addrs[0]) < 0){
+      if(fat32_remove_entry(fs, slot.off) == 0)
         fat32_write_fat(fs, clus, 0);
       return 0;
     }
@@ -947,7 +952,7 @@ fat32_create(struct inode *dp, char *name, short type, uint clus)
   de.attr = attr;
   fat32_set_cluster(&de, clus);
   de.size = 0;
-  return fat32_iget(dp->mnt, &de, entry_off);
+  return fat32_iget(dp->mnt, &de, slot.off);
 }
 
 static int

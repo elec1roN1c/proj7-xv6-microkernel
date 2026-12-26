@@ -41,7 +41,9 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
 
   ilock(dp);
   fs_dir_changed(dp->dev);
-  if(!dp->nlink || dp->dev != ip->dev || dirlink(dp, name, ip->inum) < 0){
+  int slot = fs_link_slot(dp, name);
+  if(!dp->nlink || dp->dev != ip->dev || slot < 0 || !xv6_slot_free(dp, slot) ||
+     dirlink(dp, name, ip->inum, slot) < 0){
     iunlock(dp);
     ilock(ip);
     ip->nlink--;
@@ -487,11 +489,11 @@ vfs_lookup(struct inode *dp, char *name)
 }
 
 struct inode*
-vfs_create(struct inode *dp, char *name, short type, uint target)
+vfs_create(struct inode *dp, char *name, short type, uint target, uint slot)
 {
   if(dp == 0 || dp->ops == 0 || dp->ops->create == 0)
     return 0;
-  return dp->ops->create(dp, name, type, target);
+  return dp->ops->create(dp, name, type, target, slot);
 }
 
 int
