@@ -41,7 +41,7 @@ def measure(g, stream, case):
             before["wr_operations"], after["wr_operations"])
 
 
-def build(work, out, arch, label, sha, instrument=None, *, depth=False):
+def build(work, out, arch, label, sha, instrument=None, *, depth=False, program=None):
     tree = subprocess.check_output(["git", "archive", sha, "src"])
     with tarfile.open(fileobj=io.BytesIO(tree)) as t:
         t.extractall(work / label, filter="data")
@@ -53,7 +53,7 @@ def build(work, out, arch, label, sha, instrument=None, *, depth=False):
     with (out / f"{label}.build").open("wb") as log:
         subprocess.run([*make, target], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
         if label == "before":
-            shutil.copyfile(HERE / ("depth.c" if depth else "bench.c"), src / "user/lookup.c")
+            shutil.copyfile(program or HERE / ("depth.c" if depth else "bench.c"), src / "user/lookup.c")
             subprocess.run([*make, "ext2.img"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
             fixture(src)
             subprocess.run([*make, "fs.img"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
