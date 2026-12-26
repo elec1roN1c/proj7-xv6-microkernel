@@ -16,9 +16,10 @@ def check(ok, where):
 def mixed(out):
     live = (out / "live.log").read_text()
     cold = (out / "reboot.log").read_text()
+    fat = FatImage(out / "mix.fat.gz")
     data = [root_file((out / "mix.xv6").read_bytes(), "mixfile")[1],
             ext_file(out / "mix.ext2", "mixfile")[1],
-            fat_file(FatImage(out / "mix.fat.gz"), "mixfile")[1]]
+            fat_file(fat, "mixfile")[1]]
     for path, raw in zip(("/", "/mnt", "/fat"), data):
         segment = live.split(f"$ mixed {path} live\n")[1].split("mixed /")[0]
         ready = re.findall(r"^mixed ready (\d+) inode (\d+)$", segment, re.M)
@@ -37,6 +38,7 @@ def mixed(out):
             seq[client] += 1
         check(seq == [3]*4, seq)
     print("mixed PASS: 4 concurrent opens per volume, 36 whole records verified on disk")
+    return fat.data[3:11] == b"P7XV6O01"
 
 
 def choices(out):
@@ -70,7 +72,7 @@ def choices(out):
 
 def audit(out):
     choices(out)
-    mixed(out)
+    tracked = mixed(out)
     raw = (out / "fault.log").read_text()
     for mode in ("normal", "fault", "cold"):
         text = (out / (mode + ".log")).read_text()
@@ -92,11 +94,16 @@ def audit(out):
                 tokens.append(token)
             elif line.startswith("ns end "):
                 who, result, edits = map(int, line.split()[2:])
-                check((result == -1 and edits == 0) or (result == 0 and edits > 0), line)
+                if dev == 3 and order[-2:] == ["refused", "rollback"]:
+                    check((who, result, edits) == (2, -1, 2), line)
+                else:
+                    check((result == -1 and edits == 0) or (result == 0 and edits > 0), line)
                 ends.append((who, result))
                 order.append(("end", result))
             elif line == "ns refused tombstone":
                 order.append("refused")
+            elif line == "ns orphan rollback 2 verified":
+                order.append("rollback")
             else:
                 raise ValueError(line)
         refused, passed = ("end", -1), ("end", 0)
@@ -104,7 +111,10 @@ def audit(out):
                     (11, 3), (11, 4), passed, (11, 0), (10, 1), refused, (11, 0), (10, 2),
                     refused, (11, 0), (10, 3), (10, 4)]
         if dev == 3:
-            expected += ["refused", refused, (11, 0), (10, 5)]
+            expected += ["refused"]
+            if tracked:
+                expected.append("rollback")
+            expected += [refused, (11, 0), (10, 5)]
         check(order == expected + [passed], order)
         check(ends == [(2, -1), (1, -1), (1, -1), (1, 0)] +
               [(2, -1)] * (2 + (dev == 3)) + [(2, 0)], ends)
