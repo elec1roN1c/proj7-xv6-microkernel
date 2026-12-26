@@ -1,4 +1,4 @@
-> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-slots-1226/README.md)
+> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-readcache-1226/README.md)
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -14,7 +14,7 @@
   <a href="#双架构实测">双架构实测</a>
 </p>
 
-**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-slots-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-slots-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
+**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-readcache-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-readcache-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
 
 **演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
@@ -120,7 +120,7 @@ make verify-all
 
 ## 系统架构
 
-一次普通文件冷读会经过内核代理、用户态文件服务和块服务。内核负责路径切分、挂载、文件锁和写入授权。应用以 `O_RDONLY` 打开文件时，xv6、ext2 和 FAT32 的普通目录项由文件服务匹配。文件服务按逻辑偏移选择普通文件数据块，块缓存保留在内核。下表从请求经过的代码出发，列出各组件的职责。
+一次普通文件冷读会经过内核代理、用户态文件服务和块服务。内核负责路径切分、挂载、文件锁和写入授权。应用以 `O_RDONLY` 打开文件时，xv6、ext2 和 FAT32 的普通目录项由文件服务匹配。文件服务按逻辑偏移选择普通文件数据块，并在进程内缓存 16 KiB 逻辑数据。物理块缓存保留在内核。下表从请求经过的代码出发，列出各组件的职责。
 
 | 组件 | 职责 | 深入阅读 |
 | :--- | :--- | :--- |
@@ -136,31 +136,33 @@ make verify-all
 
 **换代时打开的文件是否仍然正确**　[独立文件模型](tests/evidence/proj7-model-1226/README.md)在 1、3、8 核上检查 55,296 步、162 次服务替换和 18 组同盘重启。它复现了删除后的旧描述符污染 FAT32 新文件的历史错误，并帮助定位了[龙架构高编号核确认中断后超时](tests/evidence/proj7-irq-1226/README.md)。
 
-**调度开销**　[跳过空进程槽](tests/evidence/proj7-slots-1226/README.md)后，同样完成 128 次读回复，单核下进程锁获取次数的中位数减少 74.01% 和 81.16%。另用三核普通内核与修改前的 `2f35705` 比较，双客户端 1 KiB 热读吞吐提高 55.99% 和 20.96%。两种架构各 6 轮均提高。
+**调度开销（`4cd1984` 专项）**　[跳过空进程槽](tests/evidence/proj7-slots-1226/README.md)后，同样完成 128 次读回复，单核下进程锁获取次数的中位数减少 74.01% 和 81.16%。另用三核普通内核与修改前的 `2f35705` 比较，双客户端 1 KiB 热读吞吐提高 55.99% 和 20.96%。两种架构各 6 轮均提高。
 
-两架构默认配置均已验证的源码版本为 `4cd1984`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-slots-1226/README.md)
+**服务内数据缓存**　[三卷覆写与换代](tests/evidence/proj7-readcache-1226/README.md)先读入 2 KiB 数据，再分两次重读。xv6、ext2、FAT32 分别保留 2、2、4 次服务回复，向内核取块从 4、8、11 次降到零。代价是每个文件服务增加四页，写入前清空全部有效位。[工作集对照](tests/evidence/proj7-window-1226/README.md)把反复读取的范围扩至 32 KiB 后，吞吐相对前版分别下降 2.05% 和 1.22%。
 
-无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 2,024 份文件，重建请求和分区变化，也会复核 6 次停机、装载段大小和 1、3、8 核服务停滞与内存耗尽实验。两架构分别执行。压缩归档解开后需要最多约 2 GiB 临时空间。
+两架构默认配置均已验证的源码版本为 `e841c4d`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-readcache-1226/README.md)
+
+无需等待 QEMU 即可在开发容器中解包复核。以下命令核对 2,095 份文件，重建请求和分区变化，也会复核 6 次停机、装载段大小和 1、3、8 核服务停滞与内存耗尽实验。两架构分别执行。压缩归档解开后需要最多约 2 GiB 临时空间。
 
 ```bash
 set -eu
-p=tests/evidence/proj7-slots-1226/dual.tar.xz
-echo "9828f9dbe36e019949facfaebf04e1a4ee70b8d9b07d4757068bba36b542d90d  $p" | sha256sum -c -
+p=tests/evidence/proj7-readcache-1226/dual.tar.xz
+echo "42a3f892168eb140482b3f6bf91a6b90194f9b3048d826c89ea656479d925ffe  $p" | sha256sum -c -
 d=$(mktemp -d)
 python3 -m tarfile --filter data -e "$p" "$d"
 bash tests/release/replay.sh "$d"
 python3 tests/release/story.py "$d" --check
 ```
 
-[三版本同机复测](tests/evidence/proj7-perf-slots-1226/README.md)使用 `4cd1984` 的默认配置。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
+[三版本同机复测](tests/evidence/proj7-perf-readcache-1226/README.md)使用 `e841c4d` 的默认配置。每个负载按六轮配对吞吐比值取中位数。下表与北航原版比较。目录行合并三卷各六对样本，限于反复访问的热路径。
 
 | 负载 | RISC-V | LoongArch |
 |---|---:|---:|
-| 深度 6 路径打开，双客户端 | +709.7% | +397.0% |
-| 根盘 4 KiB 分次写入 128 KiB | +115.81% | +60.83% |
-| 根盘 512 B 分次写入 128 KiB | +23.25% | −13.20% |
-| 根盘 1 KiB 热读，双客户端 | +17.83% | −26.00% |
-| 根盘 4 B 覆写，双客户端 | +41.10% | −52.67% |
+| 深度 6 路径打开，双客户端 | +702.2% | +388.0% |
+| 根盘 4 KiB 分次写入 128 KiB | +117.87% | +50.51% |
+| 根盘 512 B 分次写入 128 KiB | +29.27% | −10.22% |
+| 根盘 1 KiB 热读，双客户端 | +68.86% | +9.09% |
+| 根盘 4 B 覆写，双客户端 | +35.01% | −52.16% |
 
 4 KiB 按页追加把设备写请求从北航的 756 次降到 431 次。LoongArch 两个进程各自覆写小记录时，默认收据逐笔确认，同一批有 1,536 次设备写，北航的中位数为 770 次。[逐块追加与按页追加对照](tests/evidence/proj7-append-perf-1225/README.md)另列历史数据。
 
