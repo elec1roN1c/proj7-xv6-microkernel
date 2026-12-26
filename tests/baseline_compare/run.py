@@ -47,7 +47,7 @@ def digest(path):
 
 
 def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=False, previous_pair=None,
-          sector_ack=False, growth=False):
+          sector_ack=False, growth=False, window=False):
     kernels = {}
     third = ("candidate", candidate) if candidate else ("control", CURRENT)
     versions = [("buaa", BASE), ("team", team), third]
@@ -76,7 +76,8 @@ def build(arch, work, out, candidate=None, team=CURRENT, layout=False, paired=Fa
             path.write_text(text)
         if name == "buaa":
             program = "growth" if growth else "pairbench"
-            shutil.copyfile(HERE / f"{program}.c", src / f"user/{program}.c")
+            source = "window.c" if window else f"{program}.c"
+            shutil.copyfile(HERE / source, src / f"user/{program}.c")
             extra = " user/_mkdir user/_mount" if growth else ""
             cmd += [f"UPROGS=user/_init user/_sh user/_{program}{extra}", "fs.img"]
             image = src / "fs.img"
@@ -140,7 +141,8 @@ def measure(g, stream, case):
         require(io_delta["rd_bytes"] >= 128*1024, f"not cold: {g.serial}")
     if mode != "write":
         require(io_delta["wr_operations"] == 0, g.serial)
-    count = {"hot": 128*16384//chunk, "cold": 128, "write": 256 if chunk == 4 else 64}[mode]
+    count = {"hot": 128*16384//chunk, "cold": 128, "write": 256 if chunk == 4 else 64,
+             "window": 32 * chunk}[mode]
     print(g.serial.name, mode, chunk, clients, elapsed//1000, io_delta["rd_operations"],
           io_delta["wr_operations"], flush=True)
     return dict(mode=mode, chunk=chunk, clients=clients, calls=count, host_ns=elapsed, **io_delta)
