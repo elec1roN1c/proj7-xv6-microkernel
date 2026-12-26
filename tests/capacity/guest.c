@@ -55,18 +55,51 @@ prepare(int dev)
     check(!mkdir("packed") && !close(create("source")), "hard link setup");
 }
 
-// The first block fits 41 entries after dot and dotdot. The next 11 fit 42 each.
+// ext2 fits 41 long names after dot/dotdot, then 42 per block.
+// xv6 fits 64 fixed records per block, FAT32 fits 16 per cluster.
 static void
-pack(int group)
+pack(int dev, int group)
 {
   char path[] = "packed/h0000000000000";
-  int end = sizeof(path)-2;
-  for(int i = group*100; i < 503 && i < (group+1)*100; i++){
+  int end = dev == 3 ? 11 : sizeof(path)-2;
+  int total = dev == 1 ? 766 : dev == 2 ? 503 : 14;
+  path[end+1] = 0;
+  for(int i = group*100; i < total && i < (group+1)*100; i++){
     path[end] = '0' + i%10;
     path[end-1] = '0' + i/10%10;
     path[end-2] = '0' + i/100;
-    check(link("source", path) == 0, path);
+    check(dev == 3 ? !close(create(path)) : link("source", path) == 0, path);
   }
+}
+
+static void
+directory(int dev, char *phase, int kind)
+{
+  char *path = dev == 3 ? "packed/new" : "packed/h9999999999999";
+  int reject = !strcmp(phase, "deny");
+  struct stat st;
+  if(strcmp(phase, "verify")){
+    if(!reject)
+      check(!unlink(dev == 1 && kind == 3 ? "edge" : "hold"), "room");
+    int rc = kind == 1 ? link("source", path) : kind == 2 ?
+             open(path, O_CREATE | O_RDWR) : mkdir(path);
+    check(reject ? rc == -1 : rc >= 0, "growth result");
+    if(!reject && kind == 2)
+      check(!close(rc), "close new");
+  }
+  if(reject)
+    check(stat(path, &st) < 0, "leaked name");
+  else
+    check(!stat(path, &st) && st.type == (kind == 3 ? T_DIR : T_FILE), "missing name");
+  if(dev != 3){
+    int linked = !reject && kind == 1;
+    struct stat source, parent;
+    check(!stat("source", &source) && source.nlink == (dev == 1 ? 767 : 504) + linked &&
+          (!linked || source.ino == st.ino), "nlink");
+    check(!stat("packed", &parent) && parent.size == 12*1024 +
+          (reject ? 0 : dev == 1 ? 16 : 1024), "parent");
+  }
+  printf("directory %d %d %s PASS\n", dev, kind, phase);
 }
 
 static void
@@ -184,8 +217,17 @@ main(int argc, char **argv)
     ids(phase);
   else if(!strcmp(phase, "prepare"))
     prepare(dev);
+  else if(!strcmp(phase, "dirseed")){
+    prepare(dev);
+    if(dev != 2)
+      check(!mkdir("packed"), "packed");
+    if(dev == 1)
+      check(!close(create("source")), "source");
+  }
   else if(!strcmp(phase, "pack"))
-    pack(atoi(argv[3]));
+    pack(dev, atoi(argv[3]));
+  else if(!strcmp(phase, "deny") || !strcmp(phase, "expand") || !strcmp(phase, "verify"))
+    directory(dev, phase, atoi(argv[3]));
   else if(!strcmp(phase, "fill"))
     fill(atoi(argv[3]));
   else
