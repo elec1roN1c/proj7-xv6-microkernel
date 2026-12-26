@@ -1,4 +1,5 @@
 """Rebuild the ACK benchmark tables from the runner, QMP deltas and guest logs."""
+import argparse
 from collections import Counter, defaultdict
 import csv
 import hashlib
@@ -8,7 +9,6 @@ from pathlib import Path
 import re
 from statistics import median
 import struct
-import sys
 
 from ack_queue import (BASE, START, JOINT, FOLD, ROOT_BYTES, variants, audit, check_root,
                        queue_stats, require, schedule, ticks)
@@ -131,8 +131,9 @@ def stats(arch, names, data):
             speed, latency, queue = [data[clients, name, k] for k in ("speed", "latency", "queue")]
             values = sorted(v for r in latency for v in r["ticks"])
             rates = [r["rate"] for r in speed]
+            mid = len(rates)//2
             row = dict(arch=arch, clients=clients, name=name, ops=median(rates),
-                       first=median(rates[:10]), repeat=median(rates[10:]),
+                       first=median(rates[:mid]), repeat=median(rates[mid:]),
                        writes=median(r["wr_operations"] for r in speed),
                        KiB=median(r["wr_bytes"]/1024 for r in speed),
                        min_pairs=min(r["pairs"] for r in speed), pairs=median(r["pairs"] for r in speed),
@@ -156,6 +157,8 @@ def stats(arch, names, data):
 def comparisons(arch, names, data):
     for clients in (1, 2):
         for name in ("current", "joint", "fold", "compact", "fused", "narrow"):
+            if name not in names:
+                continue
             for ref in names:
                 if name == ref:
                     continue
@@ -169,8 +172,9 @@ def comparisons(arch, names, data):
                                zip(data[clients, name, phase], data[clients, ref, phase], strict=True)]
                     row[metric + "_pct"] = median(changes)
                     if metric == "rate":
-                        row["first_pct"] = median(changes[:10])
-                        row["repeat_pct"] = median(changes[10:])
+                        mid = len(changes)//2
+                        row["first_pct"] = median(changes[:mid])
+                        row["repeat_pct"] = median(changes[mid:])
                         row["faster"] = sum(x > 0 for x in changes)
                 yield row
 
@@ -183,9 +187,9 @@ def write(path, rows):
             writer.writerow({k: round(v, 3) if isinstance(v, float) else v for k, v in row.items()})
 
 
-def replay(root, out):
+def replay(root, out, focus=False):
     pin, tree = (root / "version").read_text().splitlines()
-    plans = variants(pin)
+    plans = variants(pin, focus)
     summaries, deltas = [], []
     machines = []
     for arch in ("loongarch", "riscv"):
@@ -202,4 +206,9 @@ def replay(root, out):
 
 
 if __name__ == "__main__":
-    replay(Path(sys.argv[1]), Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--focus", action="store_true")
+    args = parser.parse_args()
+    replay(args.root, args.out, args.focus)
