@@ -480,7 +480,7 @@ fat_next(struct fat_layout *fs, uint cluster, uint *loaded, uint *next)
 // Validate the recovery targets against all reachable files before any
 // writes. This runs only for a nonempty project-format recovery record.
 static uchar orphan_targets[(FAT32_BLOCKS * 2 + 7) / 8];
-static uint orphan_dirs[256];
+static uchar pending_dirs[sizeof(orphan_targets)];
 
 static int
 mark_orphan(struct fat_layout *fs, uint c, int chain)
@@ -515,7 +515,8 @@ check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
     if(!any)
       return 0;
   }
-  for(uint i = 0; i < sizeof(orphan_targets); i++) orphan_targets[i] = 0;
+  for(uint i = 0; i < sizeof(orphan_targets); i++)
+    pending_dirs[i] = orphan_targets[i] = 0;
   int live_slot = -1;
   if(s->removing){
     if(fs_read_block(s->entry / BSIZE, block.data, FAT32DEV) < 0)
@@ -529,20 +530,28 @@ check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
       live_slot = s->removing - 1;
     }
   }
+  // The cursor has already left the chain. Mark it first so even an
+  // interior overlap is refused. A loose allocation may have just joined.
+  if(s->clearing && mark_orphan(fs, s->clearing, 0) < 0)
+    return -1;
   for(int i = 0; i < FAT_ORPHAN_SLOTS; i++)
     if(i != live_slot && s->head[i] && mark_orphan(fs, s->head[i], 1) < 0)
       return -1;
-  if((s->clearing && mark_orphan(fs, s->clearing, 0) < 0) ||
-     (s->loose[0] && mark_orphan(fs, s->loose[0], 0) < 0) ||
+  if((s->loose[0] && mark_orphan(fs, s->loose[0], 0) < 0) ||
      (s->loose[1] && mark_orphan(fs, s->loose[1], 0) < 0))
     return -1;
 
-  // Walk each reachable directory and every file chain. A bounded queue
-  // makes malformed or unsupported directory graphs fail closed.
-  uint n = 1;
-  orphan_dirs[0] = root;
-  for(uint d = 0; d < n; d++){
-    uint c = orphan_dirs[d], loaded = FAT32_BLOCKS;
+  // One pending bit per cluster covers the whole volume. Once visited,
+  // directory clusters share the exclusion map with recovery targets.
+  uint d = root - 2;
+  pending_dirs[d/8] |= 1 << (d%8);
+  for(;;){
+    while(d < fs->clusters && !(pending_dirs[d/8] & (1 << (d%8))))
+      d++;
+    if(d == fs->clusters)
+      break;
+    pending_dirs[d/8] &= ~(1 << (d%8));
+    uint c = d + 2, loaded = FAT32_BLOCKS;
     int ended = 0;
     for(uint steps = 0; steps < fs->clusters; steps++){
       if(c < 2 || c - 2 >= fs->clusters)
@@ -550,6 +559,7 @@ check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
       uint bit = c - 2;
       if(orphan_targets[bit/8] & (1 << (bit%8)))
         return -1;
+      orphan_targets[bit/8] |= 1 << (bit%8);
       uint pos = (fs->data + bit) * 512;
       if(fs_read_block(pos / BSIZE, block.data, FAT32DEV) < 0)
         return -1;
@@ -565,12 +575,12 @@ check_orphan_ownership(struct fat_layout *fs, uint root, struct fat_orphans *s)
         if(first < 2 || first - 2 >= fs->clusters)
           return -1;
         if(de->attr & FAT32_ATTR_DIR){
-          if(n == sizeof(orphan_dirs)/sizeof(orphan_dirs[0]))
+          uint b = first - 2;
+          if((orphan_targets[b/8] | pending_dirs[b/8]) & (1 << (b%8)))
             return -1;
-          for(uint k = 0; k < n; k++)
-            if(orphan_dirs[k] == first)
-              return -1;
-          orphan_dirs[n++] = first;
+          pending_dirs[b/8] |= 1 << (b%8);
+          if(b < d)
+            d = b;
         } else {
           uint file = first, fileload = FAT32_BLOCKS;
           for(uint k = 0; ; k++){

@@ -24,6 +24,14 @@ def variants(seed, parked, nested):
     bad = bytearray(parked)
     bad[LEDGER] ^= 1
     yield "mismatch", "reject", bad
+    # An advancing cursor must never clear a successor still in a pending chain.
+    bad = bytearray(parked)
+    head, = unpack_from("<I", parked, LEDGER)
+    tail, = unpack_from("<I", parked, 32*512 + 4*head)
+    require(2 < tail < 128994, "multi-cluster orphan")
+    for base in (LEDGER, LEDGER + 220):
+        bad[base+208:base+212] = tail.to_bytes(4, "little")
+    yield "clearing-tail", "reject", bad
     keep = int.from_bytes(parked[2080*512 + parked[2080*512:2081*512].index(b"KEEP       ") + 26:][:2], "little")
     next_keep = int.from_bytes(parked[32*512 + 4*keep:32*512 + 4*keep+4], "little") & 0x0fffffff
     for label, field in (("live-head", 0), ("live-tail", 0), ("live-clearing", 52), ("live-loose", 53)):
