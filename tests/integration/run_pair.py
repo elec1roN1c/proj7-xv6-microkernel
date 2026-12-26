@@ -19,7 +19,7 @@ from service.audit_root_write import MAGIC, check_disk, require
 ACK_PAIR = 0x460f
 
 
-def probe(kernel, placement=False, joint_ack=False):
+def probe(kernel, placement=False, joint_ack=False, fold_ack=False):
     def patch(name, old, new):
         path = kernel / name
         text = path.read_text()
@@ -101,8 +101,8 @@ pair_event""")
               f"(reply && m->op == SVC_FILE_ACK) || m->op == {ACK_PAIR}")
         # Also intercept full-block writes of the receipt block. The fault is
         # armed at the joint ACK receive, after the journal is already clean.
-        patch("ipc.c", "  int sector = 0;", """  int sector = m->op == SVC_BLOCK_WRITE &&
-               (reply || m->args[0] == ROOTDEV) && m->args[1] == 1 && m->args[2] == 1;""")
+        patch("ipc.c", "  int sector = 0;", f"""  int sector = m->op == SVC_BLOCK_WRITE &&
+               (reply || m->args[0] == ROOTDEV) && m->args[1] == 1 && m->args[2] == {2 if fold_ack else 1};""")
     if placement:
         patch("fswrite.c", "    msg.args[3] = request->partner;", r"""    extern int bad_target;
     uint first = target, second = target >> 32;
@@ -121,7 +121,7 @@ pair_event""")
   }""")
 
 
-def run(arch, work, case, cut, joint_ack=False):
+def run(arch, work, case, cut, joint_ack=False, fold_ack=False):
     case.mkdir()
     disk = case / "disk.img"
     copy_disk(work / "src/fs.img", disk)
@@ -155,6 +155,8 @@ def run(arch, work, case, cut, joint_ack=False):
             pos = len(g.output)
             if sock:
                 stats[phase] = counters(stream)
+                if fold_ack and phase in ("confirm", "confirmed"):
+                    copy_disk(disk, case / (phase + ".img"))
             prefix = {"before": "", "commit": "ack1-", "ack": "ack2-", "confirm": "joint-"}.get(phase)
             if cut in bad and phase == "before":
                 copy_disk(disk, case / "seed.img")
@@ -178,7 +180,8 @@ def run(arch, work, case, cut, joint_ack=False):
         (case / "io.json").write_text(json.dumps(stats, indent=2) + "\n")
 
 
-def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=False, joint_ack=False):
+def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=False, joint_ack=False,
+           fold_ack=False):
     normal = work / "normal" if work else None
     log = (case / "run.log").read_text()
     start, = re.findall(r"^pair start (\d+) (\d+) (\d+) (\d+)$", log, re.M)
@@ -197,11 +200,20 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         return tuple((MAGIC, state, ids[j], inos[order[j]], 0, sizes[j], sizes[j])
                      for j, state in enumerate((a, b)))
 
-    def inspect(path, expected, cold=None):
+    def inspect(path, expected, cold=None, pending=False):
         data = [INITIAL]*2 if expected == empty else updated
         require(records(superblock(path)) == expected, path)
-        for ino, content in zip(inos, data):
-            check_disk(path, ino, content, expected[0])
+        if pending:
+            blocks, payloads = journal_header(path)
+            require(len(set(blocks)) == len(blocks) == 3 and blocks[1] == 1, path)
+            with path.open("rb") as f:
+                for block, payload in zip(blocks, payloads):
+                    f.seek(block * 1024)
+                    require(f.read(1024) == payload, (path, block))
+            require(payloads[0][:12] == updated[order[0]] and payloads[2][:12] == updated[order[1]], path)
+        else:
+            for ino, content in zip(inos, data):
+                check_disk(path, ino, content, expected[0])
         if cold:
             inspect(reboot(arch, normal, path, case, cold, data), expected)
 
@@ -215,6 +227,9 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         if joint_ack:
             require(list(stats) == ["staged", "published", "installed", "commit", "confirm", "confirmed"], stats)
             expected[-2] = (0, 0)
+        if fold_ack:
+            expected[3] = (0, 0)
+            expected[-1] = (1, 2048)
         for (phase, after), (ops, size) in zip(stats.items(), expected, strict=True):
             delta = tuple(after[k]-before[k] for k in ("wr_operations", "wr_bytes"))
             require(delta == (ops, size), (phase, delta))
@@ -327,8 +342,33 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
     snapshot = dict(before=empty, commit=slots(1, 1), ack=slots(2, 1), second=slots(2, 2),
                     confirm=slots(1, 1), confirmed=slots(2, 2))
     if cut in snapshot:
-        inspect(case / "cut.img", snapshot[cut], "cut")
+        inspect(case / "cut.img", snapshot[cut], "cut", fold_ack and cut in ("commit", "confirm"))
     inspect(disk, empty if rejected else slots(2, 2), "final")
+
+    if fold_ack and cut == "ok":
+        # The only differing sectors are the two receipt states and log count.
+        # Reconstruct both possible partial completions from the actual writes.
+        before, after = case / "confirm.img", case / "confirmed.img"
+        inspect(before, slots(1, 1), "both-pending", True)
+        inspect(after, slots(2, 2), "both-done")
+        size = 2000 * 1024
+        with before.open("rb") as a, after.open("rb") as b:
+            left, right = a.read(size), b.read(size)
+        require(len(left) == len(right) == size and
+                [i for i, (a, b) in enumerate(zip(left, right)) if a != b] ==
+                [1024+68, 1024+100, 2048], "unexpected folded write footprint")
+        for label, offset in (("receipt-only", 1024), ("clear-only", 2048)):
+            trial = case / (label + ".img")
+            if normal:
+                copy_disk(before, trial)
+                with trial.open("r+b") as f:
+                    f.seek(offset)
+                    f.write(right[offset:offset+512])
+            with trial.open("rb") as f:
+                require(f.read(size) == left[:offset] + right[offset:offset+512] + left[offset+512:], label)
+            recovered = reboot(arch, normal, trial, case, label, updated)
+            inspect(recovered, slots(1, 1), label + "-repeat")
+            print(arch, label, "recovered twice PASS")
 
     # Reboot an independent copy of a real cut. Two new writers cannot
     # displace either pending ID, even if one slot can now be recycled.
@@ -379,8 +419,13 @@ def main():
     parser.add_argument("--legacy-redo", action="store_true", help="expect three separate redo writes")
     parser.add_argument("--sector-ack", action="store_true")
     parser.add_argument("--joint-ack", action="store_true")
+    parser.add_argument("--fold-ack", action="store_true")
     parser.add_argument("--placement", action="store_true", help="verify both svcfs block choices and two false proposals")
     args = parser.parse_args()
+    if args.fold_ack:
+        args.joint_ack = True
+    if args.joint_ack and (args.legacy_redo or args.fold_ack and args.sector_ack):
+        parser.error("joint ACK requires coalesced redo, folded ACK requires whole blocks")
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], cwd=HERE, text=True).strip()
     out = args.out.resolve()
@@ -388,12 +433,13 @@ def main():
     print(args.arch, sha, flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        build(args.arch, sha, out, work, lambda k: probe(k, args.placement, args.joint_ack),
-              args.sector_ack, args.joint_ack)
+        build(args.arch, sha, out, work, lambda k: probe(k, args.placement, args.joint_ack, args.fold_ack),
+              args.sector_ack, args.joint_ack, args.fold_ack)
         for cut in scenarios(args.legacy_redo, args.sector_ack, args.placement, args.joint_ack):
             case = out / cut
-            run(args.arch, work, case, cut, args.joint_ack)
-            verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack, args.placement, args.joint_ack)
+            run(args.arch, work, case, cut, args.joint_ack, args.fold_ack)
+            verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack, args.placement,
+                   args.joint_ack, args.fold_ack)
             print(args.arch, case.name, "PASS", flush=True)
         for target, window in [(0, "normal")] + [(i, w) for i in (1, 2) for w in WINDOWS]:
             case = out / f"shared-{target}-{window}"

@@ -20,7 +20,7 @@ DATA = (b"AAAA", b"BBB")
 WINDOWS = ("before", "commit", "ack")
 
 
-def build(arch, sha, out, work, pair_probe=None, sector_ack=False, joint_ack=False):
+def build(arch, sha, out, work, pair_probe=None, sector_ack=False, joint_ack=False, fold_ack=False):
     raw = subprocess.check_output(["git", "archive", sha, "src"], cwd=HERE.parents[1])
     with tarfile.open(fileobj=io.BytesIO(raw)) as files:
         files.extractall(work, filter="data")
@@ -32,6 +32,8 @@ def build(arch, sha, out, work, pair_probe=None, sector_ack=False, joint_ack=Fal
         flags = "CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES"
         if joint_ack:
             flags += " -DPROJ7_PAIR_ACK"
+        if fold_ack:
+            flags += " -DPROJ7_FOLD_ACK"
         make.append(flags + (" -DPROJ7_SECTOR_ACK" if sector_ack else ""))
     with (out / "build.log").open("wb") as log:
         subprocess.run(make + ["kernel/kernel", "fs.img"], cwd=src, stdout=log,

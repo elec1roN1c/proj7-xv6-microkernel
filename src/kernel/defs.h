@@ -189,6 +189,10 @@ void            kinit(void);
 // log.c
 void            initlog(int, struct superblock*);
 void            log_write(struct buf*);
+#ifdef PROJ7_FOLD_ACK
+void            log_defer_pair_clear(void);
+void            log_write_ack(struct buf*);
+#endif
 void            begin_op(void);
 void            begin_op_exclusive(void);
 void            end_op(void);

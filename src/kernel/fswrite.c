@@ -169,6 +169,9 @@ commit_write(struct root_write *request, struct root_write *peer, uint64 target)
       result = store_write(request, snapshot, first);
       if(result != request->count || store_write(peer, peer_data, second) != peer->count)
         panic("short paired overwrite");
+#ifdef PROJ7_FOLD_ACK
+      log_defer_pair_clear();
+#endif
     }
     iunlock(other);
   } else
@@ -227,6 +230,8 @@ ack_write(struct root_write *request, long expected, struct root_write *peer)
     _Static_assert(RECEIPT_OFFSET + sizeof(table) <= SVC_ACK_BYTES,
                    "receipt table crosses sector boundary");
     block_write_ack(bp);
+#elif defined(PROJ7_FOLD_ACK)
+    log_write_ack(bp);
 #else
     bwrite(bp);
 #endif

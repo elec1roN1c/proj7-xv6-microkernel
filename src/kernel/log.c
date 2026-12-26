@@ -8,6 +8,12 @@
 #include "fs.h"
 #include "buf.h"
 #include "ipc.h"
+#ifdef PROJ7_FOLD_ACK
+#include "fsreceipt.h"
+#if !defined(USER_BLOCK) || !defined(PROJ7_PAIR_ACK) || defined(PROJ7_SECTOR_ACK)
+#error PROJ7_FOLD_ACK requires paired whole-block ACKs over svcblock
+#endif
+#endif
 
 // Simple logging that allows concurrent FS system calls.
 //
@@ -46,6 +52,10 @@ struct log {
   int committing;  // in commit(), please wait.
   int exclusive;
   int exclusive_waiters;
+#ifdef PROJ7_FOLD_ACK
+  int defer_clear;  // current transaction is a validated pair
+  int installed;    // previous home writes complete, log still published
+#endif
   int dev;
   struct logheader lh;
 };
@@ -207,6 +217,11 @@ end_op(void)
   }
 }
 
+#ifdef USER_BLOCK
+// Only one committer or exclusive transaction may use this page.
+static uchar redo[IPC_KERNEL_MAX];
+#endif
+
 // Copy modified blocks from cache to log.
 static void
 write_log(void)
@@ -216,7 +231,6 @@ write_log(void)
   int count = 1;
   for(int first = 0; first < log.lh.n; first += count){
 #ifdef USER_BLOCK
-    static uchar redo[IPC_KERNEL_MAX];
     if(log.exclusive){
       count = log.lh.n - first;
       if(count > IPC_KERNEL_MAX / BSIZE)
@@ -243,10 +257,58 @@ write_log(void)
   }
 }
 
+#ifdef PROJ7_FOLD_ACK
+// Called inside a successful exclusive two-inode overwrite. Retain the
+// ordinary redo record until both home blocks and receipts are installed.
+void
+log_defer_pair_clear(void)
+{
+  if(log.exclusive && log.dev == ROOTDEV && log.start == RECEIPT_BLOCK + 1 &&
+     log.lh.n == 3 && log.lh.block[1] == RECEIPT_BLOCK)
+    log.defer_clear = 1;
+}
+
+// A new redo must not reuse a single log slot while its previous header is
+// live. An ACK can clear that header in the same request as the receipt:
+// a surviving header replays COMMITTED, a cleared one leaves complete home
+// data and either COMMITTED or ACKED. Never reply before device completion.
+static void
+clear_installed(struct buf *receipt)
+{
+  struct buf *header = bread(log.dev, log.start);
+  ((struct logheader *)header->data)->n = 0;
+  if(receipt){
+    memmove(redo, receipt->data, BSIZE);
+    memmove(redo + BSIZE, header->data, BSIZE);
+    block_write_redo(log.dev, RECEIPT_BLOCK, redo, 2);
+  } else {
+    bwrite(header);
+  }
+  brelse(header);
+  log.installed = 0;
+}
+
+void
+log_write_ack(struct buf *receipt)
+{
+  if(!log.exclusive || log.lh.n || receipt->dev != ROOTDEV ||
+     receipt->blockno != RECEIPT_BLOCK || !holdingsleep(&receipt->lock))
+    panic("receipt outside exclusive ACK");
+  if(log.installed)
+    clear_installed(receipt);
+  else
+    bwrite(receipt);
+}
+#endif
+
 static void
 commit()
 {
   if (log.lh.n > 0) {
+#ifdef PROJ7_FOLD_ACK
+    if(log.installed)
+      clear_installed(0);
+#endif
     write_log();     // Write modified blocks from cache to log
 #ifdef PROJ7_JOURNAL_TEST
     extern void journal_test_cut(char);
@@ -258,6 +320,13 @@ commit()
 #endif
     install_trans(0); // Now install writes to home locations
     log.lh.n = 0;
+#ifdef PROJ7_FOLD_ACK
+    if(log.defer_clear){
+      log.defer_clear = 0;
+      log.installed = 1;
+      return;
+    }
+#endif
     write_head();    // Erase the transaction from the log
   }
 }
