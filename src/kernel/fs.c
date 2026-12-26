@@ -66,33 +66,6 @@ bzero(int dev, int bno)
 
 // Blocks.
 
-// Allocate a zeroed disk block.
-// returns 0 if out of disk space.
-static uint
-balloc(uint dev)
-{
-  int b, bi, m;
-  struct buf *bp;
-
-  bp = 0;
-  for(b = 0; b < sb.size; b += BPB){
-    bp = bread(dev, BBLOCK(b, sb));
-    for(bi = 0; bi < BPB && b + bi < sb.size; bi++){
-      m = 1 << (bi % 8);
-      if((bp->data[bi/8] & m) == 0){  // Is block free?
-        bp->data[bi/8] |= m;  // Mark block in use.
-        log_write(bp);
-        brelse(bp);
-        bzero(dev, b + bi);
-        return b + bi;
-      }
-    }
-    brelse(bp);
-  }
-  printf("balloc: out of blocks\n");
-  return 0;
-}
-
 // Free a disk block.
 static void
 bfree(int dev, uint b)
@@ -199,18 +172,20 @@ iinit()
 // Claim precisely the inode selected by svcfs. Its type is the allocation
 // bit and must still be zero under the buffer lock.
 struct inode*
-ialloc(uint dev, short type, uint inum)
+ialloc(struct inode *dp, short type, uint inum, uint off, uint64 blocks)
 {
+  uint dev = dp->dev;
   if(inum <= ROOTINO || inum >= sb.ninodes)
     return 0;
   struct buf *bp = bread(dev, IBLOCK(inum, sb));
   struct dinode *dip = (struct dinode*)bp->data + inum%IPB;
-  if(dip->type){
+  if(dip->type || !xv6_claim_slot(dp, off, blocks, type == T_DIR)){
     brelse(bp);
     return 0;
   }
   memset(dip, 0, sizeof(*dip));
   dip->type = type;
+  dip->addrs[0] = (ushort)(blocks >> 16);
   log_write(bp);
   brelse(bp);
   return iget(dev, inum);
@@ -240,7 +215,7 @@ iupdate(struct inode *ip)
   // dinode in the block.
   memmove(dip->addrs, ip->addrs, sizeof(dip->addrs));
   // An in-place overwrite can leave the entire on-disk inode unchanged.
-  // Compare the addresses too: bmap may allocate without growing the file.
+  // Compare the addresses too, including a newly installed directory block.
   if(memcmp(&before, dip, sizeof(before)) != 0)
     log_write(bp);
   brelse(bp);
@@ -462,48 +437,20 @@ ireclaim(int dev)
 // are listed in ip->addrs[].  The next NINDIRECT blocks are
 // listed in block ip->addrs[NDIRECT].
 
-// Return the disk block address of the nth block in inode ip.
-// If there is no such block, bmap allocates one.
-// returns 0 if out of disk space.
+// Lookup cannot allocate. Both file and directory growth require a
+// complete svcfs proposal, including any new indirect block.
 static uint
 bmap(struct inode *ip, uint bn)
 {
-  uint addr, *a;
-  struct buf *bp;
-
-  if(bn < NDIRECT){
-    if((addr = ip->addrs[bn]) == 0){
-      addr = balloc(ip->dev);
-      if(addr == 0)
-        return 0;
-      ip->addrs[bn] = addr;
-    }
-    return addr;
-  }
-  bn -= NDIRECT;
-
-  if(bn < NINDIRECT){
-    // Load indirect block, allocating if necessary.
-    if((addr = ip->addrs[NDIRECT]) == 0){
-      addr = balloc(ip->dev);
-      if(addr == 0)
-        return 0;
-      ip->addrs[NDIRECT] = addr;
-    }
-    bp = bread(ip->dev, addr);
-    a = (uint*)bp->data;
-    if((addr = a[bn]) == 0){
-      addr = balloc(ip->dev);
-      if(addr){
-        a[bn] = addr;
-        log_write(bp);
-      }
-    }
+  if(bn >= MAXFILE)
+    return 0;
+  uint addr = ip->addrs[bn < NDIRECT ? bn : NDIRECT];
+  if(bn >= NDIRECT && addr >= sb.size - sb.nblocks && addr < sb.size){
+    struct buf *bp = bread(ip->dev, addr);
+    addr = ((uint*)bp->data)[bn - NDIRECT];
     brelse(bp);
-    return addr;
   }
-
-  panic("bmap: out of range");
+  return addr >= sb.size - sb.nblocks && addr < sb.size ? addr : 0;
 }
 
 // Truncate inode (discard contents).
@@ -616,9 +563,6 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
   if(off > ip->size)
     ip->size = off;
 
-  // write the i-node back to disk even if the size didn't change
-  // because the loop above might have called bmap() and added a new
-  // block to ip->addrs[].
   iupdate(ip);
 
   return tot;
@@ -761,15 +705,69 @@ xv6_unlink_target(struct inode *dp, char *name, uint *off)
   return iget(dp->dev, ino);
 }
 
-// Under the parent lock validate the nominated slot before allocating.
+// The caller holds the parent and has checked the source link or the new
+// inode. Validate every bit before reserving any of them, in one log op.
 int
-xv6_slot_free(struct inode *dp, uint off)
+xv6_claim_slot(struct inode *dp, uint off, uint64 blocks, int child)
 {
   struct dirent de;
-  if(off > dp->size || off >= MAXFILE * BSIZE || off % sizeof(de))
+  if(off > dp->size || off >= MAXFILE * BSIZE || off % sizeof(de) || sb.size > BPB)
     return 0;
-  return off == dp->size ||
-         (readi(dp, 0, (uint64)&de, off, sizeof(de)) == sizeof(de) && !de.inum);
+  uint bn = off / BSIZE;
+  int grow = off == dp->size && off % BSIZE == 0;
+  int index = bn >= NDIRECT && !dp->addrs[NDIRECT];
+  uint chosen[] = {(ushort)blocks, (ushort)(blocks >> 16), blocks >> 32};
+  if((chosen[0] != 0) != grow || (chosen[1] != 0) != child ||
+     (chosen[2] != 0) != index || (index && (!grow || bn != NDIRECT)))
+    return 0;
+
+  if(grow){
+    if(bmap(dp, bn))
+      return 0;
+  } else if(off == dp->size){
+    if(!bmap(dp, bn))
+      return 0;
+  } else if(readi(dp, 0, (uint64)&de, off, sizeof(de)) != sizeof(de) || de.inum)
+    return 0;
+  if(!blocks)
+    return 1;
+
+  struct buf *bp = bread(dp->dev, sb.bmapstart);
+  for(int i = 0; i < 3; i++){
+    uint b = chosen[i];
+    if(!b)
+      continue;
+    if(b < sb.size - sb.nblocks || b >= sb.size || (bp->data[b/8] & (1 << (b%8))) ||
+       (i > 0 && b == chosen[0]) || (i == 2 && b == chosen[1])){
+      brelse(bp);
+      return 0;
+    }
+  }
+  for(int i = 0; i < 3; i++){
+    uint b = chosen[i];
+    if(b)
+      bp->data[b/8] |= 1 << (b%8);
+  }
+  log_write(bp);
+  brelse(bp);
+  if(child)
+    bzero(dp->dev, chosen[1]);
+  if(grow){
+    bzero(dp->dev, chosen[0]);
+    if(bn < NDIRECT)
+      dp->addrs[bn] = chosen[0];
+    else {
+      if(index)
+        dp->addrs[NDIRECT] = chosen[2];
+      bp = bread(dp->dev, dp->addrs[NDIRECT]);
+      if(index)
+        memset(bp->data, 0, BSIZE);
+      ((uint*)bp->data)[bn - NDIRECT] = chosen[0];
+      log_write(bp);
+      brelse(bp);
+    }
+  }
+  return 1;
 }
 
 // Caller validated the slot, or is initializing a private dot entry.
@@ -849,8 +847,8 @@ fs_volume_epoch(uint dev)
 // The caller holds the shared I/O gate and the parent lock. The service
 // uses raw cache reads only. A missing or invalid reply cannot fall through
 // to the old directory scan.
-uint64
-fs_directory_query(int op, uint parent, uint size, uint dev, char *name)
+static uint64
+directory_request(int op, uint parent, uint size, uint dev, char *name, uint64 *blocks)
 {
   uint64 stamp = (uint64)fs_volume_epoch(dev) << 32 | size;
   _Static_assert(SVC_FS_NAME_OFFSET + DIRSIZ == sizeof(((struct ipc_msg *)0)->args),
@@ -868,6 +866,8 @@ fs_directory_query(int op, uint parent, uint size, uint dev, char *name)
         continue;
       return 0;
     }
+    if(blocks)
+      *blocks = svc_dir_unpack(msg.args);
     if(msg.sender != pid || msg.op != op ||
        msg.args[0] != parent || msg.args[1] != stamp || msg.args[2] != dev)
       return 0;
@@ -876,12 +876,25 @@ fs_directory_query(int op, uint parent, uint size, uint dev, char *name)
   return 0;
 }
 
+uint64
+fs_directory_query(int op, uint parent, uint size, uint dev, char *name)
+{
+  return directory_request(op, parent, size, dev, name, 0);
+}
+
+uint64
+fs_alloc_slot(struct inode *dp, char *name, short type, uint64 *blocks)
+{
+  uint parent = dp->dev == FAT32DEV ? dp->addrs[0] : dp->inum;
+  return directory_request(SVC_FS_ALLOC, parent, type, dp->dev, name, blocks);
+}
+
 // A hard link needs a name slot but no free inode. Keep the duplicate
 // check under the same parent lock as the subsequent slot validation.
 int
-fs_link_slot(struct inode *dp, char *name)
+fs_link_slot(struct inode *dp, char *name, uint64 *blocks)
 {
-  uint64 plan = fs_directory_query(SVC_FS_LINK_SLOT, dp->inum, dp->size, dp->dev, name);
+  uint64 plan = directory_request(SVC_FS_LINK_SLOT, dp->inum, dp->size, dp->dev, name, blocks);
   if(!(plan & SVC_FS_HAS_SLOT) || (uint)plan)
     return -1;
   struct inode *old = vfs_lookup(dp, name);

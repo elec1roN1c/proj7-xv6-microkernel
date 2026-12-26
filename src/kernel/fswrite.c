@@ -249,6 +249,7 @@ accept_mutation(struct ipc_msg *msg)
   // Check the wire shape and the original envelope before accepting the
   // payload. commit_span then checks ownership under the inode lock.
   int create = msg->op == SVC_FS_CREATE;
+  uint64 blocks = create ? svc_dir_unpack(msg->args) : 0;
   uint64 target = msg->args[3];
   msg->args[3] = 0;
   acquire(&request_lock);
@@ -268,7 +269,7 @@ accept_mutation(struct ipc_msg *msg)
   int result;
   struct inode *created = 0;
   if(msg->op == SVC_FS_CREATE){
-    created = fs_create_file(current.ip, snapshot, target);
+    created = fs_create_file(current.ip, snapshot, target, blocks);
     result = created ? 0 : -1;
   } else {
     result = commit_span(msg->op, target);

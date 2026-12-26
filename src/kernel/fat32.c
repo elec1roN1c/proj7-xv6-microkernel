@@ -639,11 +639,10 @@ fat32_put_name(struct fat32_fs *fs, uint off, uchar name83[11], uchar attr, uint
 
 static int
 fat32_add_entry(struct fat32_fs *fs, struct fat32_slot *slot, uchar name83[11],
-                uchar attr, uint clus)
+                uchar attr, uint clus, uint extent)
 {
   if(slot->tail){
-    uint extent = fat32_claim_cluster(fs, 0, 0, 0, 0, NOT_TRACKED);
-    if(!extent)
+    if(fat32_claim_cluster(fs, extent, 0, 0, 0, NOT_TRACKED) != extent)
       return -1;
     if(fat32_write_fat(fs, slot->tail, extent) < 0){
       fat32_write_fat(fs, extent, 0);
@@ -908,7 +907,7 @@ fat32_lookup(struct inode *dp, char *name)
 }
 
 static struct inode*
-fat32_create(struct inode *dp, char *name, short type, uint clus, uint off)
+fat32_create(struct inode *dp, char *name, short type, uint clus, uint off, uint64 extent)
 {
   struct fat32_fs *fs = (struct fat32_fs*)dp->mnt->fs_private;
   struct fat32_dirent de;
@@ -921,13 +920,22 @@ fat32_create(struct inode *dp, char *name, short type, uint clus, uint off)
   if(fat32_name83(name, name83) < 0)
     return 0;
 
-  if(clus < 2 || clus - 2 >= fs->nclus ||
-     fat32_check_slot(dp, off, &slot) < 0 ||
-     fat32_claim_cluster(fs, clus, 0, 0, 0, NOT_TRACKED) != clus)
+  if(clus < 2 || clus - 2 >= fs->nclus || fat32_check_slot(dp, off, &slot) < 0 ||
+     (slot.tail != 0) != (extent != 0))
+    return 0;
+  // fs_creation excludes other creates and the I/O gate excludes data
+  // growth. Check both candidates before zeroing either free cluster.
+  if(extent){
+    uint val;
+    if(extent == clus || extent < 2 || extent - 2 >= fs->nclus ||
+       fat32_read_fat(fs, extent, &val) < 0 || val)
+      return 0;
+  }
+  if(fat32_claim_cluster(fs, clus, 0, 0, 0, NOT_TRACKED) != clus)
     return 0;
 
   attr = type == T_DIR ? FAT32_ATTR_DIR : FAT32_ATTR_ARCH;
-  if(fat32_add_entry(fs, &slot, name83, attr, clus) < 0){
+  if(fat32_add_entry(fs, &slot, name83, attr, clus, extent) < 0){
     fat32_write_fat(fs, clus, 0);
     return 0;
   }

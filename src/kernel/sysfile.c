@@ -193,7 +193,9 @@ sys_link(void)
     end_path();
     return -1;
   }
+  acquiresleep(&fs_creation);
   r = vfs_link(ip, dp, name);
+  releasesleep(&fs_creation);
   iput(dp);
   iput(ip);
 
@@ -275,7 +277,8 @@ bad:
 
 // Consumes the locked parent and returns a locked inode on success.
 static struct inode*
-create_at(struct inode *dp, char *name, short type, short major, short minor, uint64 target)
+create_at(struct inode *dp, char *name, short type, short major, short minor,
+          uint64 target, uint64 blocks)
 {
   struct inode *ip;
   // A cwd can stay referenced after unlink. Do not populate an orphan.
@@ -289,7 +292,7 @@ create_at(struct inode *dp, char *name, short type, short major, short minor, ui
   if((ip = vfs_lookup(dp, name)) != 0){
     iunlockput(dp);
     ilock(ip);
-    if(type == T_FILE && target == (SVC_FS_REOPEN | ip->inum) &&
+    if(type == T_FILE && !blocks && target == (SVC_FS_REOPEN | ip->inum) &&
        (ip->type == T_FILE || ip->type == T_DEVICE))
       return ip;
     iunlockput(ip);
@@ -297,21 +300,20 @@ create_at(struct inode *dp, char *name, short type, short major, short minor, ui
   }
 
   uint slot = SVC_FS_SLOT_OFFSET(target);
-  if((target & SVC_FS_REOPEN) || !(target & SVC_FS_HAS_SLOT) ||
-     (dp->fstype == FS_XV6 && !xv6_slot_free(dp, slot))){
+  if((target & SVC_FS_REOPEN) || !(target & SVC_FS_HAS_SLOT)){
     iunlockput(dp);
     return 0;
   }
   fs_dir_changed(dp->dev);
   if(dp->fstype != FS_XV6){
-    ip = vfs_create(dp, name, type, (uint)target, slot);
+    ip = vfs_create(dp, name, type, (uint)target, slot, blocks);
     iunlockput(dp);
     if(ip)
       ilock(ip);
     return ip;
   }
 
-  if((ip = ialloc(dp->dev, type, (uint)target)) == 0){
+  if((ip = ialloc(dp, type, (uint)target, slot, blocks)) == 0){
     iunlockput(dp);
     return 0;
   }
@@ -363,32 +365,26 @@ create_node(char *path, short type, short major, short minor)
   }
   acquiresleep(&fs_creation);
   ilock(dp);
-  uint parent = dp->dev == FAT32DEV ? dp->addrs[0] : dp->inum;
-  uint64 target = fs_directory_query(SVC_FS_ALLOC, parent, 0, dp->dev, name);
-  // The FAT cluster may also be selected for data growth. Hold the gate
-  // until claimed. Other volumes have disjoint data and inode allocators.
-  int fat = dp->dev == FAT32DEV;
-  if(!fat)
-    root_io_leave(0);
-  struct inode *ip = create_at(dp, name, type, major, minor, target);
+  // Parent growth and new directories compete with file data on all volumes.
+  uint64 blocks = 0;
+  uint64 target = fs_alloc_slot(dp, name, type, &blocks);
+  struct inode *ip = create_at(dp, name, type, major, minor, target, blocks);
   if(ip)
     iunlockput(ip);
   releasesleep(&fs_creation);
-  if(fat)
-    root_io_leave(0);
-  end_op();
+  end_path();
   return ip ? 0 : -1;
 }
 
 // Only invoked by an admitted CREATE. Transfer a reference, never a lock,
 // across the service boundary. The caller keeps its own parent reference.
 struct inode*
-fs_create_file(struct inode *dp, char *name, uint64 target)
+fs_create_file(struct inode *dp, char *name, uint64 target, uint64 blocks)
 {
   begin_op_exclusive();
   idup(dp);
   ilock(dp);
-  struct inode *ip = create_at(dp, name, T_FILE, 0, 0, target);
+  struct inode *ip = create_at(dp, name, T_FILE, 0, 0, target, blocks);
   if(ip)
     iunlock(ip);
   end_op();

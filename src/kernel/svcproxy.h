@@ -18,6 +18,26 @@
 #define SVC_FS_REOPEN (1U << 31)
 #define SVC_FS_HAS_SLOT (1UL << 63)
 #define SVC_FS_SLOT_OFFSET(plan) ((uint)(((plan) & ~SVC_FS_HAS_SLOT) >> 32))
+// CREATE, ALLOC and LINK_SLOT use the spare high halves of words 0 and
+// 2 for a directory allocation. Keep both original low words and the
+// complete epoch intact. xv6/ext2 use four 16-bit numbers (parent data,
+// child data, inner and outer index). FAT32 uses one parent cluster.
+static inline void
+svc_dir_pack(uint64 *args, uint64 blocks)
+{
+  args[0] |= blocks << 32;
+  args[2] |= blocks & ~0xffffffffUL;
+}
+
+static inline uint64
+svc_dir_unpack(uint64 *args)
+{
+  uint64 blocks = (args[0] >> 32) | (args[2] & ~0xffffffffUL);
+  args[0] = (uint)args[0];
+  args[2] = (uint)args[2];
+  return blocks;
+}
+
 #define SVC_FS_FIRST_WRITE 0x4608 // args: device, file inode, byte count at offset zero
 // Mounted writes carry inode (FAT first cluster), file offset, count
 // and zero. svcfs selects an existing mapping or proposes a free one.

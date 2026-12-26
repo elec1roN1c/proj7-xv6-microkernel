@@ -184,6 +184,8 @@ scan_root(struct ipc_msg *request, char *name)
       break;
     }
   }
+  if(request->op == SVC_FS_CREATE && !request->args[1] && !(size % BSIZE))
+    request->args[2] = 1 + (size / BSIZE >= NDIRECT && !addrs[NDIRECT]);
   offer_slot(request, size);
   return 0;
 }
@@ -320,6 +322,25 @@ ext2_resolve(uint number, uint index, uint blocks, uint *needed)
   return number;
 }
 
+// Pick one disjoint set. The child block is needed only for a new
+// subdirectory. An ext2 data write uses the same layout with no child.
+static uint64
+free_blocks(uint first, uint limit, uint origin, uint need, int child)
+{
+  uint64 plan = 0;
+  uint found = 0;
+  for(uint b = first; b < limit; b++){
+    uint i = b - origin;
+    if(block.data[i/8] & (1 << (i%8)))
+      continue;
+    uint shift = found == need ? 16 : !found ? 0 : found == 1 ? 32 : 48;
+    plan |= (uint64)b << shift;
+    if(++found == need + child)
+      return plan;
+  }
+  return 0;
+}
+
 // Propose all missing blocks together, from data up to the outer table.
 static uint64
 ext2_write_target(uint64 inum, uint64 offset, int first)
@@ -338,16 +359,7 @@ ext2_write_target(uint64 inum, uint64 offset, int first)
   if(bitmap <= 2 || bitmap >= blocks || fs_read_block(bitmap, block.data, EXT2DEV) < 0)
     return 0;
   // Bit zero represents s_first_data_block (1 on this volume).
-  uint64 plan = 0;
-  uint found = 0;
-  for(uint i = 0; i < blocks - 1; i++){
-    if(block.data[i/8] & (1 << (i%8)))
-      continue;
-    plan |= (uint64)(i + 1) << (found == 0 ? 0 : found == 1 ? 32 : 48);
-    if(++found == needed)
-      return plan;
-  }
-  return 0;
+  return free_blocks(1, blocks, 1, needed, 0);
 }
 
 static int
@@ -444,6 +456,12 @@ scan_ext2(struct ipc_msg *request, char *name, struct dirent *out)
   }
   if(name)
     request->args[3] = alias;
+  if(request->op == SVC_FS_CREATE && !alias && !request->args[1]){
+    uint index = size / BSIZE, need = 1;
+    if(ext2_resolve(refs[ext2_slot(index)], index, blocks, &need) != 0)
+      return -1;
+    request->args[2] = need;
+  }
   offer_slot(request, size);
   return 0;
 }
@@ -907,6 +925,8 @@ scan_fat32(struct ipc_msg *request, char *name, struct dirent *out)
     }
     uint loaded = FAT32_BLOCKS;
     int rc = fat_next(&fs, cluster, &loaded, &cluster);
+    if(rc == 0 && request->op == SVC_FS_CREATE && !request->args[1])
+      request->args[2] = 1;
     if(rc == 0)
       offer_slot(request, (i+1) * fs.spc * 512);
     if(rc <= 0)
@@ -1048,8 +1068,10 @@ lookup_request(struct ipc_msg *m, uint dev)
 // Resolve names, including aliases, before consulting the free map.
 // A full volume can still reopen an existing object or add a hard link.
 static uint64
-plan_entry(uint64 dev, uint64 parent, char *name, int link)
+plan_entry(struct ipc_msg *m, uint64 dev, uint64 parent, char *name)
 {
+  int link = m->op == SVC_FS_LINK_SLOT;
+  int child = m->op == SVC_FS_ALLOC && (uint)m->args[1] == T_DIR && dev != FAT32DEV;
   struct ipc_msg query = { .op = SVC_FS_CREATE, .args = {parent} };
   int rc = dev == ROOTDEV ? scan_root(&query, name) :
            dev == EXT2DEV ? scan_ext2(&query, name, 0) :
@@ -1059,10 +1081,35 @@ plan_entry(uint64 dev, uint64 parent, char *name, int link)
   uint id = dev == FAT32DEV ? query.args[3] >> 32 : query.args[3];
   if(id)
     return link ? 0 : SVC_FS_REOPEN | id;
-  if(link)
-    return query.args[1];
-  id = new_object(dev);
-  return id ? query.args[1] | id : 0;
+  if(!link && !(id = new_object(dev)))
+    return 0;
+
+  uint need = query.args[2];
+  if(need || child){
+    uint64 blocks;
+    if(dev == ROOTDEV){
+      if(root.size > BPB || fs_read_block(root.bmapstart, block.data, ROOTDEV) < 0)
+        return 0;
+      blocks = free_blocks(root.size - root.nblocks, root.size, 0, need, child);
+    } else if(dev == EXT2DEV){
+      struct ext2_layout fs;
+      if(ext2_layout_load(&fs) < 0 || fs.bitmap <= 2 || fs.bitmap >= fs.blocks ||
+         fs_read_block(fs.bitmap, block.data, EXT2DEV) < 0)
+        return 0;
+      blocks = free_blocks(1, fs.blocks, 1, need, child);
+    } else {
+      struct fat_layout fs;
+      if(fat_layout_load(&fs) < 0)
+        return 0;
+      blocks = fat_candidate(&fs);
+      if(blocks == id)
+        return 0;
+    }
+    if(!blocks)
+      return 0;
+    svc_dir_pack(m->args, blocks);
+  }
+  return query.args[1] | id;
 }
 
 static int
@@ -1072,8 +1119,9 @@ create_file(struct ipc_msg *m)
   if(!m->args[1] || m->args[2] != sizeof(name) || m->args[3] ||
      ipc_data(m, name, sizeof(name)) < 0 || !name[0])
     return -1;
-  m->args[3] = plan_entry(m->args[0], m->args[1], name, 0);
+  m->args[3] = plan_entry(m, m->args[0], m->args[1], name);
   m->args[3] = (long)submit_mutation(m);
+  svc_dir_unpack(m->args);
   return 0;
 }
 
@@ -1160,7 +1208,7 @@ main(void)
       if(lookup_name(&request, dev, name) < 0)
         request.op = IPC_OP_ERROR;
       else
-        request.args[3] = plan_entry(dev, request.args[0], name, request.op == SVC_FS_LINK_SLOT);
+        request.args[3] = plan_entry(&request, dev, request.args[0], name);
     } else if(request.op == SVC_FS_CREATE){
       if(create_file(&request) < 0)
         request.op = IPC_OP_ERROR;
