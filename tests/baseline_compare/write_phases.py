@@ -49,11 +49,12 @@ static int writes;
 
 void
 fileinit""" % counters),
-        ("      root_io_enter(1);\n      ilock(f->ip);",
+        ("      root_io_enter(1);\n\n    // Try one aligned",
          """      uint64 start = stamp();
       root_io_enter(1);
       uint64 entered = stamp();
-      ilock(f->ip);"""),
+
+    // Try one aligned"""),
         ("        ret = fs_write_request(f, addr, n);", r"""        ret = fs_write_request(f, addr, n);
         if(n == 4 && ret == 4){
           held_ticks += stamp() - entered;
