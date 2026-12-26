@@ -229,9 +229,11 @@ ack_write(struct root_write *request, long expected, struct root_write *peer)
 #ifdef PROJ7_SECTOR_ACK
     _Static_assert(RECEIPT_OFFSET + sizeof(table) <= SVC_ACK_BYTES,
                    "receipt table crosses sector boundary");
-    block_write_ack(bp);
-#elif defined(PROJ7_FOLD_ACK)
+#endif
+#ifdef PROJ7_FOLD_ACK
     log_write_ack(bp);
+#elif defined(PROJ7_SECTOR_ACK)
+    block_write_ack(bp, 0);
 #else
     bwrite(bp);
 #endif

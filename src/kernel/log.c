@@ -10,8 +10,9 @@
 #include "ipc.h"
 #ifdef PROJ7_FOLD_ACK
 #include "fsreceipt.h"
-#if !defined(USER_BLOCK) || !defined(PROJ7_PAIR_ACK) || defined(PROJ7_SECTOR_ACK)
-#error PROJ7_FOLD_ACK requires paired whole-block ACKs over svcblock
+#include "svc.h"
+#if !defined(USER_BLOCK) || !defined(PROJ7_PAIR_ACK)
+#error PROJ7_FOLD_ACK requires paired ACKs over svcblock
 #endif
 #endif
 
@@ -279,8 +280,15 @@ clear_installed(struct buf *receipt)
   ((struct logheader *)header->data)->n = 0;
   if(receipt){
     memmove(redo, receipt->data, BSIZE);
+#ifdef PROJ7_SECTOR_ACK
+    // Only n changes. Preserve the full intervening superblock sector.
+    _Static_assert(sizeof(struct logheader) <= SVC_ACK_BYTES, "journal header span");
+    memmove(redo + BSIZE, header->data, SVC_ACK_BYTES);
+    block_write_ack(receipt, redo);
+#else
     memmove(redo + BSIZE, header->data, BSIZE);
     block_write_redo(log.dev, RECEIPT_BLOCK, redo, 2);
+#endif
   } else {
     bwrite(header);
   }
@@ -297,7 +305,11 @@ log_write_ack(struct buf *receipt)
   if(log.installed)
     clear_installed(receipt);
   else
+#ifdef PROJ7_SECTOR_ACK
+    block_write_ack(receipt, 0);
+#else
     bwrite(receipt);
+#endif
 }
 #endif
 

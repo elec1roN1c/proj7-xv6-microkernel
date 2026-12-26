@@ -23,7 +23,7 @@ transfer(uint dev, uint blockno, uchar *data, int count, int op)
   struct proc *p = myproc();
   int restore_killed = 0;
   int write = op != SVC_BLOCK_READ;
-  int bytes = op == SVC_BLOCK_ACK ? SVC_ACK_BYTES : count * BSIZE;
+  int bytes = count * (op == SVC_BLOCK_ACK ? SVC_ACK_BYTES : BSIZE);
   int dir = write ? IPC_TO_SERVER : IPC_FROM_SERVER;
 
   for(int tries = 0; tries < 100000; tries++){
@@ -81,11 +81,14 @@ block_rpc(struct buf *b, int write)
 
 #ifdef PROJ7_SECTOR_ACK
 void
-block_write_ack(struct buf *b)
+block_write_ack(struct buf *b, uchar *folded)
 {
   if(!holdingsleep(&b->lock) || b->dev != ROOTDEV || b->blockno != 1)
     panic("bad ACK buffer");
-  transfer(ROOTDEV, 1, b->data, 1, SVC_BLOCK_ACK);
+  _Static_assert(SVC_FOLDED_ACK_SECTORS * SVC_ACK_BYTES == BSIZE + SVC_ACK_BYTES,
+                 "folded ACK must reach the journal count");
+  transfer(ROOTDEV, 1, folded ? folded : b->data,
+           folded ? SVC_FOLDED_ACK_SECTORS : 1, SVC_BLOCK_ACK);
 }
 #endif
 

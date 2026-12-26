@@ -15,16 +15,18 @@
 #define SVC_BLOCK_READ  1
 #define SVC_BLOCK_WRITE 2
 #define SVC_BLOCK_PROBE 3
-// Kernel-only write of sector zero within the root superblock (count 1).
+// Kernel-only root ACK, starting at the superblock. Count is in sectors.
+// A folded ACK includes the first sector of the adjacent journal header.
 #define SVC_BLOCK_ACK   4
 #define SVC_ACK_BYTES   512
+#define SVC_FOLDED_ACK_SECTORS 3
 // Test-only: arm the next block request to exit at a selected fault
 // point.  The production service does not implement this operation.
 #define SVC_BLOCK_ARM   100
 
 #define SVC_CONSOLE_CHUNK 64
 
-// Block requests carry one block, except contiguous root redo writes. args:
+// Block requests carry one block, except root redo writes and ACKs. args:
 // [0] logical device (ROOTDEV/EXT2DEV/FAT32DEV), [1] block number,
 // [2] count (redo: 2 to 4 consecutive blocks), [3] caller request id.
 // A reply sets args[0] to 0 on success and a negative value on a

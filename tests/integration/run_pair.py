@@ -126,6 +126,8 @@ pair_event""")
         patch("ipc.c", "  int sector = 0;", f"""  int sector = m->op == SVC_BLOCK_WRITE &&
                (reply || m->args[0] == ROOTDEV) && m->args[1] == 1 && m->args[2] == {2 if fold_ack else 1};""")
     if fold_ack:
+        patch("ipc.c", "m->op == SVC_BLOCK_ACK && m->args[2] == 1;",
+              "m->op == SVC_BLOCK_ACK && m->args[2] == 3;")
         # Pause a genuine last close until the pair is installed. No sleep
         # duration or third writer contending for the root I/O gate is needed.
         patch("sysfile.c", "  myproc()->ofile[fd] = 0;\n  fileclose(f);", """
@@ -303,7 +305,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             expected[-2] = (0, 0)
         if fold_ack:
             expected[3] = (0, 0)
-            expected[-1] = (1, 2048)
+            expected[-1] = (1, 1024 + ack_bytes)
         if cut in FALLBACK:
             expected.append((1, ack_bytes))
             inspect(case / "confirm.img", slots(1, 1), "pending", fold_ack)
@@ -311,7 +313,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         if cut == "interleave":
             # Drain before two fresh redo writes. Publish, install two blocks,
             # clear the second log, then issue a standalone receipt write.
-            expected[-1:] = [(3, 3072), (5, 5120)]
+            expected[-1:] = [(3, 3072), (5, 4096 + ack_bytes)]
         for (phase, after), (ops, size) in zip(stats.items(), expected, strict=True):
             delta = tuple(after[k]-before[k] for k in ("wr_operations", "wr_bytes"))
             require(delta == (ops, size), (phase, delta))
@@ -549,8 +551,8 @@ def main():
     args = parser.parse_args()
     if args.fold_ack:
         args.joint_ack = True
-    if args.joint_ack and (args.legacy_redo or args.fold_ack and args.sector_ack):
-        parser.error("joint ACK requires coalesced redo, folded ACK requires whole blocks")
+    if args.joint_ack and args.legacy_redo:
+        parser.error("joint ACK requires coalesced redo")
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
                                    args.candidate + "^{commit}"], cwd=HERE, text=True).strip()
     out = args.out.resolve()
