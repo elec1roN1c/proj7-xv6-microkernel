@@ -1217,6 +1217,9 @@ main(void)
       if(place_data(&request) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FILE_WRITE ||
+#ifdef PROJ7_PAIR_ACK
+              request.op == SVC_FILE_ACK_PAIR ||
+#endif
               request.op == SVC_FILE_STATUS || request.op == SVC_FILE_ACK){
       if(request.op == SVC_FILE_WRITE){
 #ifdef PROJ7_PAIR_WRITES

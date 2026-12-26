@@ -11,6 +11,14 @@
 #define SVC_FILE_WRITE  0x4602
 #define SVC_FILE_STATUS 0x4603
 #define SVC_FILE_ACK    0x4604
+#ifdef PROJ7_PAIR_ACK
+#ifndef PROJ7_PAIR_WRITES
+#error PROJ7_PAIR_ACK requires PROJ7_PAIR_WRITES
+#endif
+// A positive ACK for both members of one guarded WRITE. args[3] is the
+// partner ID whose result was independently checked with STATUS.
+#define SVC_FILE_ACK_PAIR 0x460f
+#endif
 // A fresh CREATE names both an object (low word) and a directory byte
 // position (upper 31 bits, relative to the parent). A reopen carries
 // only the tagged existing identity. Offset zero is not a missing slot.

@@ -16,8 +16,10 @@ from journal.run import Guest, copy_disk, journal_header
 from baseline_compare.run import counters, request
 from service.audit_root_write import MAGIC, check_disk, require
 
+ACK_PAIR = 0x460f
 
-def probe(kernel, placement=False):
+
+def probe(kernel, placement=False, joint_ack=False):
     def patch(name, old, new):
         path = kernel / name
         text = path.read_text()
@@ -93,6 +95,14 @@ pair_event""")
       return;
     }
     if(cmd[0] != 'g')""")
+    if joint_ack:
+        patch("ipc.c", "m->op != SVC_FILE_ACK)", f"m->op != SVC_FILE_ACK && m->op != {ACK_PAIR})")
+        patch("ipc.c", "(reply && m->op == SVC_FILE_ACK)",
+              f"(reply && m->op == SVC_FILE_ACK) || m->op == {ACK_PAIR}")
+        # Also intercept full-block writes of the receipt block. The fault is
+        # armed at the joint ACK receive, after the journal is already clean.
+        patch("ipc.c", "  int sector = 0;", """  int sector = m->op == SVC_BLOCK_WRITE &&
+               (reply || m->args[0] == ROOTDEV) && m->args[1] == 1 && m->args[2] == 1;""")
     if placement:
         patch("fswrite.c", "    msg.args[3] = request->partner;", r"""    extern int bad_target;
     uint first = target, second = target >> 32;
@@ -111,7 +121,7 @@ pair_event""")
   }""")
 
 
-def run(arch, work, case, cut):
+def run(arch, work, case, cut, joint_ack=False):
     case.mkdir()
     disk = case / "disk.img"
     copy_disk(work / "src/fs.img", disk)
@@ -119,6 +129,8 @@ def run(arch, work, case, cut):
     bad = {"bad-first": "a", "bad-second": "b"}
     if cut in bad:
         phases = ["before", "declined", "ack", "second"]
+    elif joint_ack and cut != "before":
+        phases[-2:] = ["confirm", "confirmed"]
     sock = work / "stats.sock" if cut == "ok" else None
     with ExitStack() as stack:
         g = stack.enter_context(Guest(arch, work / "src/kernel/kernel", disk, case / "run.log",
@@ -143,7 +155,7 @@ def run(arch, work, case, cut):
             pos = len(g.output)
             if sock:
                 stats[phase] = counters(stream)
-            prefix = {"before": "", "commit": "ack1-", "ack": "ack2-"}.get(phase)
+            prefix = {"before": "", "commit": "ack1-", "ack": "ack2-", "confirm": "joint-"}.get(phase)
             if cut in bad and phase == "before":
                 copy_disk(disk, case / "seed.img")
                 send(g, bad[cut])
@@ -154,7 +166,8 @@ def run(arch, work, case, cut):
                     return
                 copy_disk(disk, case / "cut.img")
                 send(g, "x")
-                if phase in ("ack", "second"):
+                resumes = {"ack": 1, "second": 1, "confirm": 1, "confirmed": 2}
+                for _ in range(resumes.get(phase, 0)):
                     g.wait_for(b"pair parked\n", pos)
                     pos = len(g.output)
                     send(g, "g")
@@ -165,7 +178,7 @@ def run(arch, work, case, cut):
         (case / "io.json").write_text(json.dumps(stats, indent=2) + "\n")
 
 
-def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=False):
+def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=False, joint_ack=False):
     normal = work / "normal" if work else None
     log = (case / "run.log").read_text()
     start, = re.findall(r"^pair start (\d+) (\d+) (\d+) (\d+)$", log, re.M)
@@ -199,6 +212,9 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         ack_bytes = 512 if sector_ack else 1024
         expected = [(3 if legacy else 1, 3072), (1, 1024), (3, 3072),
                     (1, 1024), (1, ack_bytes), (1, ack_bytes)]
+        if joint_ack:
+            require(list(stats) == ["staged", "published", "installed", "commit", "confirm", "confirmed"], stats)
+            expected[-2] = (0, 0)
         for (phase, after), (ops, size) in zip(stats.items(), expected, strict=True):
             delta = tuple(after[k]-before[k] for k in ("wr_operations", "wr_bytes"))
             require(delta == (ops, size), (phase, delta))
@@ -246,6 +262,10 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             trace, = re.findall(rf"^pair rx \d+ \d+ {ACK} {rid} .*?\n(.*?)^pair tx \d+ \d+ {ACK} {rid} ",
                                 log, re.M | re.S)
             check_block(trace, "sector", "1", fault if target == f"ack{j}" else None)
+    if joint_ack and not rejected and cut not in ("staged", "published", "installed"):
+        start = re.search(rf"^pair rx \d+ \d+ {ACK_PAIR} ", active, re.M)
+        require(start, case)
+        check_block(active[start.start():], "sector", "1", cut.removeprefix("joint-"))
 
     if cut in ("staged", "published", "installed"):
         blocks, payloads = journal_header(disk)
@@ -270,15 +290,15 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
     fs = int(lines[0].split()[2])
     tokens = set()
 
-    def rpc(j, op, arg, result, stop=False):
+    def rpc(j, op, arg, result, stop=False, sender=None):
         nonlocal fs
         require(len(lines) >= (1 if stop and cut == "before" else 2), f"missing RPC {op} for {ids[j]}")
         token = int(lines[0].split()[-1])
         require(fs > 0 and fs not in pids and token >> 63 == 1 and token not in tokens, case)
         tokens.add(token)
-        fields = f"{fs} {pids[order[j]]} {op} {ids[j]} 0 {sizes[j]}"
+        fields = f"{fs} {pids[order[j if sender is None else sender]]} {op} {ids[j]} 0 {sizes[j]}"
         require(lines.pop(0) == f"pair rx {fields} {arg} {token}", fields)
-        if not (stop and cut == "before"):
+        if not (stop and cut in ("before", "confirm")):
             require(lines.pop(0) == f"pair tx {fields} {result} {token}", fields)
         if stop:
             require(lines.pop(0) == f"pair exit {fs}", case)
@@ -287,15 +307,24 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             fs = new
 
     rpc(0, WRITE, ids[1], -2 if rejected else sizes[0], cut in ("before", "commit"))
-    for j, phase in enumerate(("ack", "second")):
-        result = -2 if rejected else sizes[j]
-        if j or cut in ("before", "commit"):
-            rpc(j, STATUS, 0, result)
-        if cut == phase:
-            rpc(j, ACK, result, result, True)
-        rpc(j, ACK, result, result)
+    if joint_ack and not rejected:
+        if cut == "commit":
+            rpc(0, STATUS, 0, sizes[0])
+        rpc(1, STATUS, 0, sizes[1], sender=0)
+        if cut in ("confirm", "confirmed"):
+            rpc(0, ACK_PAIR, ids[1], sizes[0], True)
+        rpc(0, ACK_PAIR, ids[1], sizes[0])
+    else:
+        for j, phase in enumerate(("ack", "second")):
+            result = -2 if rejected else sizes[j]
+            if j or cut in ("before", "commit"):
+                rpc(j, STATUS, 0, result)
+            if cut == phase:
+                rpc(j, ACK, result, result, True)
+            rpc(j, ACK, result, result)
     require(not lines, lines)
-    snapshot = dict(before=empty, commit=slots(1, 1), ack=slots(2, 1), second=slots(2, 2))
+    snapshot = dict(before=empty, commit=slots(1, 1), ack=slots(2, 1), second=slots(2, 2),
+                    confirm=slots(1, 1), confirmed=slots(2, 2))
     if cut in snapshot:
         inspect(case / "cut.img", snapshot[cut], "cut")
     inspect(disk, empty if rejected else slots(2, 2), "final")
@@ -328,11 +357,13 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         print(arch, "reuse-" + cut, "PASS", flush=True)
 
 
-def scenarios(legacy, sector_ack, placement):
+def scenarios(legacy, sector_ack, placement, joint_ack=False):
     cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
+    if joint_ack:
+        cuts[-2:] = ["confirm", "confirmed", "joint-kick", "joint-reply"]
     if not legacy:
         cuts += ["kick", "reply"]
-    if sector_ack:
+    if sector_ack and not joint_ack:
         cuts += ["ack1-kick", "ack1-reply", "ack2-kick", "ack2-reply"]
     if placement:
         cuts += ["bad-first", "bad-second"]
@@ -346,6 +377,7 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--legacy-redo", action="store_true", help="expect three separate redo writes")
     parser.add_argument("--sector-ack", action="store_true")
+    parser.add_argument("--joint-ack", action="store_true")
     parser.add_argument("--placement", action="store_true", help="verify both svcfs block choices and two false proposals")
     args = parser.parse_args()
     sha = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
@@ -355,11 +387,12 @@ def main():
     print(args.arch, sha, flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        build(args.arch, sha, out, work, lambda k: probe(k, args.placement), args.sector_ack)
-        for cut in scenarios(args.legacy_redo, args.sector_ack, args.placement):
+        build(args.arch, sha, out, work, lambda k: probe(k, args.placement, args.joint_ack),
+              args.sector_ack, args.joint_ack)
+        for cut in scenarios(args.legacy_redo, args.sector_ack, args.placement, args.joint_ack):
             case = out / cut
-            run(args.arch, work, case, cut)
-            verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack, args.placement)
+            run(args.arch, work, case, cut, args.joint_ack)
+            verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack, args.placement, args.joint_ack)
             print(args.arch, case.name, "PASS", flush=True)
         for target, window in [(0, "normal")] + [(i, w) for i in (1, 2) for w in WINDOWS]:
             case = out / f"shared-{target}-{window}"

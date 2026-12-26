@@ -32,6 +32,9 @@ struct root_write {
 #ifdef PROJ7_PAIR_WRITES
   uint64 partner;
 #endif
+#ifdef PROJ7_PAIR_ACK
+  int confirmed_by_peer;
+#endif
 };
 static struct spinlock request_lock;
 static struct root_write pending[RECEIPT_SLOTS];
@@ -186,7 +189,7 @@ query_for(struct root_write *request)
 }
 
 static int
-ack_write(struct root_write *request, long expected)
+ack_write(struct root_write *request, long expected, struct root_write *peer)
 {
   struct receipts table;
   read_receipts(&table);
@@ -196,18 +199,30 @@ ack_write(struct root_write *request, long expected)
      (result == SVC_NOT_COMMITTED && request->written > 0))
     return SVC_RESULT_UNKNOWN;
   struct receipt *r = &table.slot[q.slot];
+#ifdef PROJ7_PAIR_ACK
+  if(peer){
+    struct receipt_query other = query_for(peer);
+    if(result <= 0 || table.slot[1].state != r->state ||
+       receipt_result(&table, &other, peer->id, peer->offset, peer->count) != peer->written)
+      return SVC_RESULT_UNKNOWN;
+  }
+#endif
   if(result == SVC_NOT_COMMITTED || r->state == RECEIPT_ACKED)
     return result;
 
   begin_op_exclusive();
-  // Revalidate under the buffer lock. Only the target state byte changes.
+  // Revalidate under the buffer lock. Change only the confirmed state bytes.
   struct buf *bp = bread(ROOTDEV, RECEIPT_BLOCK);
   uchar *base = bp->data + RECEIPT_OFFSET;
   if(memcmp(base, &table, sizeof(table)) != 0){
     result = SVC_RESULT_UNKNOWN;
   } else {
     r->state = RECEIPT_ACKED;
-    memmove(base + q.slot * sizeof(*r), r, sizeof(*r));
+#ifdef PROJ7_PAIR_ACK
+    if(peer)
+      table.slot[1].state = RECEIPT_ACKED;
+#endif
+    memmove(base, &table, sizeof(table));
 #ifdef PROJ7_SECTOR_ACK
     _Static_assert(RECEIPT_OFFSET + sizeof(table) <= SVC_ACK_BYTES,
                    "receipt table crosses sector boundary");
@@ -305,7 +320,11 @@ sys_fs_write_request(void)
     if(!msg.args[2] || msg.args[2] > sizeof(snapshot))
       return SVC_RESULT_UNKNOWN;
     size = msg.args[2];
-  } else if(msg.op != SVC_FILE_ACK)
+  } else if(msg.op != SVC_FILE_ACK
+#ifdef PROJ7_PAIR_ACK
+            && msg.op != SVC_FILE_ACK_PAIR
+#endif
+           )
     return SVC_RESULT_UNKNOWN;
 
   acquire(&request_lock);
@@ -322,6 +341,17 @@ sys_fs_write_request(void)
   struct root_write *peer = 0;
   uint64 target = msg.args[3];
   void *attachment = snapshot;
+#ifdef PROJ7_PAIR_ACK
+  if(msg.op == SVC_FILE_ACK_PAIR){
+    peer = &pending[1];
+    if(request != &pending[0] || !peer->file || peer->active ||
+       request->partner != peer->id || target != peer->id || peer->caller != msg.sender ||
+       request->written != request->count || peer->written != peer->count){
+      release(&request_lock);
+      return SVC_RESULT_UNKNOWN;
+    }
+  }
+#endif
 #ifdef PROJ7_PAIR_WRITES
   struct pair_lookup pair;
   if(size && request->partner){
@@ -342,15 +372,18 @@ sys_fs_write_request(void)
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
   }
-  if(peer)
-    peer->active = peer->started = 1;
+  if(peer){
+    peer->active = 1;
+    if(size)
+      peer->started = 1;
+  }
   request->active = 1;
   if(size)
     request->started = 1;
   release(&request_lock);
 
   int result = size ? commit_write(request, peer, target) :
-                     ack_write(request, (long)msg.args[3]);
+                     ack_write(request, peer ? (long)request->count : (long)msg.args[3], peer);
 
   acquire(&request_lock);
   if(size){
@@ -360,7 +393,8 @@ sys_fs_write_request(void)
   } else if(result != SVC_RESULT_UNKNOWN)
     request->ack_applied = 1;
   if(peer){
-    peer->written = result > 0 ? (int)peer->count : result;
+    if(size)
+      peer->written = result > 0 ? (int)peer->count : result;
     peer->active = 0;
     wakeup(peer);
   }
@@ -412,7 +446,11 @@ exchange(struct root_write *request, int op, uint64 arg3, char *data)
        msg.args[1] != request->offset || msg.args[2] != request->count ||
        (result != request->count && result != SVC_NOT_COMMITTED))
       return SVC_RESULT_UNKNOWN;
-    if(op == SVC_FILE_ACK){
+    if(op == SVC_FILE_ACK
+#ifdef PROJ7_PAIR_ACK
+       || op == SVC_FILE_ACK_PAIR
+#endif
+      ){
       acquire(&request_lock);
       int applied = request->ack_applied;
       release(&request_lock);
@@ -502,8 +540,24 @@ finish_write(struct root_write *request, int result)
       request->decision = result;
   }
   int decision = request->decision;
-  int acknowledged = decision != SVC_RESULT_UNKNOWN &&
-                     exchange(request, SVC_FILE_ACK, decision, 0) == decision;
+  int acknowledged = 0;
+#ifdef PROJ7_PAIR_ACK
+  // The next ticket cannot leave its offer until this writer releases
+  // the gate. Keep its file pinned and settle its offset on its own turn.
+  acknowledged = request->confirmed_by_peer;
+  if(request == &pending[0] && request->partner && decision > 0){
+    struct root_write *peer = &pending[1];
+    if(peer->file && peer->id == request->partner && peer->caller == myproc()->pid &&
+       peer->written > 0 && exchange(peer, SVC_FILE_STATUS, 0, 0) == peer->written &&
+       exchange(request, SVC_FILE_ACK_PAIR, peer->id, 0) == decision){
+      peer->decision = peer->written;
+      peer->confirmed_by_peer = 1;
+      acknowledged = 1;
+    }
+  }
+#endif
+  if(!acknowledged && decision != SVC_RESULT_UNKNOWN)
+    acknowledged = exchange(request, SVC_FILE_ACK, decision, 0) == decision;
 
   acquire(&request_lock);
   while(request->active)
