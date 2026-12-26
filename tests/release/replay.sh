@@ -25,6 +25,11 @@ for arch in riscv loongarch; do
     python3 tests/ext2_overwrite/audit.py "$arch" "$sha" "$d"
   fi
   python3 tests/namespace/audit.py "$d/namespace"
+  if test -e "$d/namespace/slots.txt" || test -d "$d/placement"; then
+    test "$(cat "$d/namespace/revision.txt")" = "$sha $arch"
+    test "$(cat "$d/placement/revision.txt")" = "$sha $arch"
+    python3 tests/namespace/policy_audit.py "$d/placement"
+  fi
   if grep -Fxq "$arch topology check" "$d.log" || test -d "$d/topology"; then
     test "$(cat "$d/topology/revision.txt")" = "$sha $arch"
     for t in "$d"/topology*; do

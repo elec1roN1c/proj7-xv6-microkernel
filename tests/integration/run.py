@@ -52,6 +52,8 @@ def main():
     run("tests/stream_write/audit.py", out / "stream")
     run("tests/namespace/run.py", arch, sha, out / "namespace")
     run("tests/namespace/audit.py", out / "namespace")
+    run("tests/namespace/policy.py", arch, sha, out / "placement")
+    run("tests/namespace/policy_audit.py", out / "placement")
     vfs = subprocess.check_output(["git", "show", sha + ":src/kernel/vfs.c"], cwd=ROOT)
     if b"covers_mount(" in vfs:  # older published revisions predate this contract
         run("tests/namespace/run.py", arch, sha, out / "topology", "--topology", "check")

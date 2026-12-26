@@ -39,7 +39,7 @@ def variant(src, mode):
     return src
 
 
-def trial(arch, src, disk, kernel, out, mode, name):
+def trial(arch, disk, kernel, out, mode, name):
     with Guest(arch, kernel, disk, out / f"{name}.log", cpus=3) as g:
         mount(g, mode == "seed")
         for d in (1, 2, 3):
@@ -81,7 +81,7 @@ def main():
             if mode == "default":
                 subprocess.run(make + ["kernel/kernel", "fs.img"], cwd=src, stdout=log,
                                stderr=subprocess.STDOUT, check=True)
-                trial(args.arch, src, seed, kernel, out, "seed", "seed")
+                trial(args.arch, seed, kernel, out, "seed", "seed")
             else:
                 service.write_text(variant(original, mode))
             subprocess.run(make + ["kernel/kernel-claim"], cwd=src, stdout=log,
@@ -91,9 +91,9 @@ def main():
             with (out / f"{mode}.sha256").open("w") as record:
                 for path in objects + [disk]:
                     print(hashlib.sha256(path.read_bytes()).hexdigest(), path.relative_to(src), file=record)
-            trial(args.arch, src, disk, src / "kernel/kernel-claim", out, "live", mode)
+            trial(args.arch, disk, src / "kernel/kernel-claim", out, "live", mode)
             # The original kernel and service are never rebuilt for the cold boot.
-            trial(args.arch, src, disk, kernel, out, "cold", mode + "-cold")
+            trial(args.arch, disk, kernel, out, "cold", mode + "-cold")
 
 
 if __name__ == "__main__":
