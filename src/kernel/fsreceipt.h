@@ -23,6 +23,13 @@ struct pair_lookup {
   uint second;
   uint offset; // peer offset, first offset is in the message
 };
+#ifdef PROJ7_PAIR_ACK
+// The two IDs and the leader's range are in the guarded ACK envelope.
+struct pair_confirmation {
+  uint first, second;
+  uint offset, count;
+};
+#endif
 #endif
 
 struct receipt {

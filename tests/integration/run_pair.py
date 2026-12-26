@@ -357,13 +357,13 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
     fs = int(lines[0].split()[2])
     tokens = set()
 
-    def rpc(j, op, arg, result, stop=False, sender=None):
+    def rpc(j, op, arg, result, stop=False):
         nonlocal fs
         require(len(lines) >= (1 if stop and cut == "before" else 2), f"missing RPC {op} for {ids[j]}")
         token = int(lines[0].split()[-1])
         require(fs > 0 and fs not in pids and token >> 63 == 1 and token not in tokens, case)
         tokens.add(token)
-        fields = f"{fs} {pids[order[j if sender is None else sender]]} {op} {ids[j]} 0 {sizes[j]}"
+        fields = f"{fs} {pids[order[j]]} {op} {ids[j]} 0 {sizes[j]}"
         require(lines.pop(0) == f"pair rx {fields} {arg} {token}", fields)
         if not (stop and cut in ("before", "confirm")):
             require(lines.pop(0) == f"pair tx {fields} {result} {token}", fields)
@@ -377,7 +377,6 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
     if joint_ack and not rejected:
         if cut == "commit":
             rpc(0, STATUS, 0, sizes[0])
-        rpc(1, STATUS, 0, sizes[1], sender=0)
         if cut in ("confirm", "confirmed"):
             rpc(0, ACK_PAIR, ids[1], sizes[0], True)
         rpc(0, ACK_PAIR, ids[1], sizes[0])

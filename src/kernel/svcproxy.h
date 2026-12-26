@@ -15,8 +15,8 @@
 #ifndef PROJ7_PAIR_WRITES
 #error PROJ7_PAIR_ACK requires PROJ7_PAIR_WRITES
 #endif
-// A positive ACK for both members of one guarded WRITE. args[3] is the
-// partner ID whose result was independently checked with STATUS.
+// A positive ACK for both members of one guarded WRITE. svcfs checks
+// both receipts together, including the partner ID in args[3].
 #define SVC_FILE_ACK_PAIR 0x460f
 #endif
 // A fresh CREATE names both an object (low word) and a directory byte

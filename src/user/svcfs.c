@@ -981,6 +981,24 @@ static uint cached;
 static int
 submit_mutation(struct ipc_msg *request)
 {
+#ifdef PROJ7_PAIR_ACK
+  // Verify both identities against a single coherent snapshot. The kernel
+  // still rechecks the live requests and the table under the buffer lock.
+  if(request->op == SVC_FILE_ACK_PAIR){
+    struct pair_confirmation both;
+    if(ipc_data(request, &both, sizeof(both)) < 0 ||
+       fs_read_block(RECEIPT_BLOCK, block.data, ROOTDEV) < 0)
+      return SVC_RESULT_UNKNOWN;
+    struct receipts *table = &block.journal.table;
+    struct receipt_query a = {both.first, 0, 0}, b = {both.second, 1, 0};
+    uint64 *args = request->args;
+    if(!args[2] || args[2] > BSIZE || !both.count || both.count > BSIZE ||
+       receipt_result(table, &a, args[0], args[1], args[2]) != (int)args[2] ||
+       receipt_result(table, &b, args[3], both.offset, both.count) != (int)both.count ||
+       table->slot[0].state != table->slot[1].state)
+      return SVC_RESULT_UNKNOWN;
+  }
+#endif
   // Invalidate before admission, including paired writes and lost replies.
   cached = 0;
   return fs_write_request(request);

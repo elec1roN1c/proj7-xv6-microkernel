@@ -346,7 +346,9 @@ sys_fs_write_request(void)
   struct root_write *peer = 0;
   uint64 target = msg.args[3];
   void *attachment = snapshot;
+  int length = size;
 #ifdef PROJ7_PAIR_ACK
+  struct pair_confirmation both;
   if(msg.op == SVC_FILE_ACK_PAIR){
     peer = &pending[1];
     if(request != &pending[0] || !peer->file || peer->active ||
@@ -355,6 +357,8 @@ sys_fs_write_request(void)
       release(&request_lock);
       return SVC_RESULT_UNKNOWN;
     }
+    attachment = &both;
+    length = sizeof(both);
   }
 #endif
 #ifdef PROJ7_PAIR_WRITES
@@ -368,12 +372,12 @@ sys_fs_write_request(void)
     }
     msg.args[3] = request->partner;
     attachment = &pair;
-    size = sizeof(pair);
+    length = sizeof(pair);
   } else
 #endif
   if(size)
     msg.args[3] = request->file->ip->inum;
-  if(kipc_accept_request(&msg, attachment, size, peer != 0) < 0){
+  if(kipc_accept_request(&msg, attachment, length, peer != 0) < 0){
     release(&request_lock);
     return SVC_RESULT_UNKNOWN;
   }
@@ -437,6 +441,16 @@ exchange(struct root_write *request, int op, uint64 arg3, char *data)
       payload = &q;
       size = sizeof(q);
     }
+#ifdef PROJ7_PAIR_ACK
+    struct pair_confirmation both;
+    if(op == SVC_FILE_ACK_PAIR){
+      struct root_write *peer = &pending[1];
+      both = (struct pair_confirmation){request->file->ip->inum, peer->file->ip->inum,
+                                        peer->offset, peer->count};
+      payload = &both;
+      size = sizeof(both);
+    }
+#endif
     int rc = kipc_guarded(pid, &msg, payload, size, size ? IPC_TO_SERVER : 0, 0);
     // A delivered WRITE may already be durable. Only STATUS may follow it.
     if(rc == IPC_UNDELIVERED)
@@ -553,7 +567,7 @@ finish_write(struct root_write *request, int result)
   if(request == &pending[0] && request->partner && decision > 0){
     struct root_write *peer = &pending[1];
     if(peer->file && peer->id == request->partner && peer->caller == myproc()->pid &&
-       peer->written > 0 && exchange(peer, SVC_FILE_STATUS, 0, 0) == peer->written &&
+       peer->written > 0 &&
        exchange(request, SVC_FILE_ACK_PAIR, peer->id, 0) == decision){
       peer->decision = peer->written;
       peer->confirmed_by_peer = 1;
