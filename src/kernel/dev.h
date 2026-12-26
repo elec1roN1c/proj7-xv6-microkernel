@@ -30,7 +30,7 @@ struct dev_info {
   // mapped window.  Zero on RISC-V virtio-mmio.
   uint64 common_off;
   uint32 notify_mult;
-  uint32 pad;
+  uint32 device_off;  // PCI device-specific configuration in the same window
 };
 
 #endif

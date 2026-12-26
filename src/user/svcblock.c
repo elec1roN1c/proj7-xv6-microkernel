@@ -121,12 +121,6 @@ ackdev(void)
 {
   // dev_ack() reads the PCI ISR in the kernel.
 }
-
-static uint64
-capacity(void)
-{
-  return 0;
-}
 #else
 #define R(off) (*(volatile uint32*)(info.mmio_va + (off)))
 
@@ -200,13 +194,30 @@ ackdev(void)
 {
   R(VIRTIO_MMIO_INTERRUPT_ACK) = R(VIRTIO_MMIO_INTERRUPT_STATUS) & 0x3;
 }
+#endif
 
+// Virtio 1.2 sections 2.5 and 5.2.4. Read the two halves of the sector
+// count under one configuration generation, including after driver reset.
 static uint64
 capacity(void)
 {
-  return R(0x100) | ((uint64)R(0x104) << 32);
-}
+#ifdef ARCH_LOONGARCH
+  volatile uint8 *generation = &cc()->config_generation;
+  volatile uint32 *config = (volatile uint32*)(info.mmio_va + info.device_off);
+#else
+  volatile uint32 *generation = &R(0xfc);
+  volatile uint32 *config = &R(0x100);
 #endif
+  uint32 version, low, high;
+  do {
+    version = *generation;
+    __sync_synchronize();
+    low = config[0];
+    high = config[1];
+    __sync_synchronize();
+  } while(version != *generation);
+  return low | ((uint64)high << 32);
+}
 
 static int
 logmsg(const char *s)

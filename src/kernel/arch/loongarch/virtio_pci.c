@@ -23,6 +23,7 @@
 #define VIRTIO_PCI_CAP_COMMON_CFG 1
 #define VIRTIO_PCI_CAP_NOTIFY_CFG 2
 #define VIRTIO_PCI_CAP_ISR_CFG    3
+#define VIRTIO_PCI_CAP_DEVICE_CFG 4
 
 struct virtio_pci_common_cfg {
   uint32 device_feature_select;
@@ -45,6 +46,7 @@ struct virtio_pci_common_cfg {
 
 static volatile struct virtio_pci_common_cfg *common_cfg;
 static volatile uint8 *isr_cfg;
+static uint64 device_cfg;
 static volatile uint16 *notify_cfg;
 static uint32 notify_off_multiplier;
 
@@ -200,12 +202,20 @@ parse_caps(void)
         notify_off_multiplier = pci_read32(busno, devno, funcno, cap + 16);
       } else if(cfg_type == VIRTIO_PCI_CAP_ISR_CFG){
         isr_cfg = (volatile uint8*)cap_addr(bar, offset);
+      } else if(cfg_type == VIRTIO_PCI_CAP_DEVICE_CFG && !device_cfg){
+        // The first eight bytes hold capacity. Check the advertised
+        // range and the assigned BAR before exposing its window offset.
+        if(pci_read8(busno, devno, funcno, cap + 2) < 16 ||
+           pci_read32(busno, devno, funcno, cap + 12) < 8 ||
+           bar >= 6 || (offset & 3) || (uint64)offset + 8 > bar_size[bar])
+          panic("virtio pci capacity");
+        device_cfg = cap_addr(bar, offset) & ~DMWIN_MASK;
       }
     }
     cap = next;
   }
 
-  if(common_cfg == 0 || notify_cfg == 0 || isr_cfg == 0)
+  if(common_cfg == 0 || notify_cfg == 0 || isr_cfg == 0 || !device_cfg)
     panic("virtio pci caps");
 }
 
@@ -223,7 +233,7 @@ virtio_pci_init(void)
 // Physical window spanning every BAR assigned to the virtio device.
 // The user service maps this whole window once.
 void
-virtio_pci_window(uint64 *pa, uint64 *size)
+virtio_pci_window(uint64 *pa, uint64 *size, uint32 *device_off)
 {
   uint64 lo = ~0ULL, hi = 0;
 
@@ -243,6 +253,7 @@ virtio_pci_window(uint64 *pa, uint64 *size)
   }
   *pa = lo;
   *size = hi - lo;
+  *device_off = device_cfg - lo;
 }
 
 uint64

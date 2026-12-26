@@ -24,6 +24,7 @@ struct devslot {
   uint32 mmio_off;
   uint64 common_off;
   uint32 notify_mult;
+  uint32 device_off;
   uint64 dma_va;
   int dma_pages;
   void *dma[DEV_DMA_PAGES];
@@ -157,7 +158,7 @@ dev_init(void)
   {
     struct devslot *s = &slots[DEV_BLOCK];
     s->irq = VIRTIO0_IRQ;
-    virtio_pci_window(&s->mmio_pa, &s->mmio_size);
+    virtio_pci_window(&s->mmio_pa, &s->mmio_size, &s->device_off);
     s->mmio_size = PGROUNDUP(s->mmio_size);
     s->common_off = virtio_pci_common_pa() - s->mmio_pa;
     s->notify_mult = virtio_pci_notify_mult();
@@ -344,6 +345,7 @@ fill:
   info.irq = s->irq;
   info.common_off = s->common_off;
   info.notify_mult = s->notify_mult;
+  info.device_off = s->device_off;
   for(int i = 0; i < s->dma_pages; i++)
     info.dma_pa[i] = s->dma_pa[i];
   release(&s->lock);
