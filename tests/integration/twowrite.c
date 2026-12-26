@@ -24,7 +24,8 @@ main(int argc, char **argv)
   check(argc == 2);
   int shared = strcmp(argv[1], "shared") == 0;
   int reopen = strcmp(argv[1], "reopen") == 0;
-  check(shared || reopen || strcmp(argv[1], "separate") == 0);
+  int drain = strcmp(argv[1], "drain") == 0;
+  check(shared || reopen || drain || strcmp(argv[1], "separate") == 0);
   if(reopen){
     data[0] = "CCCC";
     data[1] = "DDD";
@@ -52,8 +53,20 @@ main(int argc, char **argv)
       exit(write(fd[i], data[i], strlen(data[i])));
     }
   }
+  // Only the parent holds the unlinked file. Its last close must commit
+  // a different inode and bitmap before the pair's ACK can proceed.
+  int retired = -1;
+  if(drain){
+    struct stat old;
+    retired = open("retired", O_CREATE | O_WRONLY);
+    check(retired >= 0 && write(retired, initial, 12) == 12 &&
+          fstat(retired, &old) == 0 && unlink("retired") == 0);
+    printf("retired inode %d\n", old.ino);
+  }
   printf("pair start %d %d %d %d\n", pid[0], st[0].ino, pid[1], st[1].ino);
   check(write(gate[1], "gg", 2) == 2);
+  if(drain)
+    check(close(retired) == 0);
   for(int i = 0; i < 2; i++){
     int status;
     int child = wait(&status);

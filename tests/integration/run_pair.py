@@ -99,10 +99,47 @@ pair_event""")
         patch("ipc.c", "m->op != SVC_FILE_ACK)", f"m->op != SVC_FILE_ACK && m->op != {ACK_PAIR})")
         patch("ipc.c", "(reply && m->op == SVC_FILE_ACK)",
               f"(reply && m->op == SVC_FILE_ACK) || m->op == {ACK_PAIR}")
-        # Also intercept full-block writes of the receipt block. The fault is
-        # armed at the joint ACK receive, after the journal is already clean.
+        # Arm the block-service fault only after receiving the joint ACK.
         patch("ipc.c", "  int sector = 0;", f"""  int sector = m->op == SVC_BLOCK_WRITE &&
                (reply || m->args[0] == ROOTDEV) && m->args[1] == 1 && m->args[2] == {2 if fold_ack else 1};""")
+    if fold_ack:
+        # Pause a genuine last close until the pair is installed. No sleep
+        # duration or third writer contending for the root I/O gate is needed.
+        patch("sysfile.c", "  myproc()->ofile[fd] = 0;\n  fileclose(f);", """
+  extern void drain_wait(int);
+  int orphan = f->type == FD_INODE && !f->ip->nlink &&
+               strncmp(myproc()->name, "twowrite", 16) == 0;
+  myproc()->ofile[fd] = 0;
+  if(orphan)
+    drain_wait(0);
+  fileclose(f);
+  if(orphan)
+    drain_wait(2);""")
+        patch("ipc.c", "    if(cmd[0] != 'g')", """    if(cmd[0] == 'i'){
+      extern void drain_wait(int);
+      drain_wait(1);
+      return;
+    }
+    if(cmd[0] != 'g')""")
+        patch("log.c", "static void\nbatch_cut", """static int draining;
+void
+drain_wait(int phase)
+{
+  acquire(&log.lock);
+  if(phase){
+    draining = phase;
+    wakeup(&draining);
+  }
+  while(phase < 2 && draining == phase)
+    sleep(&draining, &log.lock);
+  release(&log.lock);
+}
+
+static void
+batch_cut""")
+        patch("log.c", "  if(log.lh.n != 3 || log.lh.block[1] != 1)", """  if(draining == 1 && stage[0] == 's')
+    stage = "reuse";
+  else if(log.lh.n != 3 || log.lh.block[1] != 1)""")
     if placement:
         patch("fswrite.c", "    msg.args[3] = request->partner;", r"""    extern int bad_target;
     uint first = target, second = target >> 32;
@@ -131,7 +168,9 @@ def run(arch, work, case, cut, joint_ack=False, fold_ack=False):
         phases = ["before", "declined", "ack", "second"]
     elif joint_ack and cut != "before":
         phases[-2:] = ["confirm", "confirmed"]
-    sock = work / "stats.sock" if cut == "ok" else None
+    if cut == "interleave":
+        phases.insert(-1, "reuse")
+    sock = work / "stats.sock" if cut in ("ok", "interleave") else None
     with ExitStack() as stack:
         g = stack.enter_context(Guest(arch, work / "src/kernel/kernel", disk, case / "run.log",
                                       cpus=3, qmp=sock))
@@ -145,20 +184,22 @@ def run(arch, work, case, cut, joint_ack=False, fold_ack=False):
             request(stream, "qmp_capabilities")
             stats = {}
         pos = len(g.output)
-        send(g, "twowrite separate")
+        send(g, "twowrite drain" if cut == "interleave" else "twowrite separate")
         for phase in phases:
             if cut == "before" and phase in ("staged", "published", "installed", "commit"):
                 continue
-            power = phase in ("staged", "published", "installed")
+            power = phase in ("staged", "published", "installed", "reuse")
             marker = "batch " + phase if power else "pair parked"
             g.wait_for((marker + "\n").encode(), pos)
             pos = len(g.output)
             if sock:
                 stats[phase] = counters(stream)
-                if fold_ack and phase in ("confirm", "confirmed"):
+                if fold_ack and phase in ("confirm", "reuse", "confirmed"):
                     copy_disk(disk, case / (phase + ".img"))
             prefix = {"before": "", "commit": "ack1-", "ack": "ack2-", "confirm": "joint-"}.get(phase)
-            if cut in bad and phase == "before":
+            if cut == "interleave" and phase == "confirm":
+                send(g, "i")
+            elif cut in bad and phase == "before":
                 copy_disk(disk, case / "seed.img")
                 send(g, bad[cut])
             elif prefix is not None and cut in (prefix+"kick", prefix+"reply"):
@@ -218,18 +259,25 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             inspect(reboot(arch, normal, path, case, cold, data), expected)
 
     disk = case / "disk.img"
-    if cut == "ok":
+    if cut in ("ok", "interleave"):
         stats = json.loads((case / "io.json").read_text())
         before = stats.pop("before")
         ack_bytes = 512 if sector_ack else 1024
         expected = [(3 if legacy else 1, 3072), (1, 1024), (3, 3072),
                     (1, 1024), (1, ack_bytes), (1, ack_bytes)]
         if joint_ack:
-            require(list(stats) == ["staged", "published", "installed", "commit", "confirm", "confirmed"], stats)
+            phases = ["staged", "published", "installed", "commit", "confirm", "confirmed"]
+            if cut == "interleave":
+                phases.insert(-1, "reuse")
+            require(list(stats) == phases, stats)
             expected[-2] = (0, 0)
         if fold_ack:
             expected[3] = (0, 0)
             expected[-1] = (1, 2048)
+        if cut == "interleave":
+            # Drain before two fresh redo writes. Publish, install two blocks,
+            # clear the second log, then issue a standalone receipt write.
+            expected[-1:] = [(3, 3072), (5, 5120)]
         for (phase, after), (ops, size) in zip(stats.items(), expected, strict=True):
             delta = tuple(after[k]-before[k] for k in ("wr_operations", "wr_bytes"))
             require(delta == (ops, size), (phase, delta))
@@ -281,7 +329,10 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         start = re.search(rf"^pair rx \d+ \d+ {ACK_PAIR} ", active, re.M)
         require(start, case)
         fault = cut.split("-", 1)[1] if cut.startswith("joint-") else None
-        check_block(active[start.start():], "sector", "1", fault)
+        if cut == "interleave":
+            require("sector rx" not in active[start.start():], case)
+        else:
+            check_block(active[start.start():], "sector", "1", fault)
 
     if cut in ("staged", "published", "installed"):
         blocks, payloads = journal_header(disk)
@@ -345,6 +396,35 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         inspect(case / "cut.img", snapshot[cut], "cut", fold_ack and cut in ("commit", "confirm"))
     inspect(disk, empty if rejected else slots(2, 2), "final")
 
+    if cut == "interleave":
+        before, staged, after = (case / (k + ".img") for k in ("confirm", "reuse", "confirmed"))
+        retired, = map(int, re.findall(r"^retired inode (\d+)$", log, re.M))
+        require(retired not in inos, retired)
+        inspect(before, slots(1, 1), pending=True)
+        inspect(staged, slots(1, 1), "reuse")
+        inspect(after, slots(2, 2))
+        itable, bmap = struct.unpack_from("<II", superblock(before), 24)
+        def inode_and_bits(path):
+            with path.open("rb") as f:
+                f.seek(itable * 1024 + retired * 64)
+                inode = f.read(64)
+                f.seek(bmap * 1024)
+                return inode, f.read(1024)
+        old, bits = inode_and_bits(before)
+        block, = struct.unpack_from("<I", old, 12)
+        require(struct.unpack_from("<h", old)[0] == 2 and not any(old[6:8]) and
+                bmap < block < 2000 and bits[block//8] & (1 << (block%8)), before)
+        require(inode_and_bits(staged) == (old, bits), staged)
+        expected = bytearray(bits)
+        expected[block//8] ^= 1 << (block%8)
+        blocks, payloads = journal_header(staged)
+        require(not blocks and payloads[0] == expected and
+                payloads[1][retired%16*64:retired%16*64+2] == b"\0\0", staged)
+        for path in (case/"reuse-reboot.img", after, disk, case/"final-reboot.img"):
+            freed, bitmap = inode_and_bits(path)
+            require(not any(freed[:2]) and not any(freed[8:]) and bitmap == expected, path)
+        print(arch, "previous log cleared before reuse, orphan reclaimed PASS")
+
     if fold_ack and cut == "ok":
         # The only differing sectors are the two receipt states and log count.
         # Reconstruct both possible partial completions from the actual writes.
@@ -398,7 +478,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         print(arch, "reuse-" + cut, "PASS", flush=True)
 
 
-def scenarios(legacy, sector_ack, placement, joint_ack=False):
+def scenarios(legacy, sector_ack, placement, joint_ack=False, fold_ack=False):
     cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
     if joint_ack:
         cuts[-2:] = ["confirm", "confirmed", "joint-kick", "joint-reply"]
@@ -408,6 +488,8 @@ def scenarios(legacy, sector_ack, placement, joint_ack=False):
         cuts += ["ack1-kick", "ack1-reply", "ack2-kick", "ack2-reply"]
     if placement:
         cuts += ["bad-first", "bad-second"]
+    if fold_ack:
+        cuts += ["interleave"]
     return cuts
 
 
@@ -435,7 +517,7 @@ def main():
         work = Path(tmp)
         build(args.arch, sha, out, work, lambda k: probe(k, args.placement, args.joint_ack, args.fold_ack),
               args.sector_ack, args.joint_ack, args.fold_ack)
-        for cut in scenarios(args.legacy_redo, args.sector_ack, args.placement, args.joint_ack):
+        for cut in scenarios(args.legacy_redo, args.sector_ack, args.placement, args.joint_ack, args.fold_ack):
             case = out / cut
             run(args.arch, work, case, cut, args.joint_ack, args.fold_ack)
             verify(args.arch, work, case, cut, args.legacy_redo, args.sector_ack, args.placement,
