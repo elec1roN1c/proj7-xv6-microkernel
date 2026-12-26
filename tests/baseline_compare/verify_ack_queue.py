@@ -7,11 +7,13 @@ import lzma
 from pathlib import Path
 import re
 from statistics import median
+import struct
 import sys
 
 from ack_queue import (BASE, START, JOINT, FOLD, variants, audit, queue_stats,
                        require, schedule, ticks)
 from verify_run import console
+from stream_write.audit import root_file
 
 TREES = {
     BASE: "498f055a0df25ac3ea2519a756dc1027fa6b8629",
@@ -34,6 +36,13 @@ def check_build(root, arch, pin, tree, plans):
     with lzma.open(root / "seed.img.xz", "rb") as f:
         require(hashlib.file_digest(f, "sha256").hexdigest() == orig["hashes"]["image"] == meta["seed"]
                 and f.tell() == meta["disk_bytes"], "seed image")
+    with lzma.open(root / "seed.img.xz", "rb") as f:
+        disk = f.read(2000*1024)
+    require(hashlib.sha256(root_file(disk, "pairbench")[1]).hexdigest() == orig["hashes"]["binary"]
+            and disk[1088:1152] == bytes(64), "seed application or receipts")
+    blank = b"".join(bytes([i])*1024 for i in range(1, 65))
+    for i, name in enumerate(("wb-a", "wb-b"), 16):
+        require(root_file(disk, name)[:2] == (i, blank), name)
     require(console(root / "seed.log", arch, "buaa").endswith("$ pairbench seed\nseeded\n$ "), root)
     for name, (_, flags, path) in plans.items():
         for stage in ("speed", "latency", "queue"):
@@ -56,7 +65,12 @@ def check_build(root, arch, pin, tree, plans):
             require(orig["hashes"][path] == meta["speed"][name], name)
         require(meta["speed"][name] != meta["latency"][name] and
                 (name == "buaa" or meta["queue"][name] != meta["latency"][name]), name)
-    return meta["cpus"], meta["qemu"]
+    runner = (root / "runner.log").read_text()
+    require(f"pin {pin} source {tree}\n" in runner and "filesystem ext2/ext3" in runner, root)
+    revision, = re.findall(r"^runner ([a-f0-9]{40})$", runner, re.M)
+    scripts = re.findall(r"^([a-f0-9]{64})  (tests/\S+)$", runner, re.M)
+    require(len({path for _, path in scripts}) == len(scripts) == 6, "runner scripts")
+    return meta["cpus"], meta["qemu"], revision, scripts
 
 
 def collect(root, arch, plans):
@@ -71,8 +85,8 @@ def collect(root, arch, plans):
     entries = defaultdict(list)
     transcripts = []
     names = list(plans)
-    raw = (root / "raw.jsonl").read_text().splitlines()
-    for key, line in zip(schedule(names), raw, strict=True):
+    lines = (root / "raw.jsonl").read_text().splitlines()
+    for key, line in zip(schedule(names), lines, strict=True):
         row = json.loads(line)
         phase, number, clients, name = key
         log = root / f"{phase}-{number}-{clients}-{name}.log"
@@ -88,6 +102,11 @@ def collect(root, arch, plans):
         transcripts.append(f"{log.name} write 4 {clients} {row['host_ns']//1000} "
                            f"{row['rd_operations']} {row['wr_operations']}")
         row["pairs"] = audit(row, log)
+        for field in ("receipt", "second"):
+            raw = bytes.fromhex(row[field])
+            if any(raw):
+                key, inode = struct.unpack_from("<II", raw, 12)
+                require(1 <= key <= clients and 16 <= inode < 16 + clients, log)
         if phase == "speed":
             row["rate"] = 256e9 / row["host_ns"]
         else:
@@ -99,7 +118,7 @@ def collect(root, arch, plans):
                 row["file_calls"] = q["writes"] + q["status"] + q["confirms"]
         entries[clients, name, phase].append(row)
     require(transcripts == re.findall(r"^\S+\.log write 4 .+$", output, re.M), "runner sequence")
-    print(arch, len(raw), "checked batches and reboots,", len(timeouts), "pre-shell retries")
+    print(arch, len(lines), "checked batches and reboots,", len(timeouts), "pre-shell retries")
     return entries
 
 
