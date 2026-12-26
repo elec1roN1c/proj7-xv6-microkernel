@@ -80,14 +80,16 @@ trace = [line.split() for line in before.splitlines()]
 probe = [row for row in trace if (row[:2] == ["route", "blk"] and row[5:6] == ["3"]) or
          (row[:2] == ["route", "fs"] and row[4:5] == ["13"])]
 table = [fat]
-if probe:
-    require(len(probe) == 3 and probe == trace[-3:], "incomplete or repeated FAT32 probe")
-    lookup, request, boot, sector = trace[-4:]
+tracked = image.data[3:11] == b"P7XV6O01"
+if probe or tracked:
+    blocks = [0, 15, fat] if tracked else [0, fat]
+    count = 1 + len(blocks)
+    require(len(probe) == count and probe == trace[-count:], "incomplete or repeated FAT32 probe")
+    lookup, request = trace[-count-1:-count+1]
     kind = str(int.from_bytes(b"fat32", "little"))
     require(lookup[:3] == ["route", "fs", fs] and lookup[4:5] == ["8"] and
             request == ["route", "fs", fs, lookup[3], "13", "3", kind, "0"] and
-            boot == ["route", "blk", fs, blk, "1", "3", "0", "1"] and
-            sector == ["route", "blk", fs, blk, "1", "3", str(fat), "1"],
+            probe[1:] == [["route", "blk", fs, blk, "1", "3", str(b), "1"] for b in blocks],
             "wrong FAT32 mount fetches")
     table = []
 check_phase("cross", cross, first, [(509, 3, []), (512, 512, [*table, spans[1][0]]),

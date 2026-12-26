@@ -249,7 +249,7 @@ $U/_forktest: $U/forktest.o $(ULIB)
 mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
 	gcc -I. -o mkfs/mkfs mkfs/mkfs.c
 
-mkfs/mkfat32: mkfs/mkfat32.c $K/param.h
+mkfs/mkfat32: mkfs/mkfat32.c $K/param.h $K/fatorphan.h
 	gcc -Wall -Werror -O -o mkfs/mkfat32 mkfs/mkfat32.c
 
 # Prevent deletion of intermediate files, e.g. cat.o, after first build, so
