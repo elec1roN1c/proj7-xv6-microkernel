@@ -31,13 +31,13 @@ def build(arch, out, rev, work):
                        input=subprocess.check_output(["git", "archive", commit, "src"]))
         src = dest / "src"
         shutil.copyfile(HERE / "cost.c", src / "user/orphan.c")
-        cmd = ["make", "-j4", "-f", "Makefile", "-f", HERE.parent / "ext2_lookup/test.mk",
-               "ARCH="+arch, "UPROGS=user/_init user/_sh user/_orphan", "kernel/kernel-depth"]
-        if label == "before":
-            cmd.append("fs.img")
-            disk = src / "fs.img"
+        cmd = ["make", "-j4", "ARCH="+arch, "UPROGS=user/_init user/_sh user/_orphan"]
         with (out / (label+".build.log")).open("wb") as log:
-            subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+            subprocess.run(cmd + ["-f", "Makefile", "-f", HERE.parent / "ext2_lookup/test.mk",
+                                  "kernel/kernel-depth"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+            if label == "before":
+                subprocess.run(cmd + ["fs.img"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
+                disk = src / "fs.img"
         kernels[label] = src / "kernel/kernel-depth"
     ordinary(arch, kernels["before"], disk, out, "seed")
     kernels["legacy"] = kernels["after"]
