@@ -20,7 +20,8 @@ STAGES = (("irq", "2f35705a05ab12e5d2aeeffa84e55cddb57cca50"),
           ("volume", "229610e71910ffbc9afa3ad543cf4b95f38b4fc2"),
           ("compact", "ab443e78f17572585e65e485bc237f0fa233c876"),
           ("geometry", "f38e7a30bad5d0681e4477ad3fe373318f2774b1"),
-          ("orphan", "743c41b39b71d84987641859c6f416f18c8400c5"))
+          ("orphan", "743c41b39b71d84987641859c6f416f18c8400c5"),
+          ("placement", "5795bdfdc6c0e1e5f87145f52e3d8780ea09ada9"))
 SERVICES = ("svcblock", "svcconsole", "svcfs", "svcprobe", "svcsuper")
 TESTS = ("blkfault", "blkinflight", "blkprobe", "consoletest", "ipctest", "proxytest",
          "svcfiledemo", "svctest", "svcprobe")
@@ -113,7 +114,7 @@ def audit(out):
                         raise ValueError((folder, role, "layout"))
                     if name == "previous":
                         prior[role] = mapping
-                    elif ((name in ("readcache", "volume", "compact", "orphan") and role == "svcfs") or
+                    elif ((name in ("readcache", "volume", "compact", "orphan", "placement") and role == "svcfs") or
                           (name == "geometry" and role == "svcblock")):
                         if mapping == prior[role]:
                             raise ValueError((arch, role, "unchanged service"))

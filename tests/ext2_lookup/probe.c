@@ -12,6 +12,7 @@
 #include "kernel/syscall.h"
 #include "kernel/ipc.h"
 #include "kernel/svc.h"
+#include "kernel/svcproxy.h"
 
 extern struct inode *__real_vfs_lookup(struct inode *, char *);
 extern uint64 __real_sys_ipc_reply(void);
@@ -33,10 +34,21 @@ __wrap_sys_ipc_data(void)
   return __real_sys_ipc_data();
 }
 
+// Only the serial walk guest may recheck its final link name, and only
+// after svcfs has returned the slot following "." and ".." in its cwd.
+static int link_owner;
+
 struct inode *
 __wrap_vfs_lookup(struct inode *dp, char *name)
 {
-  int call = myproc()->trapframe->a7;
+  struct proc *p = myproc();
+  int call = p->trapframe->a7;
+  if(call == SYS_link && dp == p->cwd && !namecmp(name, "b") &&
+     link_owner == p->pid && holdingsleep(&dp->lock)){
+    link_owner = 0;
+    printf("walk recheck %d\n", p->pid);
+    return __real_vfs_lookup(dp, name);
+  }
   if((call == SYS_open || call == SYS_exec || call == SYS_chdir ||
       call == SYS_mount || call == SYS_umount || call == SYS_link) &&
      namecmp(name, ".") && namecmp(name, "..")){
@@ -55,6 +67,22 @@ int
 __wrap_kipc_call(int pid, struct ipc_msg *msg)
 {
   struct proc *p = myproc();
+  if(msg->op == SVC_FS_LINK_SLOT && p->trapframe->a7 == SYS_link &&
+     !strncmp(p->name, "lookup", sizeof(p->name))){
+    uint64 stamp = msg->args[1];
+    char *name = (char *)msg->args + SVC_FS_NAME_OFFSET;
+    if(msg->args[0] != p->cwd->inum || (ushort)msg->args[2] != ROOTDEV ||
+       namecmp(name, "b") || (uint)stamp != 2 * sizeof(struct dirent))
+      panic("walk link request");
+    int rc = __real_kipc_call(pid, msg);
+    if(!rc && msg->sender == pid && msg->op == SVC_FS_LINK_SLOT &&
+       msg->args[0] == p->cwd->inum && msg->args[1] == stamp &&
+       msg->args[2] == ROOTDEV && msg->args[3] == (SVC_FS_HAS_SLOT | (stamp << 32))){
+      link_owner = p->pid;
+      printf("walk slot %d %d %u\n", p->pid, pid, SVC_FS_SLOT_OFFSET(msg->args[3]));
+    }
+    return rc;
+  }
   if(msg->op < 6 || msg->op > 8 || strncmp(p->name, "lookup", sizeof(p->name)))
     return __real_kipc_call(pid, msg);
   int call = p->trapframe->a7, mode = -1, op = msg->op;

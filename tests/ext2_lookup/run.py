@@ -43,6 +43,13 @@ def audit_walk(lines):
     app, service = replies[0][3:]
     if min(app, service) <= 0 or app == service:
         raise ValueError("invalid path actors")
+    # The final hard-link name is a mutation, after the four ordinary
+    # components. Require the service's slot before one locked recheck.
+    trace = [line for line in lines if line.startswith("walk ")]
+    pos = len(expected) - 3
+    if (len(trace) != len(expected) + 3 or trace[-1] != "walk PASS" or
+            trace[pos:pos+2] != [f"walk slot {app} {service} 32", f"walk recheck {app}"]):
+        raise ValueError("wrong hard-link proposal or duplicate-name check")
     print(f"walk PASS: {len(replies)} replies, PID {app} -> {service}", flush=True)
 
 
