@@ -17,6 +17,7 @@ from baseline_compare.run import counters, request
 from service.audit_root_write import MAGIC, check_disk, require
 
 ACK_PAIR = 0x460f
+FALLBACK = {"bad-offset": "p", "unread": "u"}
 
 
 def probe(kernel, placement=False, joint_ack=False, fold_ack=False):
@@ -96,6 +97,28 @@ pair_event""")
     }
     if(cmd[0] != 'g')""")
     if joint_ack:
+        # Either the peer metadata is wrong, or delivery never recorded a
+        # successful attachment read. Neither may produce a joint ACK.
+        patch("ipc.c", "    if(cmd[0] != 'g')", """    if(cmd[0] == 'p' || cmd[0] == 'u'){
+      bad_target = cmd[0];
+      return;
+    }
+    if(cmd[0] != 'g')""")
+        patch("fswrite.c", "      payload = &both;", """      extern int bad_target;
+      if(bad_target == 'p')
+        both.offset++;
+      payload = &both;""")
+        patch("fswrite.c", "  if(msg.op == SVC_FILE_ACK_PAIR){", r"""  if(msg.op == SVC_FILE_ACK_PAIR){
+    extern int bad_target;
+    if(bad_target)
+      printf("joint attempted %d\n", bad_target);""")
+        patch("ipc.c", "    if(result == 0)\n      e->transferred = 1;",
+              """    if(result == 0 && !(bad_target == 'u' && e->msg.op == SVC_FILE_ACK_PAIR))
+      e->transferred = 1;""")
+        patch("ipc.c", "  int redo = m->op", r"""  if(reply && m->op == IPC_OP_ERROR &&
+     (bad_target == 'p' || bad_target == 'u') && myproc()->pid == svc_lookup(SVC_FS))
+    printf("pair rejected %lu\n", m->token);
+  int redo = m->op""")
         patch("ipc.c", "m->op != SVC_FILE_ACK)", f"m->op != SVC_FILE_ACK && m->op != {ACK_PAIR})")
         patch("ipc.c", "(reply && m->op == SVC_FILE_ACK)",
               f"(reply && m->op == SVC_FILE_ACK) || m->op == {ACK_PAIR}")
@@ -170,7 +193,9 @@ def run(arch, work, case, cut, joint_ack=False, fold_ack=False):
         phases[-2:] = ["confirm", "confirmed"]
     if cut == "interleave":
         phases.insert(-1, "reuse")
-    sock = work / "stats.sock" if cut in ("ok", "interleave") else None
+    if cut in FALLBACK:
+        phases[-1:] = ["ack", "second"]
+    sock = work / "stats.sock" if cut in ("ok", "interleave") or cut in FALLBACK else None
     with ExitStack() as stack:
         g = stack.enter_context(Guest(arch, work / "src/kernel/kernel", disk, case / "run.log",
                                       cpus=3, qmp=sock))
@@ -194,11 +219,14 @@ def run(arch, work, case, cut, joint_ack=False, fold_ack=False):
             pos = len(g.output)
             if sock:
                 stats[phase] = counters(stream)
-                if fold_ack and phase in ("confirm", "reuse", "confirmed"):
+                if ((fold_ack and phase in ("confirm", "reuse", "confirmed")) or
+                        (cut in FALLBACK and phase in ("confirm", "ack"))):
                     copy_disk(disk, case / (phase + ".img"))
             prefix = {"before": "", "commit": "ack1-", "ack": "ack2-", "confirm": "joint-"}.get(phase)
             if cut == "interleave" and phase == "confirm":
                 send(g, "i")
+            elif cut in FALLBACK and phase == "commit":
+                send(g, FALLBACK[cut])
             elif cut in bad and phase == "before":
                 copy_disk(disk, case / "seed.img")
                 send(g, bad[cut])
@@ -259,7 +287,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             inspect(reboot(arch, normal, path, case, cold, data), expected)
 
     disk = case / "disk.img"
-    if cut in ("ok", "interleave"):
+    if cut in ("ok", "interleave") or cut in FALLBACK:
         stats = json.loads((case / "io.json").read_text())
         before = stats.pop("before")
         ack_bytes = 512 if sector_ack else 1024
@@ -269,11 +297,17 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             phases = ["staged", "published", "installed", "commit", "confirm", "confirmed"]
             if cut == "interleave":
                 phases.insert(-1, "reuse")
+            if cut in FALLBACK:
+                phases[-1:] = ["ack", "second"]
             require(list(stats) == phases, stats)
             expected[-2] = (0, 0)
         if fold_ack:
             expected[3] = (0, 0)
             expected[-1] = (1, 2048)
+        if cut in FALLBACK:
+            expected.append((1, ack_bytes))
+            inspect(case / "confirm.img", slots(1, 1), "pending", fold_ack)
+            inspect(case / "ack.img", slots(2, 1), "fallback")
         if cut == "interleave":
             # Drain before two fresh redo writes. Publish, install two blocks,
             # clear the second log, then issue a standalone receipt write.
@@ -325,7 +359,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
             trace, = re.findall(rf"^pair rx \d+ \d+ {ACK} {rid} .*?\n(.*?)^pair tx \d+ \d+ {ACK} {rid} ",
                                 log, re.M | re.S)
             check_block(trace, "sector", "1", fault if target == f"ack{j}" else None)
-    if joint_ack and not rejected and cut not in ("staged", "published", "installed"):
+    if joint_ack and not rejected and cut not in FALLBACK and cut not in ("staged", "published", "installed"):
         start = re.search(rf"^pair rx \d+ \d+ {ACK_PAIR} ", active, re.M)
         require(start, case)
         fault = cut.split("-", 1)[1] if cut.startswith("joint-") else None
@@ -353,7 +387,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
     require("FAIL" not in log and log.endswith("pair offsets PASS\n$ "), case)
     results = "-1 -1" if rejected else "4 3"
     require(re.findall(r"^pair result (.*)$", log, re.M) == [results], case)
-    lines = [s for s in log.splitlines() if s.startswith(("pair rx ", "pair tx ", "pair exit "))]
+    lines = [s for s in log.splitlines() if s.startswith(("pair rx ", "pair tx ", "pair exit ", "pair rejected "))]
     fs = int(lines[0].split()[2])
     tokens = set()
 
@@ -365,6 +399,9 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         tokens.add(token)
         fields = f"{fs} {pids[order[j]]} {op} {ids[j]} 0 {sizes[j]}"
         require(lines.pop(0) == f"pair rx {fields} {arg} {token}", fields)
+        if op == ACK_PAIR and cut in FALLBACK:
+            require(lines.pop(0) == f"pair rejected {token}", case)
+            return
         if not (stop and cut in ("before", "confirm")):
             require(lines.pop(0) == f"pair tx {fields} {result} {token}", fields)
         if stop:
@@ -380,6 +417,12 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
         if cut in ("confirm", "confirmed"):
             rpc(0, ACK_PAIR, ids[1], sizes[0], True)
         rpc(0, ACK_PAIR, ids[1], sizes[0])
+        if cut in FALLBACK:
+            attempts = re.findall(r"^joint attempted (\d+)$", active, re.M)
+            require(attempts == ([str(ord("u"))] if cut == "unread" else []), attempts)
+            rpc(0, ACK, sizes[0], sizes[0])
+            rpc(1, STATUS, 0, sizes[1])
+            rpc(1, ACK, sizes[1], sizes[1])
     else:
         for j, phase in enumerate(("ack", "second")):
             result = -2 if rejected else sizes[j]
@@ -481,6 +524,7 @@ def scenarios(legacy, sector_ack, placement, joint_ack=False, fold_ack=False):
     cuts = ["ok", "before", "staged", "published", "installed", "commit", "ack", "second"]
     if joint_ack:
         cuts[-2:] = ["confirm", "confirmed", "joint-kick", "joint-reply"]
+        cuts.extend(FALLBACK)
     if not legacy:
         cuts += ["kick", "reply"]
     if sector_ack and not joint_ack:
