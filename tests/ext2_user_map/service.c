@@ -166,15 +166,16 @@ empty(uint dev, uint ino, uint size, int answer)
 }
 
 static void
-candidate(uint dev, uint expected)
+candidate(uint dev, uint type, uint expected, uint64 blocks)
 {
   uint parent = dev == ROOTDEV ? 1 : dev == EXT2DEV ? 10 : 2;
   sent = (struct ipc_msg){IPC_TOKEN_KERNEL | 23, 37, 12,
-                          {parent, 1UL << 32, dev | ('z' << 16)}};
+                          {parent, 1UL << 32 | type, dev | ('z' << 16)}};
   transfers = reads = 0;
   if(setjmp(done) == 0)
     service_main();
   assert(reads && !transfers && reply.op == 12 && reply.token == sent.token);
+  assert(svc_dir_unpack(reply.args) == blocks);
   assert(reply.args[0] == parent && reply.args[1] == sent.args[1] && reply.args[2] == dev);
   assert(reply.args[3] == (expected ? (1UL << 63) | expected : 0));
 }
@@ -256,13 +257,18 @@ allocation_checks(uchar *di)
   put32(disk[2] + 4, 4);
   memset(disk[4], 0xff, 2);
   put32(di, 0x41ed);
-  candidate(EXT2DEV, 0);
+  memset(disk[3], 0xff, 8);
+  disk[3][7] = 0xbf; // just block 63, needed by the empty parent
+  candidate(EXT2DEV, T_FILE, 0, 0);
   disk[4][1] = 0x7f;
-  candidate(EXT2DEV, 16);
+  candidate(EXT2DEV, T_FILE, 16, 63);
   disk[4][0] = 0;
-  candidate(EXT2DEV, 16); // skip reserved inodes
+  candidate(EXT2DEV, T_FILE, 16, 63); // skip reserved inodes
+  candidate(EXT2DEV, T_DIR, 0, 0); // no child block
+  disk[3][7] = 0x9f;
+  candidate(EXT2DEV, T_DIR, 16, (63UL << 16) | 62);
   fail_block = 4;
-  candidate(EXT2DEV, 0);
+  candidate(EXT2DEV, T_FILE, 0, 0);
   put32(di, 0x81a4);
   fail_block = 0;
   memset(disk[3], 0xff, 8);
@@ -314,12 +320,12 @@ root_directory_checks(void)
   put32(disk[20], 21);
   disk[21][0] = 15;
   memmove(disk[21] + 2, "abcdefghijklmn", 14);
-  candidate(ROOTDEV, 2);
+  candidate(ROOTDEV, T_FILE, 2, 0);
   for(int i = 2; i < 31; i++)
     put32(disk[3 + i/IPB] + (i%IPB) * sizeof(struct dinode), T_FILE);
-  candidate(ROOTDEV, 31);
+  candidate(ROOTDEV, T_FILE, 31, 0);
   put32(disk[4] + 15 * sizeof(struct dinode), T_FILE);
-  candidate(ROOTDEV, 0);
+  candidate(ROOTDEV, T_FILE, 0, 0);
   // One free block suffices for a direct extent, two for a new index.
   uchar *file = disk[3] + 128;
   memset(disk[5], 0xff, 8);
@@ -452,7 +458,7 @@ fat32_checks(void)
   memmove(disk[6], "ghi", 3);
   fail_block = 64;
   disk[2][0] = 0;
-  candidate(FAT32DEV, 3);
+  candidate(FAT32DEV, T_FILE, 3, 0);
   struct ipc_msg m = {IPC_TOKEN_KERNEL | 3, 37, 5, {2, 509, 3, 3}};
   check(m, "abc");
   m.args[1] = 512;
