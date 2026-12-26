@@ -2,12 +2,11 @@
 import argparse
 from pathlib import Path
 import random
-import shutil
 import subprocess
 import tempfile
 
 from audit_cascade import audit
-from run import BSIZE, Guest, build, cold, require, snapshot
+from run import BSIZE, Guest, build, cold, copy_disk, require, snapshot
 
 PARKED = b"joint parked post-kick before completion\n"
 
@@ -35,7 +34,7 @@ def event(g, start, prefix):
 
 def exercise(arch, kernel, normal, fixture, out, work):
     disk, cut = work / "disk.img", work / "cut.img"
-    shutil.copyfile(fixture, disk)
+    copy_disk(fixture, disk)
     questions = random.sample(range(10000000, 100000000), 2)
     (out / "nonces.txt").write_text("\n".join(map(str, questions)) + "\n")
     with Guest(arch, kernel, disk, out / "run.log", cpus=3) as g:

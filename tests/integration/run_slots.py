@@ -12,7 +12,7 @@ import tempfile
 from run_two_writers import HERE, INITIAL, send
 from run_batch_probe import observe
 from baseline_compare.run import counters, request
-from journal.run import Guest, journal_header
+from journal.run import Guest, copy_disk, journal_header
 from service.audit_root_write import MAGIC, RECEIPT, read_block, require
 
 
@@ -53,7 +53,7 @@ def records(sb):
 def live(arch, work, case, first):
     case.mkdir()
     disk = case / "disk.img"
-    shutil.copyfile(work / "src/fs.img", disk)
+    copy_disk(work / "src/fs.img", disk)
     kernel = work / "src/kernel/kernel-journal-recovery"
     with Guest(arch, kernel, disk, case / "live.log", cpus=3) as g:
         g.wait_for(b"\n$ ")
@@ -152,7 +152,7 @@ def main():
             case = out / code
             case.mkdir()
             disk = case / "disk.img"
-            shutil.copyfile(work / "src/fs.img", disk)
+            copy_disk(work / "src/fs.img", disk)
             observe(arch, kernels / "kernel-journal-test", disk, case,
                     "ft" if code == "legacy" else code[0]+"a")
             if code == "legacy":

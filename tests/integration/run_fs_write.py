@@ -13,7 +13,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from journal.run import Guest
+from journal.run import Guest, copy_disk
 from fs_write_trace import ACK, STATUS, WRITE, check_read_isolation, check_restart, check_service_status, check_trace, one, parse, require
 
 
@@ -47,13 +47,13 @@ def run_with_snapshot(guest, disk, arch, normal, stage, probe_read=False, comman
         _, status = os.waitpid(guest.proc.pid, os.WUNTRACED)
         if not os.WIFSTOPPED(status):
             raise RuntimeError(f"QEMU exited at the snapshot; see {guest.serial}")
-        shutil.copyfile(disk, snapshot)
+        copy_disk(disk, snapshot)
     finally:
         guest.proc.send_signal(signal.SIGCONT)
     # Keep the original caller parked. A bad or hung recovery cannot obscure
     # whether this snapshot already recovers the bytes claimed by the service.
     replay_disk = disk.parent / "window-reboot.img"
-    shutil.copyfile(snapshot, replay_disk)
+    copy_disk(snapshot, replay_disk)
     with Guest(arch, normal, replay_disk, disk.parent / f"{stage}.log", cpus=3) as replay:
         replay.wait_for(b"\n$ ")
         raw = replay.shell(f"fswcheck {stage}")
@@ -70,7 +70,7 @@ def run_with_snapshot(guest, disk, arch, normal, stage, probe_read=False, comman
 def exercise(arch, kernel, normal, fixture, out, at_window=None, probe_read=False, before=False):
     out.mkdir()
     disk = out / "disk.img"
-    shutil.copyfile(fixture, disk)
+    copy_disk(fixture, disk)
     for stage, image in (("run", kernel), ("check", normal)):
         with Guest(arch, image, disk, out / f"{stage}.log", cpus=3) as guest:
             guest.wait_for(b"\n$ ")

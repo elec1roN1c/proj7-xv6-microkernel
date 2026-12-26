@@ -15,7 +15,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from journal.run import Guest
+from journal.run import Guest, copy_disk
 
 BSIZE = 1024
 RECEIPT = struct.Struct("<IIQIIIi")
@@ -70,7 +70,7 @@ def snapshot(guest, disk, destination):
     try:
         _, status = os.waitpid(guest.proc.pid, os.WUNTRACED)
         require(os.WIFSTOPPED(status), "QEMU did not park")
-        shutil.copyfile(disk, destination)
+        copy_disk(disk, destination)
     finally:
         guest.proc.send_signal(signal.SIGCONT)
 
@@ -83,7 +83,7 @@ def test_case(arch, kernel, normal, fixture, folder, target):
               "run": "joint parked post-kick before completion\n"}[mode]
     disk = folder / "disk.img"
     cut = folder / "cut.img"
-    shutil.copyfile(fixture, disk)
+    copy_disk(fixture, disk)
     with Guest(arch, kernel, disk, folder / "run.log", cpus=3) as guest:
         guest.wait_for(b"\n$ ")
         start = len(guest.output)
@@ -180,7 +180,7 @@ def test_case(arch, kernel, normal, fixture, folder, target):
                 "published journal omitted the file or receipt",
             )
         recovery = folder / "cut-reboot.img"
-        shutil.copyfile(cut, recovery)
+        copy_disk(cut, recovery)
         cold(arch, normal, recovery, folder / "cut-reboot.log", replay[0])
         clean, recovered, _ = disk_state(recovery, ino)
         require(not clean and recovered == replay, "journal replay disagrees with disk analysis")
@@ -209,7 +209,7 @@ def partial_redo(arch, normal, out, logstart, ino):
     require(len(dests) == 2 and dests[1] == 1 and replay[0] == b"NEXTDATA", dests)
     for keep in (0, 1):
         image = out / f"partial-{keep}.img"
-        shutil.copyfile(out / "log-data/cut.img", image)
+        copy_disk(out / "log-data/cut.img", image)
         with source.open("rb") as src, image.open("r+b") as dst:
             for i in (0, 1):
                 off = (logstart + 1 + i) * BSIZE

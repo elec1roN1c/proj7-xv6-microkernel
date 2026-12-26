@@ -10,7 +10,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from journal.run import Guest
+from journal.run import Guest, copy_disk
 from service.fat_snapshot import snapshot_fat
 from ext2_user_map.run import fixture
 
@@ -27,7 +27,7 @@ def mount(g, new):
 def exercise(arch, src, out, mode, traced=False):
     disk = out / f"{mode}.img"
     if mode in ("normal", "fault", "large", "layout"):
-        shutil.copyfile(src / "fs.img", disk)
+        copy_disk(src / "fs.img", disk)
     else:
         disk = out / ("fault.img" if mode == "cold" else mode.removesuffix("cold") + ".img")
     kernel = src / "kernel" / ("kernel-stream" if traced else "kernel")
@@ -77,7 +77,7 @@ def main():
         for mode in ("normal", "fault", "cold", "large", "largecold"):
             exercise(args.arch, src, out, mode, mode in ("fault", "large"))
         fixture(src)
-        shutil.copyfile(src / "ext2.img", out / "sparse.ext2")
+        copy_disk(src / "ext2.img", out / "sparse.ext2")
         with (src / "fs.img").open("r+b") as disk:
             disk.seek(2000*1024)
             disk.write((src / "ext2.img").read_bytes())

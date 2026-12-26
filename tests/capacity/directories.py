@@ -1,14 +1,13 @@
 """One free unit cannot pay for both a new entry and its parent extension."""
 import json
 from pathlib import Path
-import shutil
 import socket
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from baseline_compare.run import counters, request
 from capacity.run import command, populate
-from journal.run import Guest
+from journal.run import Guest, copy_disk
 from service.fat_snapshot import snapshot_fat
 from stream_write.run import mount
 
@@ -43,7 +42,7 @@ def exercise_dirs(arch, src, out):
         for stage in ("deny", "expand", "verify"):
             tag = f"{stage}{kind}"
             if stage != "verify":
-                shutil.copyfile(seed, disk)
+                copy_disk(seed, disk)
             sock = src / f"qmp-{tag}"
             with Guest(arch, kernel, disk, out/f"{tag}.log", cpus=3, qmp=sock) as g:
                 mount(g, False)

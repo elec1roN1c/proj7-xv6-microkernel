@@ -15,6 +15,12 @@ import time
 READ_FIXTURE = "cat b-data b-receipt"
 
 
+def copy_disk(source, target):
+    # A fresh three-volume image is mostly zeroes. Preserve offsets and
+    # independent writes without allocating every blank sector at every cut.
+    subprocess.run(["cp", "--sparse=always", "--reflink=never", "--", source, target], check=True)
+
+
 class Guest:
     def __init__(self, arch, kernel, image, serial, cpus=1, qmp=None):
         command = [f"qemu-system-{'riscv64' if arch == 'riscv' else 'loongarch64'}",
@@ -99,7 +105,7 @@ def run_case(arch, normal_kernel, test_kernel, source_image, out, mode):
     case = out / mode
     case.mkdir()
     image = case / "disk.img"
-    shutil.copyfile(source_image, image)
+    copy_disk(source_image, image)
     with Guest(arch, normal_kernel, image, case / "setup.log") as guest:
         guest.wait_for(b"\n$ ")
         guest.shell("echo head > b-data")
@@ -152,7 +158,7 @@ def run_service_recovery(arch, test_kernel, normal_kernel, image, out, mode, out
     case = out / mode
     case.mkdir()
     disk = case / "disk.img"
-    shutil.copyfile(image, disk)
+    copy_disk(image, disk)
     with Guest(arch, test_kernel, disk, case / "recovery.log", cpus=3) as guest:
         guest.wait_for(b"\n$ ")
         command = f"journalrecover run {mode}"

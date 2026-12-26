@@ -11,7 +11,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from journal.run import Guest
+from journal.run import Guest, copy_disk
 from service.audit_root_write import MAGIC, RECEIPT, check_disk, require
 
 WRITE, STATUS, ACK = 0x4602, 0x4603, 0x4604
@@ -50,7 +50,7 @@ def send(guest, cmd):
 def exercise(arch, work, case, mode, target, window):
     case.mkdir()
     disk = case / "disk.img"
-    shutil.copyfile(work / "src/fs.img", disk)
+    copy_disk(work / "src/fs.img", disk)
     kernel = work / "src/kernel/kernel" if target else work / "normal"
     with Guest(arch, kernel, disk, case / "run.log", cpus=3) as g:
         g.wait_for(b"\n$ ")
@@ -67,14 +67,14 @@ def exercise(arch, work, case, mode, target, window):
                     # and no other process is writing this directsync disk.
                     cut = i == target and phase == window
                     if cut or phase == "ack":
-                        shutil.copyfile(disk, case / f"{i}-{phase}.img")
+                        copy_disk(disk, case / f"{i}-{phase}.img")
                     send(g, "x" if cut else "g")
                     if cut and phase == "before":
                         break  # STATUS and negative ACK follow, no WRITE reply.
                 if i == target and window in ("before", "ack"):
                     g.wait_for(b"pair parked\n", cursor)
                     cursor = len(g.output)
-                    shutil.copyfile(disk, case / f"{i}-settled.img")
+                    copy_disk(disk, case / f"{i}-settled.img")
                     send(g, "g")
         g.wait_for(b"\n$ ", cursor)
     return (case / "run.log").read_text()
@@ -90,7 +90,7 @@ def reboot(arch, normal, image, case, name, expected):
         require(raw.startswith(f"qemu-system-{arch}64 ".encode()) and
                 raw.endswith(b"\n$ " + output), serial)
         return disk
-    shutil.copyfile(image, disk)
+    copy_disk(image, disk)
     with Guest(arch, normal, disk, serial, cpus=3) as g:
         g.wait_for(b"\n$ ")
         start = len(g.output)

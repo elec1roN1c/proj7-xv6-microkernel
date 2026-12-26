@@ -12,7 +12,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from journal.run import Guest
+from journal.run import Guest, copy_disk
 from service.audit_root_write import require
 from stream_write.audit import root_file
 
@@ -118,7 +118,7 @@ def run(arch, rev, out, cpus, control, page=False):
         if control:
             for mode, role in (("all", 3), ("before", 4), ("after", 4)):
                 image = Path(tmp) / "trial.img"
-                shutil.copyfile(disk, image)
+                copy_disk(disk, image)
                 with Guest(arch, fault, image, out / f"{mode}.log", cpus=cpus) as g:
                     g.wait_for(b"\n$ ")
                     g.proc.stdin.write(f"stall {mode}\n".encode())

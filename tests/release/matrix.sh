@@ -24,6 +24,9 @@ test "$(wc -w < "$out/list")" -eq 30
       *-*) bash tests/"${job%-*}"/run.sh "${job#*-}" > run.log 2>&1;;
       *) make "$job" >build.log 2>&1 && make run >run.log 2>&1 || exit 1;;
     esac
+    if test -f src/fs.img && command -v fallocate >/dev/null; then
+      fallocate --dig-holes src/fs.img
+    fi
     echo "$job PASS" >> ../passes
   ' < list
 )

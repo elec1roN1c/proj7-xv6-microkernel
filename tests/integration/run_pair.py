@@ -5,7 +5,6 @@ import json
 import socket
 from pathlib import Path
 import re
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -13,7 +12,7 @@ import tempfile
 from run_two_writers import (ACK, DATA, HERE, INITIAL, STATUS, WRITE, WINDOWS, audit,
                              build, exercise, reboot, request_id, send)
 from run_slots import records, superblock
-from journal.run import Guest, journal_header
+from journal.run import Guest, copy_disk, journal_header
 from baseline_compare.run import counters, request
 from service.audit_root_write import MAGIC, check_disk, require
 
@@ -115,7 +114,7 @@ pair_event""")
 def run(arch, work, case, cut):
     case.mkdir()
     disk = case / "disk.img"
-    shutil.copyfile(work / "src/fs.img", disk)
+    copy_disk(work / "src/fs.img", disk)
     phases = ["before", "staged", "published", "installed", "commit", "ack", "second"]
     bad = {"bad-first": "a", "bad-second": "b"}
     if cut in bad:
@@ -146,14 +145,14 @@ def run(arch, work, case, cut):
                 stats[phase] = counters(stream)
             prefix = {"before": "", "commit": "ack1-", "ack": "ack2-"}.get(phase)
             if cut in bad and phase == "before":
-                shutil.copyfile(disk, case / "seed.img")
+                copy_disk(disk, case / "seed.img")
                 send(g, bad[cut])
             elif prefix is not None and cut in (prefix+"kick", prefix+"reply"):
                 send(g, "k" if cut.endswith("kick") else "r")
             elif phase == cut:
                 if power:
                     return
-                shutil.copyfile(disk, case / "cut.img")
+                copy_disk(disk, case / "cut.img")
                 send(g, "x")
                 if phase in ("ack", "second"):
                     g.wait_for(b"pair parked\n", pos)
@@ -306,7 +305,7 @@ def verify(arch, work, case, cut, legacy=False, sector_ack=False, placement=Fals
     if cut in ("commit", "ack"):
         trial = case / "reuse.img"
         if normal:
-            shutil.copyfile(case / "cut.img", trial)
+            copy_disk(case / "cut.img", trial)
             with Guest(arch, normal, trial, case / "reuse.log", cpus=3) as g:
                 g.wait_for(b"\n$ ")
                 output = g.shell("twowrite reopen")

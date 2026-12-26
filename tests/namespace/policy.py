@@ -11,7 +11,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from journal.run import Guest
+from journal.run import Guest, copy_disk
 from service.fat_snapshot import snapshot_fat
 from stream_write.run import mount
 
@@ -86,7 +86,7 @@ def main():
                 service.write_text(variant(original, mode))
             subprocess.run(make + ["kernel/kernel-claim"], cwd=src, stdout=log,
                            stderr=subprocess.STDOUT, check=True)
-            shutil.copyfile(seed, disk)
+            copy_disk(seed, disk)
             objects = sorted((src / "kernel").rglob("*.o")) + sorted((src / "user").glob("_svc*.elf"))
             with (out / f"{mode}.sha256").open("w") as record:
                 for path in objects + [disk]:
