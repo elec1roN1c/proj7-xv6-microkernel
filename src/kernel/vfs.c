@@ -10,6 +10,8 @@
 #include "sleeplock.h"
 #include "file.h"
 #include "vfs.h"
+#include "ipc.h"
+#include "svc.h"
 
 static struct {
   struct spinlock lock;
@@ -60,7 +62,7 @@ static struct inode_ops xv6_inode_ops = {
 };
 
 static int
-xv6_mount(struct mount *mnt)
+xv6_mount(struct mount *mnt, const struct mount_plan *plan)
 {
   if(mnt == 0)
     return -1;
@@ -74,31 +76,31 @@ static struct fs_ops xv6_fs_ops = {
   .unmount = 0,
 };
 
-static enum fs_type
-vfs_parse_fstype(char *fstype)
+// MOUNTING is reserved but invisible here. Never hold a spinlock or an
+// inode lock across IPC. Only a lost endpoint can trigger a fresh probe.
+static int
+probe_volume(char *type, uint dev, struct mount_plan *plan)
 {
-  if(strncmp(fstype, "xv6", 4) == 0)
-    return FS_XV6;
-  if(strncmp(fstype, "ext2", 5) == 0)
-    return FS_EXT2;
-  if(strncmp(fstype, "fat32", 6) == 0)
-    return FS_FAT32;
-  return FS_NONE;
-}
-
-static struct fs_ops*
-vfs_fsops(enum fs_type fstype)
-{
-  switch(fstype){
-  case FS_XV6:
-    return &xv6_fs_ops;
-  case FS_EXT2:
-    return ext2_get_fs_ops();
-  case FS_FAT32:
-    return fat32_get_fs_ops();
-  default:
+  while(!killed(myproc())){
+    int pid = svc_wait_ready(SVC_FS);
+    if(pid < 0)
+      return -1;
+    struct ipc_msg m = { .op = SVC_FS_MOUNT, .args = {dev} };
+    strncpy((char *)&m.args[1], type, 16);
+    if(kipc_call(pid, &m) < 0){
+      if(svc_lookup(SVC_FS) != pid)
+        continue;
+      return -1;
+    }
+    if(m.sender != pid || m.op != SVC_FS_MOUNT || m.args[0] != dev)
+      return -1;
+    for(int i = 1; i <= 3; i++)
+      if(!m.args[i] || m.args[i] != (uint)m.args[i])
+        return -1;
+    *plan = (struct mount_plan){m.args[1], m.args[2], m.args[3]};
     return 0;
   }
+  return -1;
 }
 
 void
@@ -118,7 +120,7 @@ vfsinit(void)
   root->fsops = &xv6_fs_ops;
   root->fs_private = 0;
 
-  if(root->fsops->mount(root) < 0)
+  if(root->fsops->mount(root, 0) < 0)
     panic("vfsinit: xv6 mount");
 
   root->state = MOUNTED;
@@ -177,16 +179,15 @@ vfs_mount(char *fstype, char *path, int dev)
   if(fstype == 0 || path == 0 || dev <= 0)
     return -1;
 
-  type = vfs_parse_fstype(fstype);
-  ops = vfs_fsops(type);
-  if(type == FS_NONE || ops == 0)
-    return -1;
-
-  // The xv6 root filesystem is mounted at boot and cannot be
-  // mounted again.
-  // svcfs and the lookup epochs share the fixed block device mapping.
-  if(type == FS_XV6 || (type == FS_EXT2 && dev != EXT2DEV) ||
-     (type == FS_FAT32 && dev != FAT32DEV))
+  // Keep the device-to-backend binding fixed in the kernel. The service
+  // decides whether the requested type and the on-disk format are supported.
+  if(dev == EXT2DEV){
+    type = FS_EXT2;
+    ops = ext2_get_fs_ops();
+  } else if(dev == FAT32DEV){
+    type = FS_FAT32;
+    ops = fat32_get_fs_ops();
+  } else
     return -1;
 
   if(path[0] == '/' && path[1] == '\0')
@@ -280,7 +281,8 @@ vfs_mount(char *fstype, char *path, int dev)
   release(&mtable.lock);
   iunlock(mp);
 
-  if(ops->mount(mnt) < 0){
+  struct mount_plan plan;
+  if(probe_volume(fstype, dev, &plan) < 0 || ops->mount(mnt, &plan) < 0){
     acquire(&mtable.lock);
     memset(mnt, 0, sizeof(*mnt));
     release(&mtable.lock);

@@ -14,7 +14,6 @@
 #include "svc.h"
 
 #define EXT2_SUPER_OFFSET 1024
-#define EXT2_SUPER_MAGIC  0xEF53
 #define EXT2_ROOT_INO     2
 #define EXT2_N_BLOCKS     15
 #define EXT2_NAME_MAX     255
@@ -1024,50 +1023,37 @@ ext2_itrunc(struct inode *ip)
 }
 
 static int
-ext2_mount(struct mount *mnt)
+ext2_mount(struct mount *mnt, const struct mount_plan *plan)
 {
   struct ext2_super sb;
   struct ext2_group_desc gd;
-  uint block_size, inode_size, gd_block;
-
-  if(ext2fs.used)
-    return -1;
-
-  if(block_read_bytes(mnt->dev, EXT2_SUPER_OFFSET, (uchar*)&sb,
-                      sizeof(sb)) < 0)
-    return -1;
-  if(sb.s_magic != EXT2_SUPER_MAGIC)
-    return -1;
-
-  block_size = 1024 << sb.s_log_block_size;
-  if(block_size != BSIZE)
-    return -1;
-  if(sb.s_blocks_count > sb.s_blocks_per_group ||
-     sb.s_inodes_count > sb.s_inodes_per_group)
-    return -1;
-
-  inode_size = sb.s_inode_size;
-  if(inode_size == 0)
-    inode_size = 128;
-  if(inode_size < sizeof(struct ext2_dinode))
-    return -1;
-
-  gd_block = sb.s_first_data_block + 1;
-  if(block_read_bytes(mnt->dev, gd_block * block_size, (uchar*)&gd,
-                      sizeof(gd)) < 0)
+  // Retain the original headers for allocator updates. Never use a
+  // proposed disk address as a pointer before checking its binding.
+  if(ext2fs.used || plan->root != EXT2_ROOT_INO ||
+     block_read_bytes(mnt->dev, EXT2_SUPER_OFFSET, (uchar*)&sb, sizeof(sb)) < 0 ||
+     sb.s_magic != 0xef53 || sb.s_first_data_block != 1 || sb.s_log_block_size != 0 ||
+     sb.s_blocks_count > EXT2SIZE || sb.s_inodes_count > BSIZE * 8 ||
+     plan->stride != (sb.s_inode_size ? sb.s_inode_size : 128) ||
+     plan->stride < sizeof(struct ext2_dinode) || BSIZE % plan->stride ||
+     block_read_bytes(mnt->dev, 2 * BSIZE, (uchar*)&gd, sizeof(gd)) < 0 ||
+     plan->start != gd.bg_inode_table || plan->start >= sb.s_blocks_count ||
+     (uint64)sb.s_inodes_count * plan->stride > (sb.s_blocks_count - plan->start) * BSIZE ||
+     gd.bg_block_bitmap <= 2 || gd.bg_block_bitmap >= plan->start ||
+     gd.bg_inode_bitmap <= 2 || gd.bg_inode_bitmap >= plan->start ||
+     gd.bg_block_bitmap == gd.bg_inode_bitmap)
     return -1;
 
   memset(&ext2fs, 0, sizeof(ext2fs));
   ext2fs.used = 1;
   ext2fs.dev = mnt->dev;
-  ext2fs.block_size = block_size;
-  ext2fs.inode_size = inode_size;
+  ext2fs.block_size = BSIZE;
+  ext2fs.inode_size = plan->stride;
   ext2fs.sb = sb;
   ext2fs.gd = gd;
   initsleeplock(&ext2fs.lock, "ext2fs");
 
   mnt->fs_private = &ext2fs;
-  mnt->root = ext2_iget(mnt, EXT2_ROOT_INO);
+  mnt->root = ext2_iget(mnt, plan->root);
   if(mnt->root == 0){
     memset(&ext2fs, 0, sizeof(ext2fs));
     mnt->fs_private = 0;

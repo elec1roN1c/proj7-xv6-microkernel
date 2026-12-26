@@ -13,8 +13,6 @@
 #include "svc.h"
 #include "fat32name.h"
 
-#define FAT32_SIG0       0x55
-#define FAT32_SIG1       0xAA
 #define FAT32_ROOT_INO   2
 #define FAT32_EOC        0x0ffffff8
 #define FAT32_MASK       0x0fffffff
@@ -23,14 +21,9 @@
 #define BPB_SECPERCLUS   13
 #define BPB_RSVDSECCNT   14
 #define BPB_NUMFATS      16
-#define BPB_ROOTENTCNT   17
-#define BPB_TOTSEC16     19
-#define BPB_FATSZ16      22
 #define BPB_TOTSEC32     32
 #define BPB_FATSZ32      36
 #define BPB_ROOTCLUS     44
-#define BPB_FSTYPE       82
-#define BPB_BOOTSIG      510
 
 struct fat32_fs {
   int used;
@@ -83,22 +76,6 @@ static uint
 fat32_min(uint a, uint b)
 {
   return a < b ? a : b;
-}
-
-static int
-fat32_is_power2(uint n)
-{
-  return n != 0 && (n & (n - 1)) == 0;
-}
-
-static int
-fat32_check_type(uchar *boot)
-{
-  return boot[BPB_FSTYPE+0] == 'F' &&
-         boot[BPB_FSTYPE+1] == 'A' &&
-         boot[BPB_FSTYPE+2] == 'T' &&
-         boot[BPB_FSTYPE+3] == '3' &&
-         boot[BPB_FSTYPE+4] == '2';
 }
 
 static uint
@@ -513,60 +490,39 @@ fat32_sync_inode(struct inode *ip)
 }
 
 static int
-fat32_mount(struct mount *mnt)
+fat32_mount(struct mount *mnt, const struct mount_plan *plan)
 {
   uchar boot[BSIZE];
-  uint root_entries, fat16, total16;
-  uint fat_bytes, needed;
-
-  if(fat32fs.used)
+  if(fat32fs.used || block_read_bytes(mnt->dev, 0, boot, sizeof(boot)) < 0)
     return -1;
 
-  if(block_read_bytes(mnt->dev, 0, boot, sizeof(boot)) < 0)
+  // The service checked format and root chain. Rebind all writable
+  // ranges to this BPB and do the products in 64 bits before narrowing.
+  uint reserved = fat32_get16(boot + BPB_RSVDSECCNT);
+  uint copies = boot[BPB_NUMFATS], sectors = fat32_get32(boot + BPB_FATSZ32);
+  uint total = fat32_get32(boot + BPB_TOTSEC32);
+  if(fat32_get16(boot + 510) != 0xaa55 || fat32_get16(boot + BPB_BYTSPERSEC) != 512 ||
+     plan->stride != boot[BPB_SECPERCLUS] || !plan->stride ||
+     !reserved || !copies || !sectors ||
+     plan->start != reserved + (uint64)copies * sectors ||
+     plan->start >= total || total > FAT32_BLOCKS * (BSIZE / 512))
+    return -1;
+  uint clusters = (total - plan->start) / plan->stride;
+  if(plan->root != fat32_get32(boot + BPB_ROOTCLUS) || plan->root < 2 ||
+     plan->root - 2 >= clusters || (uint64)sectors * 512 < (clusters + 2) * 4)
     return -1;
 
-  if(boot[BPB_BOOTSIG] != FAT32_SIG0 || boot[BPB_BOOTSIG+1] != FAT32_SIG1)
-    return -1;
-  if(!fat32_check_type(boot))
-    return -1;
-
-  fat32fs.bytes_per_sec = fat32_get16(boot + BPB_BYTSPERSEC);
-  fat32fs.sec_per_clus = boot[BPB_SECPERCLUS];
-  fat32fs.rsvd_sec = fat32_get16(boot + BPB_RSVDSECCNT);
-  fat32fs.num_fats = boot[BPB_NUMFATS];
-  fat32fs.total_sec = fat32_get32(boot + BPB_TOTSEC32);
-  fat32fs.fat_sz = fat32_get32(boot + BPB_FATSZ32);
-  fat32fs.root_clus = fat32_get32(boot + BPB_ROOTCLUS);
-
-  root_entries = fat32_get16(boot + BPB_ROOTENTCNT);
-  total16 = fat32_get16(boot + BPB_TOTSEC16);
-  fat16 = fat32_get16(boot + BPB_FATSZ16);
-
-  if(fat32fs.bytes_per_sec != 512)
-    return -1;
-  if(!fat32_is_power2(fat32fs.sec_per_clus))
-    return -1;
-  if(fat32fs.rsvd_sec == 0 || fat32fs.num_fats == 0 ||
-     fat32fs.fat_sz == 0 || fat32fs.total_sec == 0 ||
-     fat32fs.root_clus < FAT32_ROOT_INO)
-    return -1;
-  if(root_entries != 0 || total16 != 0 || fat16 != 0)
-    return -1;
-
-  fat32fs.data_start_sec = fat32fs.rsvd_sec + fat32fs.num_fats * fat32fs.fat_sz;
-  if(fat32fs.total_sec <= fat32fs.data_start_sec)
-    return -1;
-  fat32fs.data_sec = fat32fs.total_sec - fat32fs.data_start_sec;
-  fat32fs.cluster_size = fat32fs.bytes_per_sec * fat32fs.sec_per_clus;
-  fat32fs.nclus = fat32fs.data_sec / fat32fs.sec_per_clus;
-  if(fat32fs.cluster_size == 0 || fat32fs.nclus == 0)
-    return -1;
-
-  fat_bytes = fat32fs.fat_sz * fat32fs.bytes_per_sec;
-  needed = (fat32fs.nclus + 2) * 4;
-  if(fat_bytes < needed)
-    return -1;
-
+  fat32fs.bytes_per_sec = 512;
+  fat32fs.sec_per_clus = plan->stride;
+  fat32fs.rsvd_sec = reserved;
+  fat32fs.num_fats = copies;
+  fat32fs.total_sec = total;
+  fat32fs.fat_sz = sectors;
+  fat32fs.root_clus = plan->root;
+  fat32fs.data_start_sec = plan->start;
+  fat32fs.data_sec = total - plan->start;
+  fat32fs.cluster_size = 512 * plan->stride;
+  fat32fs.nclus = clusters;
   fat32fs.used = 1;
   fat32fs.dev = mnt->dev;
   fat32fs.next_free = 2;
