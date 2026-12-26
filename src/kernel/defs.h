@@ -73,7 +73,7 @@ void            extioiinit(void);
 void            virtio_pci_init(void);
 uint8           virtio_pci_get_status(void);
 void            virtio_pci_set_status(uint8);
-void            virtio_pci_window(uint64*, uint64*);
+void            virtio_pci_window(uint64*, uint64*, uint32*);
 uint64          virtio_pci_common_pa(void);
 uint32          virtio_pci_notify_mult(void);
 void            virtio_pci_notify(uint16);

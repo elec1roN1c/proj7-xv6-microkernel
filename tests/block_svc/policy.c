@@ -52,10 +52,19 @@ dev_map(int dev, struct dev_info *d)
   d->mmio_va = (uint64)registers;
   d->dma_va = (uint64)arena;
 #ifdef ARCH_LOONGARCH
+  d->device_off = 0x300;
   cc()->queue_size = NUM;
 #else
   R(VIRTIO_MMIO_QUEUE_NUM_MAX) = NUM;
 #endif
+  // A nonzero high word and a nonstandard PCI offset expose truncation
+  // and fixed-address implementations on the host without a huge image.
+#ifdef ARCH_LOONGARCH
+  registers[0x300 / 8] = 0x12345678a5a5abcdUL;
+#else
+  registers[0x100 / 8] = 0x12345678a5a5abcdUL;
+#endif
+  assert(capacity() == 0x12345678a5a5abcdUL);
   return 0;
 }
 
