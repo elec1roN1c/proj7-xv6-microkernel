@@ -919,18 +919,6 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
   return 0;
 }
 
-// The caller holds the inode lock for mapping and the subsequent data read.
-int
-ext2_file_read_block(struct inode *ip, uint off, uint *block)
-{
-  struct ext2_fs *fs = ip->mnt->fs_private;
-  uint bno = ext2_walk(ip, off / fs->block_size).block[0];
-  if(bno != 0 && (bno >= fs->sb.s_blocks_count || bno >= EXT2SIZE))
-    return -1;
-  *block = bno;
-  return 0;
-}
-
 // A mapped overwrite must name the existing block and no new tables.
 int
 ext2_commit_span(struct inode *ip, uint off, uint64 target, char *bytes, uint count)
@@ -941,9 +929,12 @@ ext2_commit_span(struct inode *ip, uint off, uint64 target, char *bytes, uint co
   struct ext2_path path = ext2_walk(ip, index);
   uint old = path.block[0];
   if(old){
-    if(old != target || block_write_bytes(ip->dev, old * BSIZE + off % BSIZE,
-                                        (uchar*)bytes, count) != count)
+    struct ext2_fs *fs = ip->mnt->fs_private;
+    if(old != target || old >= fs->sb.s_blocks_count || old >= EXT2SIZE ||
+       block_write_bytes(ip->dev, old * BSIZE + off % BSIZE, (uchar*)bytes, count) != count)
       return -1;
+    if(off + count <= ip->size)
+      return count;
   } else {
     int rc = ext2_install(ip, &path, target, bytes, off % BSIZE, count);
     if(rc < 0)

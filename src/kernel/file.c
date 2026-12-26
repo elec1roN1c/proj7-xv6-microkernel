@@ -307,9 +307,8 @@ fileread(struct file *f, uint64 addr, int n)
   return r;
 }
 
-// One write ticket covers every piece of one syscall. Keep a mapped
-// overwrite pinned across IPC, but release the inode before asking svcfs
-// for an operation that takes its own transaction and inode lock.
+// A ticket covers one syscall. Send logical spans only. The service
+// needs the inode lock to validate and commit its selected mapping.
 static int
 write_chunk(struct file *f, uint64 addr, uint n)
 {
@@ -331,22 +330,8 @@ write_chunk(struct file *f, uint64 addr, uint n)
     return fs_write_request(f, addr, n);
   }
 
-  if(f->off < ip->size && n <= ip->size - f->off){
-    uint block = 0, start = f->off % BSIZE, span = n;
-    int rc = ip->fstype == FS_EXT2 ? ext2_file_read_block(ip, f->off, &block) :
-             fat32_file_read_span(ip, f->off, &block, &start, &span);
-    if(rc < 0 || span != n){
-      iunlock(ip);
-      return -1;
-    }
-    if(block){
-      rc = fs_mapped_overwrite(f, addr, n, block, start);
-      iunlock(ip);
-      return rc;
-    }
-  }
   iunlock(ip);
-  return fs_grow_file(f, addr, n);
+  return fs_write_span(f, addr, n);
 }
 
 // Write to file f.

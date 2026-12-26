@@ -16,14 +16,12 @@
 #define SVC_FS_CREATE 0x4607
 #define SVC_FS_REOPEN (1U << 31)
 #define SVC_FS_FIRST_WRITE 0x4608 // args: device, file inode, byte count at offset zero
-// 0x4605/6 retired. Send inode (FAT: first cluster), file offset, count,
-// zero. svcfs supplies the volume byte position in args[3] at admission.
-#define SVC_FS_WRITE_EXT2 0x4609
-#define SVC_FS_WRITE_FAT32 0x460a
-// Growth or a sparse extent. The last word holds a FAT cluster or the
-// ext2 data block (low 32), new inner (16) and new outer (16) tables.
-#define SVC_FS_GROW_EXT2 0x460b
-#define SVC_FS_GROW_FAT32 0x460c
+// Mounted writes carry inode (FAT first cluster), file offset, count
+// and zero. svcfs selects an existing mapping or proposes a free one.
+// The proposal is a FAT cluster or ext2 data block (low 32) plus any
+// missing inner (16) and outer (16) tables. 0x4609..0x460c are retired.
+#define SVC_FS_SPAN_EXT2  0x460d
+#define SVC_FS_SPAN_FAT32 0x460e
 #define SVC_NOT_COMMITTED (-2)
 // Data-fd result when a delivered WRITE still needs authoritative evidence.
 #define SVC_RESULT_UNKNOWN (-3)

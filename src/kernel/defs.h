@@ -31,10 +31,8 @@ int             fs_write_request(struct file*, uint64, int);
 extern struct sleeplock fs_creation;
 struct inode*   fs_create_file(struct inode*, char*, uint);
 struct inode*   fs_create_request(struct inode*, char*);
-int             fs_grow_file(struct file*, uint64, uint);
+int             fs_write_span(struct file*, uint64, uint);
 int             fs_first_write(struct file*, uint64, uint);
-int             fs_mapped_overwrite(struct file*, uint64, uint, uint, uint);
-int             ext2_file_read_block(struct inode*, uint, uint*);
 
 // block.c
 int             block_read_bytes(uint, uint, uchar*, uint);
@@ -156,7 +154,6 @@ int             fat32_commit_span(struct inode*, uint, uint, char*, uint);
 struct fs_ops*  ext2_get_fs_ops(void);
 
 // fat32.c
-int             fat32_file_read_span(struct inode*, uint, uint*, uint*, uint*);
 struct fs_ops*  fat32_get_fs_ops(void);
 
 // ipc.c

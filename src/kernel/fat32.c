@@ -777,30 +777,6 @@ fat32_lookup_lfn(struct inode *dp, char *name)
   return 0;
 }
 
-// Map one span under the inode lock. A FAT cluster may start halfway
-// through a cache block, and adjacent clusters need not be contiguous.
-int
-fat32_file_read_span(struct inode *ip, uint off, uint *block, uint *start, uint *count)
-{
-  struct fat32_fs *fs = ip->mnt->fs_private;
-  uint clus = fat32_cluster_at(ip, off / fs->cluster_size, 0);
-  uint within = off % fs->cluster_size;
-  uint64 disk = 0;
-  if(clus){
-    if(clus < 2 || clus - 2 >= fs->nclus)
-      return -1;
-    disk = ((uint64)fs->data_start_sec + (uint64)(clus - 2) * fs->sec_per_clus) *
-           fs->bytes_per_sec + within;
-    if(disk >= (uint64)FAT32_BLOCKS * BSIZE)
-      return -1;
-  }
-  *block = disk / BSIZE;
-  *start = disk % BSIZE;
-  *count = fat32_min(*count, fs->cluster_size - within);
-  *count = fat32_min(*count, BSIZE - *start);
-  return 0;
-}
-
 // Keep the new cluster private while its contents are initialized. The
 // inode is locked. A stale proposal must not overwrite an unrelated file.
 int
@@ -817,6 +793,8 @@ fat32_commit_span(struct inode *ip, uint off, uint target, char *bytes, uint cou
     if(old != target || block_write_bytes(ip->dev, fat32_clus_offset(fs, old) + within,
                                          (uchar*)bytes, count) != count)
       return -1;
+    if(off + count <= ip->size)
+      return count;
   } else {
     if(!index)
       return -1;

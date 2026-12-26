@@ -992,24 +992,6 @@ read_file(struct ipc_msg *m, uint dev)
   return rc;
 }
 
-static int
-mounted_write(struct ipc_msg *request, uint dev)
-{
-  if(request->args[3])
-    return -1;
-  request->args[3] = dev;
-  uint pos = 0;
-  int rc = dev == EXT2DEV ? map_ext2(request, &pos) : map_fat32(request, &pos);
-  if(rc != 0 || pos < BSIZE) // Never turn a hole into a metadata write.
-    return -1;
-  request->args[3] = pos;
-  int result = submit_mutation(request);
-  if(result == SVC_RESULT_UNKNOWN)
-    return -1;
-  request->args[3] = (long)result;
-  return 0;
-}
-
 // Only svcfs owns this table. Service replacement clears its writable pages.
 // Keep the entire wire key (including device and all 14 bytes) on collisions.
 static int
@@ -1074,7 +1056,7 @@ place_data(struct ipc_msg *m)
 {
   int first = m->op == SVC_FS_FIRST_WRITE;
   uint64 dev = first ? m->args[0] :
-               m->op == SVC_FS_GROW_EXT2 ? EXT2DEV : FAT32DEV;
+               m->op == SVC_FS_SPAN_EXT2 ? EXT2DEV : FAT32DEV;
   uint64 inode = m->args[first ? 1 : 0], off = first ? 0 : m->args[1];
   uint unit = dev == FAT32DEV ? 512 : BSIZE;
   if(!inode || !m->args[2] || m->args[2] > unit - off % unit || m->args[3])
@@ -1142,9 +1124,6 @@ main(void)
     } else if(request.op == SVC_FS_READ_FAT32_LOGICAL){
       if(read_file(&request, FAT32DEV) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FS_WRITE_EXT2 || request.op == SVC_FS_WRITE_FAT32){
-      if(mounted_write(&request, request.op == SVC_FS_WRITE_EXT2 ? EXT2DEV : FAT32DEV) < 0)
-        request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FS_READ_EXT2 || request.op == SVC_FS_READ_FAT32){
       uint dev = request.op == SVC_FS_READ_EXT2 ? EXT2DEV : FAT32DEV;
       if(read_data(&request, dev, request.args[0], request.args[1], block.data) < 0)
@@ -1154,8 +1133,8 @@ main(void)
     } else if(request.op == SVC_FS_CREATE){
       if(create_file(&request) < 0)
         request.op = IPC_OP_ERROR;
-    } else if(request.op == SVC_FS_FIRST_WRITE || request.op == SVC_FS_GROW_EXT2 ||
-              request.op == SVC_FS_GROW_FAT32){
+    } else if(request.op == SVC_FS_FIRST_WRITE || request.op == SVC_FS_SPAN_EXT2 ||
+              request.op == SVC_FS_SPAN_FAT32){
       if(place_data(&request) < 0)
         request.op = IPC_OP_ERROR;
     } else if(request.op == SVC_FILE_WRITE ||
