@@ -19,7 +19,7 @@ FULL_ACK = "6c0be5e986f4881b01145642ca0f4768da4233f8"
 FLAGS = "CPPFLAGS=-DPROJ7_DUAL_RECEIPTS -DPROJ7_PAIR_WRITES"
 
 
-def instrument(arch, kernels, out, paired, sector_ack=False):
+def instrument(arch, kernels, out, paired, sector_ack=False, flags=None):
     # One VM per batch. Only print once the last filewrite has returned.
     for name, kernel in kernels.items():
         src = kernel.parents[1]
@@ -46,7 +46,9 @@ def instrument(arch, kernels, out, paired, sector_ack=False):
   }
   return filewrite(f, p, n);''')])
         cmd = ["make", "-j4", f"ARCH={arch}", "kernel/kernel"]
-        if name in paired:
+        if flags is not None:
+            cmd.append("CPPFLAGS=" + flags[name])
+        elif name in paired:
             cmd.append(FLAGS + (" -DPROJ7_SECTOR_ACK" if sector_ack and name == "candidate" else ""))
         with (out / f"{name}.latency.build.log").open("wb") as log:
             subprocess.run(cmd, cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)

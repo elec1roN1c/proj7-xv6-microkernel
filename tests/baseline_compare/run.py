@@ -215,9 +215,10 @@ def verify(arch, name, kernel, disk, log, case, count, retry_harts=False):
     return raw.hex()
 
 
-def sample(arch, name, kernel, fixture, sha, work, log, cases, retry_harts=False):
+def sample(arch, name, kernel, fixture, sha, work, log, cases, retry_harts=False,
+           copy_fixture=shutil.copyfile):
     disk = work / "trial.img"
-    shutil.copyfile(fixture, disk)
+    copy_fixture(fixture, disk)
     require(digest(disk) == sha and receipt(disk) == bytes(32), "bad fixture")
     sock = work / "qmp"
     sock.unlink(missing_ok=True)
