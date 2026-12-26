@@ -185,6 +185,9 @@ def audit_layout(out):
     text = (out / "layout.log").read_text()
     cold = (out / "layoutcold.log").read_text()
     require("stream PASS layout\n" in text and "stream PASS layoutcold\n" in cold, "layout guest")
+    check = (out / "layout.fsck").read_text()
+    require("Pass 5: Checking group summary information" in check and
+            "WARNING" not in check and "ERROR" not in check, "ext2 consistency")
     marker, = [s for s in text.splitlines() if s.startswith("stream layout ")]
     app, fs, ino = map(int, marker.split()[2:])
     rows = iter(x for x in text.split(marker)[1].splitlines() if x.startswith("stream "))

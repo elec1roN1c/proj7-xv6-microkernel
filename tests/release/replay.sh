@@ -19,6 +19,11 @@ for arch in riscv loongarch; do
   python3 tests/ext2_user_map/test_trace.py "$d/map"
   python3 tests/integration/check_ext2_boundary.py "$d/map"
   python3 tests/stream_write/audit.py "$d/stream"
+  if test -f "$d/stream/spans.txt" || test -f "$d/files/spans.txt"; then
+    cmp "$d/stream/spans.txt" "$d/files/spans.txt"
+    python3 tests/service/check_overwrite_route.py "$d/files"
+    python3 tests/ext2_overwrite/audit.py "$arch" "$sha" "$d"
+  fi
   python3 tests/namespace/audit.py "$d/namespace"
   if grep -Fxq "$arch topology check" "$d.log" || test -d "$d/topology"; then
     test "$(cat "$d/topology/revision.txt")" = "$sha $arch"
