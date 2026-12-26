@@ -83,21 +83,22 @@ commit_write""" % externs),
       ack_ticks += stamp() - start;""")])
         return
     patch(src / "kernel/fswrite.c", [
-        ("      begin_op_exclusive();", """      ack_owner = myproc();
-      uint64 start = stamp();
-      begin_op_exclusive();"""),
-        ("      end_op();", """      end_op();
-      ack_ticks += stamp() - start;
-      ack_owner = 0;"""),
+        ("  begin_op_exclusive();\n  // Revalidate under the buffer lock.", """  ack_owner = myproc();
+  uint64 start = stamp();
+  begin_op_exclusive();
+  // Revalidate under the buffer lock."""),
+        ("  brelse(bp);\n  end_op();", """  brelse(bp);
+  ack_ticks += stamp() - start;
+  ack_owner = 0;
+  end_op();"""),
         ("  int result = size ? commit_write", """  uint64 resolving = stamp();
   int result = size ? commit_write"""),
         ("  if(size)\n    request->written = result;", """  if(msg.op == SVC_FILE_ACK)
     ack_resolve += stamp() - resolving;
   if(size)
     request->written = result;"""),
-        ("    int rc = kipc_guarded(pid, &msg, data, size, data ? IPC_TO_SERVER : 0, 0);",
-         """    uint64 start = stamp();
-    int rc = kipc_guarded(pid, &msg, data, size, data ? IPC_TO_SERVER : 0, 0);
+        ("    int rc = kipc_guarded(pid, &msg, payload, size, size ? IPC_TO_SERVER : 0, 0);", """    uint64 start = stamp();
+    int rc = kipc_guarded(pid, &msg, payload, size, size ? IPC_TO_SERVER : 0, 0);
     if(op == SVC_FILE_ACK)
       ack_rpc += stamp() - start;""")])
     patch(src / "kernel/bio.c", [
