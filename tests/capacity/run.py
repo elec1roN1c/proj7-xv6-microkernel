@@ -93,8 +93,10 @@ def main():
     ap.add_argument("arch", choices=("riscv", "loongarch"))
     ap.add_argument("candidate")
     ap.add_argument("out", type=Path)
-    ap.add_argument("--inodes", action="store_true", help="fill real xv6 and ext2 inode maps")
-    ap.add_argument("--directories", action="store_true", help="cross directory allocation boundaries")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--inodes", action="store_true", help="fill real xv6 and ext2 inode maps")
+    mode.add_argument("--directories", action="store_true", help="cross directory allocation boundaries")
+    mode.add_argument("--proposals", action="store_true", help="vary directory growth plans with space available")
     args = ap.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -110,7 +112,10 @@ def main():
             subprocess.run(["make", "-j4", "-f", "Makefile", "-f", str(HERE/"test.mk"),
                             f"ARCH={args.arch}", "kernel/kernel", "fs.img"], cwd=src,
                            stdout=log, stderr=subprocess.STDOUT, check=True)
-        if args.directories:
+        if args.proposals:
+            from capacity.proposals import exercise_proposals
+            exercise_proposals(args.arch, src, out)
+        elif args.directories:
             from capacity.directories import exercise_dirs
             exercise_dirs(args.arch, src, out)
         else:

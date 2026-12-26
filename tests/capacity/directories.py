@@ -19,8 +19,8 @@ def snapshot(disk, out, name):
     snapshot_fat(disk, out / f"{name}.fat.gz")
 
 
-def exercise_dirs(arch, src, out):
-    kernel, seed, disk = src / "kernel/kernel", src / "fs.img", src / "test.img"
+def prepare_dirs(arch, src, out, room=False):
+    kernel, seed = src / "kernel/kernel", src / "fs.img"
     populate(seed, 21)
     with Guest(arch, kernel, seed, out/"seed.log", cpus=3) as g:
         mount(g, True)
@@ -34,31 +34,43 @@ def exercise_dirs(arch, src, out):
                         break
                 else:
                     raise ValueError("volume not full")
+            if room:
+                command(g, dev, "room")
             print(arch, "seed", dev, flush=True)
     snapshot(seed, out, "seed")
+
+
+def measured(arch, src, out, kernel, disk, tag, stage, kinds, counts):
+    sock = src / f"qmp-{tag}"
+    with Guest(arch, kernel, disk, out/f"{tag}.log", cpus=3, qmp=sock) as g:
+        mount(g, False)
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(5)
+            client.connect(str(sock))
+            with client.makefile("rwb", buffering=0) as stream:
+                if "QMP" not in json.loads(stream.readline()):
+                    raise ValueError(sock)
+                request(stream, "qmp_capabilities")
+                for kind in kinds:
+                    for dev in ((1, 2) if kind == 1 else (1, 2, 3)):
+                        before = counters(stream)
+                        command(g, dev, stage, kind)
+                        after = counters(stream)
+                        key = tag if len(kinds) == 1 else f"{tag}{kind}"
+                        counts[f"{key}-{dev}"] = before, after
+                        print(arch, tag, dev, "writes", after["wr_operations"]-before["wr_operations"],
+                              flush=True)
+                        (out/"counts.json").write_text(json.dumps(counts, indent=2)+"\n")
+    snapshot(disk, out, tag)
+
+
+def exercise_dirs(arch, src, out):
+    kernel, seed, disk = src / "kernel/kernel", src / "fs.img", src / "test.img"
+    prepare_dirs(arch, src, out)
     counts = {}
     for kind in (1, 2, 3):
-        devices = (1, 2) if kind == 1 else (1, 2, 3)
         for stage in ("deny", "expand", "verify"):
             tag = f"{stage}{kind}"
             if stage != "verify":
                 copy_disk(seed, disk)
-            sock = src / f"qmp-{tag}"
-            with Guest(arch, kernel, disk, out/f"{tag}.log", cpus=3, qmp=sock) as g:
-                mount(g, False)
-                with socket.socket(socket.AF_UNIX) as client:
-                    client.settimeout(5)
-                    client.connect(str(sock))
-                    with client.makefile("rwb", buffering=0) as stream:
-                        if "QMP" not in json.loads(stream.readline()):
-                            raise ValueError(sock)
-                        request(stream, "qmp_capabilities")
-                        for dev in devices:
-                            before = counters(stream)
-                            command(g, dev, stage, kind)
-                            after = counters(stream)
-                            counts[f"{tag}-{dev}"] = before, after
-                            print(arch, tag, dev, "writes", after["wr_operations"]-before["wr_operations"],
-                                  flush=True)
-                            (out/"counts.json").write_text(json.dumps(counts, indent=2)+"\n")
-            snapshot(disk, out, tag)
+            measured(arch, src, out, kernel, disk, tag, stage, (kind,), counts)

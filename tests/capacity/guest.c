@@ -79,7 +79,7 @@ directory(int dev, char *phase, int kind)
   int reject = !strcmp(phase, "deny");
   struct stat st;
   if(strcmp(phase, "verify")){
-    if(!reject)
+    if(!strcmp(phase, "expand"))
       check(!unlink(dev == 1 && kind == 3 ? "edge" : "hold"), "room");
     int rc = kind == 1 ? link("source", path) : kind == 2 ?
              open(path, O_CREATE | O_RDWR) : mkdir(path);
@@ -226,7 +226,10 @@ main(int argc, char **argv)
   }
   else if(!strcmp(phase, "pack"))
     pack(dev, atoi(argv[3]));
-  else if(!strcmp(phase, "deny") || !strcmp(phase, "expand") || !strcmp(phase, "verify"))
+  else if(!strcmp(phase, "room"))
+    check(!unlink(dev == 1 ? "edge" : "hold"), "room");
+  else if(!strcmp(phase, "deny") || !strcmp(phase, "expand") ||
+          !strcmp(phase, "accept") || !strcmp(phase, "verify"))
     directory(dev, phase, atoi(argv[3]));
   else if(!strcmp(phase, "fill"))
     fill(atoi(argv[3]));
