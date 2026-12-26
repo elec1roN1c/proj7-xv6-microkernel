@@ -1,5 +1,5 @@
 diff --git a/src/Makefile b/src/Makefile
-index b523e668179ca07f3db21dc15313715c1ea337b7..e9c71d1909b1e6a3daf26b42c883cc4dac8ca189 100644
+index b523e668179ca07f3db21dc15313715c1ea337b7..db3ac8cbe0b05f44d618c82cb48004a0410cff49 100644
 --- a/src/Makefile
 +++ b/src/Makefile
 @@ -1,8 +1,11 @@
@@ -114,13 +114,16 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..e9c71d1909b1e6a3daf26b42c883cc4d
  _%: %.o $(ULIB) $(USER_LD)
  	$(LD) $(LDFLAGS) -T $(USER_LD) -o $@ $< $(ULIB)
  	$(OBJDUMP) -S $@ > $*.asm
-@@ -181,6 +226,17 @@ $U/usys.S : $U/usys.pl
+@@ -181,6 +226,20 @@ $U/usys.S : $U/usys.pl
  $U/usys.o : $U/usys.S
  	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
  
 +# User-service ELFs are embedded in kernel .rodata. They have no disk dependency.
 +SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf $U/_svcblock.elf $U/_svcfs.elf
 +$U/svcprobe.o $U/svcsuper.o $U/svcconsole.o $U/svcblock.o $U/svcfs.o: $(ARCH_STAMP)
++# Keep the mount probe and the other svcfs code in the previous RX page
++# budget on both targets. Do not change the kernel or shared syscall stubs.
++$U/svcfs.o: private CFLAGS += -O2
 +$U/_%.elf: $U/%.o $U/usys.o $U/service.ld
 +	# resetimage copies LOAD bytes. Keep virtual pages aligned in service.ld
 +	# but avoid embedding a page of file padding for each segment.
@@ -132,7 +135,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..e9c71d1909b1e6a3daf26b42c883cc4d
  $U/_forktest: $U/forktest.o $(ULIB)
  	# forktest has less library code linked in - needs to be small
  	# in order to be able to max out the proc table.
-@@ -190,7 +246,7 @@ $U/_forktest: $U/forktest.o $(ULIB)
+@@ -190,7 +249,7 @@ $U/_forktest: $U/forktest.o $(ULIB)
  mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
  	gcc -I. -o mkfs/mkfs mkfs/mkfs.c
  
@@ -141,7 +144,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..e9c71d1909b1e6a3daf26b42c883cc4d
  	gcc -Wall -Werror -O -o mkfs/mkfat32 mkfs/mkfat32.c
  
  # Prevent deletion of intermediate files, e.g. cat.o, after first build, so
-@@ -200,11 +256,19 @@ mkfs/mkfat32: mkfs/mkfat32.c
+@@ -200,11 +259,19 @@ mkfs/mkfat32: mkfs/mkfat32.c
  .PRECIOUS: %.o
  
  UPROGS=\
@@ -161,7 +164,7 @@ index b523e668179ca07f3db21dc15313715c1ea337b7..e9c71d1909b1e6a3daf26b42c883cc4d
  	$U/_kill\
  	$U/_ln\
  	$U/_ls\
-@@ -269,14 +333,14 @@ clean:
+@@ -269,14 +336,14 @@ clean:
  	rm -f *.tex *.dvi *.idx *.aux *.log *.ind *.ilg \
  	*/*.o */*/*.o */*/*/*.o */*.d */*/*.d */*/*/*.d \
  	*/*.asm */*/*.asm */*/*/*.asm */*.sym */*/*.sym */*/*/*.sym \
@@ -1680,7 +1683,7 @@ index 56c404d661d314da8c5bcac35116fd6e6af4032d..2a7f423991b02b9c50b560c3850ff6db
    }
    
 diff --git a/src/kernel/ext2.c b/src/kernel/ext2.c
-index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322eab028cf 100644
+index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..8631cd4685cc3cf047d3aabc872845e8daf2434b 100644
 --- a/src/kernel/ext2.c
 +++ b/src/kernel/ext2.c
 @@ -1,4 +1,5 @@
@@ -1689,15 +1692,18 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  #include "types.h"
  #include "riscv.h"
  #include "defs.h"
-@@ -10,6 +11,7 @@
+@@ -10,9 +11,9 @@
  #include "buf.h"
  #include "file.h"
  #include "vfs.h"
 +#include "svc.h"
  
  #define EXT2_SUPER_OFFSET 1024
- #define EXT2_SUPER_MAGIC  0xEF53
-@@ -61,6 +63,7 @@ struct ext2_group_desc {
+-#define EXT2_SUPER_MAGIC  0xEF53
+ #define EXT2_ROOT_INO     2
+ #define EXT2_N_BLOCKS     15
+ #define EXT2_NAME_MAX     255
+@@ -61,6 +62,7 @@ struct ext2_group_desc {
    uint bg_inode_table;
    ushort bg_free_blocks_count;
    ushort bg_free_inodes_count;
@@ -1705,7 +1711,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  } __attribute__((packed));
  
  struct ext2_dinode {
-@@ -354,45 +357,64 @@ ext2_clear_bit(uchar *buf, uint bit)
+@@ -354,45 +356,64 @@ ext2_clear_bit(uchar *buf, uint bit)
    buf[bit / 8] &= ~(1 << (bit % 8));
  }
  
@@ -1802,7 +1808,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  }
  
  static void
-@@ -420,47 +442,37 @@ ext2_free_block(struct ext2_fs *fs, uint blockno)
+@@ -420,47 +441,37 @@ ext2_free_block(struct ext2_fs *fs, uint blockno)
    releasesleep(&fs->lock);
  }
  
@@ -1872,7 +1878,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  {
    struct buf *bp;
    uchar *bitmap;
-@@ -478,6 +490,8 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
+@@ -478,6 +489,8 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
      bwrite(bp);
      fs->sb.s_free_inodes_count++;
      fs->gd.bg_free_inodes_count++;
@@ -1881,7 +1887,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
      ext2_write_super(fs);
      ext2_write_group(fs);
    }
-@@ -488,104 +502,87 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
+@@ -488,104 +501,87 @@ ext2_free_inode(struct ext2_fs *fs, uint inum)
    releasesleep(&fs->lock);
  }
  
@@ -2055,7 +2061,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  }
  
  static struct inode*
-@@ -605,7 +602,7 @@ ext2_lookup(struct inode *dp, char *name)
+@@ -605,7 +601,7 @@ ext2_lookup(struct inode *dp, char *name)
    // an exact short match always wins.
    alias = 0;
    for(off = 0; off < dp->size; off += fs->block_size){
@@ -2064,7 +2070,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
      if(bno == 0)
        continue;
      if(block_read_bytes(fs->dev, ext2_block_offset(fs, bno),
-@@ -634,42 +631,36 @@ ext2_lookup(struct inode *dp, char *name)
+@@ -634,42 +630,36 @@ ext2_lookup(struct inode *dp, char *name)
    return 0;
  }
  
@@ -2134,7 +2140,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  }
  
  static int
-@@ -683,36 +674,6 @@ ext2_remove_dirent(struct ext2_fs *fs, uint entry_off)
+@@ -683,36 +673,6 @@ ext2_remove_dirent(struct ext2_fs *fs, uint entry_off)
    return block_write_bytes(fs->dev, entry_off, (uchar*)&de, 8) == 8 ? 0 : -1;
  }
  
@@ -2171,7 +2177,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  static int
  ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
  {
-@@ -728,7 +689,7 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
+@@ -728,7 +688,7 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
    need = ext2_align4(8 + namelen);
  
    for(off = 0; off < dp->size; off += fs->block_size){
@@ -2180,7 +2186,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
      if(bno == 0)
        continue;
      bp = bread(fs->dev, bno);
-@@ -772,9 +733,10 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
+@@ -772,9 +732,10 @@ ext2_dir_add(struct inode *dp, char *name, uint inum, uchar file_type)
        return -1;
    }
  
@@ -2193,7 +2199,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
    bp = bread(fs->dev, bno);
    memset(bp->data, 0, BSIZE);
    de = (struct ext2_dirent*)bp->data;
-@@ -821,20 +783,16 @@ ext2_init_dir(struct ext2_fs *fs, uint inum, uint parent, uint bno)
+@@ -821,20 +782,16 @@ ext2_init_dir(struct ext2_fs *fs, uint inum, uint parent, uint bno)
  }
  
  static struct inode*
@@ -2217,7 +2223,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
      return 0;
  
    memset(&di, 0, sizeof(di));
-@@ -842,14 +800,13 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -842,14 +799,13 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
    di.i_links_count = type == T_DIR ? 2 : 1;
  
    if(type == T_DIR){
@@ -2235,7 +2241,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
        return 0;
      }
      di.i_size = fs->block_size;
-@@ -860,7 +817,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -860,7 +816,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
    if(ext2_write_dinode(fs, inum, &di) < 0){
      if(type == T_DIR)
        ext2_free_block(fs, bno);
@@ -2244,7 +2250,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
      return 0;
    }
  
-@@ -868,7 +825,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -868,7 +824,7 @@ ext2_create(struct inode *dp, char *name, short type, short major, short minor)
                    type == T_DIR ? EXT2_FT_DIR : EXT2_FT_REG_FILE) < 0){
      if(type == T_DIR)
        ext2_free_block(fs, bno);
@@ -2253,7 +2259,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
      return 0;
    }
  
-@@ -884,19 +841,13 @@ static int
+@@ -884,19 +840,13 @@ static int
  ext2_unlink(struct inode *dp, char *name)
  {
    struct ext2_fs *fs = (struct ext2_fs*)dp->mnt->fs_private;
@@ -2275,7 +2281,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
      iunlockput(ip);
      return -1;
    }
-@@ -930,7 +881,7 @@ ext2_unlink(struct inode *dp, char *name)
+@@ -930,7 +880,7 @@ ext2_unlink(struct inode *dp, char *name)
  static int
  ext2_link(struct inode *ip, struct inode *dp, char *name)
  {
@@ -2284,7 +2290,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  
    if(ip->type != T_FILE || dp->type != T_DIR)
      return -1;
-@@ -945,8 +896,9 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
+@@ -945,8 +895,9 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
    iunlock(ip);
  
    ilock(dp);
@@ -2296,7 +2302,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
      iunlock(dp);
      ilock(ip);
      ip->nlink--;
-@@ -954,6 +906,7 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
+@@ -954,6 +905,7 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
      iunlock(ip);
      return -1;
    }
@@ -2304,7 +2310,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
    if(ext2_dir_add(dp, name, ip->inum, EXT2_FT_REG_FILE) < 0){
      iunlock(dp);
      ilock(ip);
-@@ -967,110 +920,48 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
+@@ -967,110 +919,48 @@ ext2_link(struct inode *ip, struct inode *dp, char *name)
    return 0;
  }
  
@@ -2450,7 +2456,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  }
  
  static void
-@@ -1129,7 +1020,7 @@ ext2_itrunc(struct inode *ip)
+@@ -1129,54 +1019,41 @@ ext2_itrunc(struct inode *ip)
    // iput() after the last close of an unlinked file) also releases
    // the inode itself; O_TRUNC on a linked file keeps it.
    if(ip->nlink == 0)
@@ -2459,7 +2465,72 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
  }
  
  static int
-@@ -1194,9 +1085,6 @@ ext2_unmount(struct mount *mnt)
+-ext2_mount(struct mount *mnt)
++ext2_mount(struct mount *mnt, const struct mount_plan *plan)
+ {
+   struct ext2_super sb;
+   struct ext2_group_desc gd;
+-  uint block_size, inode_size, gd_block;
+-
+-  if(ext2fs.used)
+-    return -1;
+-
+-  if(block_read_bytes(mnt->dev, EXT2_SUPER_OFFSET, (uchar*)&sb,
+-                      sizeof(sb)) < 0)
+-    return -1;
+-  if(sb.s_magic != EXT2_SUPER_MAGIC)
+-    return -1;
+-
+-  block_size = 1024 << sb.s_log_block_size;
+-  if(block_size != BSIZE)
+-    return -1;
+-  if(sb.s_blocks_count > sb.s_blocks_per_group ||
+-     sb.s_inodes_count > sb.s_inodes_per_group)
+-    return -1;
+-
+-  inode_size = sb.s_inode_size;
+-  if(inode_size == 0)
+-    inode_size = 128;
+-  if(inode_size < sizeof(struct ext2_dinode))
+-    return -1;
+-
+-  gd_block = sb.s_first_data_block + 1;
+-  if(block_read_bytes(mnt->dev, gd_block * block_size, (uchar*)&gd,
+-                      sizeof(gd)) < 0)
++  // Retain the original headers for allocator updates. Never use a
++  // proposed disk address as a pointer before checking its binding.
++  if(ext2fs.used || plan->root != EXT2_ROOT_INO ||
++     block_read_bytes(mnt->dev, EXT2_SUPER_OFFSET, (uchar*)&sb, sizeof(sb)) < 0 ||
++     sb.s_magic != 0xef53 || sb.s_first_data_block != 1 || sb.s_log_block_size != 0 ||
++     sb.s_blocks_count > EXT2SIZE || sb.s_inodes_count > BSIZE * 8 ||
++     plan->stride != (sb.s_inode_size ? sb.s_inode_size : 128) ||
++     plan->stride < sizeof(struct ext2_dinode) || BSIZE % plan->stride ||
++     block_read_bytes(mnt->dev, 2 * BSIZE, (uchar*)&gd, sizeof(gd)) < 0 ||
++     plan->start != gd.bg_inode_table || plan->start >= sb.s_blocks_count ||
++     (uint64)sb.s_inodes_count * plan->stride > (sb.s_blocks_count - plan->start) * BSIZE ||
++     gd.bg_block_bitmap <= 2 || gd.bg_block_bitmap >= plan->start ||
++     gd.bg_inode_bitmap <= 2 || gd.bg_inode_bitmap >= plan->start ||
++     gd.bg_block_bitmap == gd.bg_inode_bitmap)
+     return -1;
+ 
+   memset(&ext2fs, 0, sizeof(ext2fs));
+   ext2fs.used = 1;
+   ext2fs.dev = mnt->dev;
+-  ext2fs.block_size = block_size;
+-  ext2fs.inode_size = inode_size;
++  ext2fs.block_size = BSIZE;
++  ext2fs.inode_size = plan->stride;
+   ext2fs.sb = sb;
+   ext2fs.gd = gd;
+   initsleeplock(&ext2fs.lock, "ext2fs");
+ 
+   mnt->fs_private = &ext2fs;
+-  mnt->root = ext2_iget(mnt, EXT2_ROOT_INO);
++  mnt->root = ext2_iget(mnt, plan->root);
+   if(mnt->root == 0){
+     memset(&ext2fs, 0, sizeof(ext2fs));
+     mnt->fs_private = 0;
+@@ -1194,9 +1071,6 @@ ext2_unmount(struct mount *mnt)
  }
  
  static struct inode_ops ext2_inode_ops = {
@@ -2470,7 +2541,7 @@ index 8dcda6aa11eae3a1ade5cc0c2c22a14a608451ef..9b38477b5de98125d70a9618b8e81322
    .lookup = ext2_lookup,
    .create = ext2_create,
 diff --git a/src/kernel/fat32.c b/src/kernel/fat32.c
-index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4831a7702 100644
+index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..6310b492878c2567d570ecb1f82a8fd38b636f38 100644
 --- a/src/kernel/fat32.c
 +++ b/src/kernel/fat32.c
 @@ -1,4 +1,5 @@
@@ -2479,16 +2550,16 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  #include "types.h"
  #include "riscv.h"
  #include "defs.h"
-@@ -9,6 +10,8 @@
+@@ -9,30 +10,20 @@
  #include "sleeplock.h"
  #include "file.h"
  #include "vfs.h"
 +#include "svc.h"
 +#include "fat32name.h"
  
- #define FAT32_SIG0       0x55
- #define FAT32_SIG1       0xAA
-@@ -16,11 +19,6 @@
+-#define FAT32_SIG0       0x55
+-#define FAT32_SIG1       0xAA
+ #define FAT32_ROOT_INO   2
  #define FAT32_EOC        0x0ffffff8
  #define FAT32_MASK       0x0fffffff
  
@@ -2500,7 +2571,19 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  #define BPB_BYTSPERSEC   11
  #define BPB_SECPERCLUS   13
  #define BPB_RSVDSECCNT   14
-@@ -55,21 +53,6 @@ struct fat32_fs {
+ #define BPB_NUMFATS      16
+-#define BPB_ROOTENTCNT   17
+-#define BPB_TOTSEC16     19
+-#define BPB_FATSZ16      22
+ #define BPB_TOTSEC32     32
+ #define BPB_FATSZ32      36
+ #define BPB_ROOTCLUS     44
+-#define BPB_FSTYPE       82
+-#define BPB_BOOTSIG      510
+ 
+ struct fat32_fs {
+   int used;
+@@ -55,21 +46,6 @@ struct fat32_fs {
    struct sleeplock lock;
  };
  
@@ -2522,7 +2605,30 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  static struct fat32_fs fat32fs;
  static struct inode_ops fat32_inode_ops;
  static struct fs_ops fat32_fs_ops;
-@@ -137,12 +120,6 @@ fat32_is_eoc(uint v)
+@@ -102,22 +78,6 @@ fat32_min(uint a, uint b)
+   return a < b ? a : b;
+ }
+ 
+-static int
+-fat32_is_power2(uint n)
+-{
+-  return n != 0 && (n & (n - 1)) == 0;
+-}
+-
+-static int
+-fat32_check_type(uchar *boot)
+-{
+-  return boot[BPB_FSTYPE+0] == 'F' &&
+-         boot[BPB_FSTYPE+1] == 'A' &&
+-         boot[BPB_FSTYPE+2] == 'T' &&
+-         boot[BPB_FSTYPE+3] == '3' &&
+-         boot[BPB_FSTYPE+4] == '2';
+-}
+-
+ static uint
+ fat32_clus_offset(struct fat32_fs *fs, uint clus)
+ {
+@@ -137,12 +97,6 @@ fat32_is_eoc(uint v)
    return (v & FAT32_MASK) >= FAT32_EOC;
  }
  
@@ -2535,7 +2641,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  static void
  fat32_set_cluster(struct fat32_dirent *de, uint clus)
  {
-@@ -182,14 +159,16 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
+@@ -182,14 +136,16 @@ fat32_write_fat(struct fat32_fs *fs, uint clus, uint val)
  }
  
  static int
@@ -2554,7 +2660,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
      if(block_write_bytes(fs->dev, fat32_clus_offset(fs, clus) + off,
                           zero, n) != n)
        return -1;
-@@ -197,8 +176,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
+@@ -197,8 +153,8 @@ fat32_zero_cluster(struct fat32_fs *fs, uint clus)
    return 0;
  }
  
@@ -2565,7 +2671,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  {
    uint clus, val, start;
  
-@@ -206,7 +185,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
+@@ -206,7 +162,7 @@ fat32_alloc_cluster(struct fat32_fs *fs)
  
    // Next-free hint: continue where the last allocation stopped
    // instead of rescanning the FAT from cluster 2 every time.
@@ -2574,7 +2680,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
    if(start < 2 || start > fs->nclus + 1)
      start = 2;
    clus = start;
-@@ -215,12 +194,16 @@ fat32_alloc_cluster(struct fat32_fs *fs)
+@@ -215,12 +171,16 @@ fat32_alloc_cluster(struct fat32_fs *fs)
        releasesleep(&fs->lock);
        return 0;
      }
@@ -2592,7 +2698,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
          fat32_write_fat(fs, clus, 0);
          releasesleep(&fs->lock);
          return 0;
-@@ -297,7 +280,7 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
+@@ -297,7 +257,7 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
      if(fat32_is_eoc(next)){
        if(!alloc)
          return 0;
@@ -2601,7 +2707,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
        if(next == 0)
          return 0;
        if(fat32_write_fat(fs, clus, next) < 0){
-@@ -314,80 +297,6 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
+@@ -314,80 +274,6 @@ fat32_cluster_at(struct inode *ip, uint index, int alloc)
    return clus;
  }
  
@@ -2682,7 +2788,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  static void
  fat32_fill_inode(struct inode *ip, struct mount *mnt, struct fat32_dirent *de,
                   uint entry_off)
-@@ -511,12 +420,24 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
+@@ -511,12 +397,24 @@ fat32_find_entry(struct inode *dp, uchar name83[11],
    return -1;
  }
  
@@ -2707,7 +2813,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  
    clus = dp->addrs[0];
    while(clus >= 2){
-@@ -525,9 +446,20 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -525,9 +423,20 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
        if(fat32_read_entry(fs, off, &de) < 0)
          return -1;
        if(de.name[0] == 0x00 || de.name[0] == 0xe5){
@@ -2729,7 +2835,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
      }
      if(fat32_read_fat(fs, clus, &next) < 0)
        return -1;
-@@ -536,7 +468,7 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -536,7 +445,7 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
      clus = next;
    }
  
@@ -2738,7 +2844,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
    if(newclus == 0)
      return -1;
    if(fat32_write_fat(fs, clus, newclus) < 0){
-@@ -547,19 +479,6 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
+@@ -547,19 +456,6 @@ fat32_find_free_entry(struct inode *dp, uint *entry_off)
    return 0;
  }
  
@@ -2758,7 +2864,94 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  static int
  fat32_add_entry(struct inode *dp, uchar name83[11], uchar attr,
                  uint clus, uint size, uint *entry_off)
-@@ -670,137 +589,6 @@ fat32_unmount(struct mount *mnt)
+@@ -594,60 +490,39 @@ fat32_sync_inode(struct inode *ip)
+ }
+ 
+ static int
+-fat32_mount(struct mount *mnt)
++fat32_mount(struct mount *mnt, const struct mount_plan *plan)
+ {
+   uchar boot[BSIZE];
+-  uint root_entries, fat16, total16;
+-  uint fat_bytes, needed;
+-
+-  if(fat32fs.used)
+-    return -1;
+-
+-  if(block_read_bytes(mnt->dev, 0, boot, sizeof(boot)) < 0)
++  if(fat32fs.used || block_read_bytes(mnt->dev, 0, boot, sizeof(boot)) < 0)
+     return -1;
+ 
+-  if(boot[BPB_BOOTSIG] != FAT32_SIG0 || boot[BPB_BOOTSIG+1] != FAT32_SIG1)
++  // The service checked format and root chain. Rebind all writable
++  // ranges to this BPB and do the products in 64 bits before narrowing.
++  uint reserved = fat32_get16(boot + BPB_RSVDSECCNT);
++  uint copies = boot[BPB_NUMFATS], sectors = fat32_get32(boot + BPB_FATSZ32);
++  uint total = fat32_get32(boot + BPB_TOTSEC32);
++  if(fat32_get16(boot + 510) != 0xaa55 || fat32_get16(boot + BPB_BYTSPERSEC) != 512 ||
++     plan->stride != boot[BPB_SECPERCLUS] || !plan->stride ||
++     !reserved || !copies || !sectors ||
++     plan->start != reserved + (uint64)copies * sectors ||
++     plan->start >= total || total > FAT32_BLOCKS * (BSIZE / 512))
+     return -1;
+-  if(!fat32_check_type(boot))
+-    return -1;
+-
+-  fat32fs.bytes_per_sec = fat32_get16(boot + BPB_BYTSPERSEC);
+-  fat32fs.sec_per_clus = boot[BPB_SECPERCLUS];
+-  fat32fs.rsvd_sec = fat32_get16(boot + BPB_RSVDSECCNT);
+-  fat32fs.num_fats = boot[BPB_NUMFATS];
+-  fat32fs.total_sec = fat32_get32(boot + BPB_TOTSEC32);
+-  fat32fs.fat_sz = fat32_get32(boot + BPB_FATSZ32);
+-  fat32fs.root_clus = fat32_get32(boot + BPB_ROOTCLUS);
+-
+-  root_entries = fat32_get16(boot + BPB_ROOTENTCNT);
+-  total16 = fat32_get16(boot + BPB_TOTSEC16);
+-  fat16 = fat32_get16(boot + BPB_FATSZ16);
+-
+-  if(fat32fs.bytes_per_sec != 512)
+-    return -1;
+-  if(!fat32_is_power2(fat32fs.sec_per_clus))
+-    return -1;
+-  if(fat32fs.rsvd_sec == 0 || fat32fs.num_fats == 0 ||
+-     fat32fs.fat_sz == 0 || fat32fs.total_sec == 0 ||
+-     fat32fs.root_clus < FAT32_ROOT_INO)
+-    return -1;
+-  if(root_entries != 0 || total16 != 0 || fat16 != 0)
+-    return -1;
+-
+-  fat32fs.data_start_sec = fat32fs.rsvd_sec + fat32fs.num_fats * fat32fs.fat_sz;
+-  if(fat32fs.total_sec <= fat32fs.data_start_sec)
+-    return -1;
+-  fat32fs.data_sec = fat32fs.total_sec - fat32fs.data_start_sec;
+-  fat32fs.cluster_size = fat32fs.bytes_per_sec * fat32fs.sec_per_clus;
+-  fat32fs.nclus = fat32fs.data_sec / fat32fs.sec_per_clus;
+-  if(fat32fs.cluster_size == 0 || fat32fs.nclus == 0)
+-    return -1;
+-
+-  fat_bytes = fat32fs.fat_sz * fat32fs.bytes_per_sec;
+-  needed = (fat32fs.nclus + 2) * 4;
+-  if(fat_bytes < needed)
++  uint clusters = (total - plan->start) / plan->stride;
++  if(plan->root != fat32_get32(boot + BPB_ROOTCLUS) || plan->root < 2 ||
++     plan->root - 2 >= clusters || (uint64)sectors * 512 < (clusters + 2) * 4)
+     return -1;
+ 
++  fat32fs.bytes_per_sec = 512;
++  fat32fs.sec_per_clus = plan->stride;
++  fat32fs.rsvd_sec = reserved;
++  fat32fs.num_fats = copies;
++  fat32fs.total_sec = total;
++  fat32fs.fat_sz = sectors;
++  fat32fs.root_clus = plan->root;
++  fat32fs.data_start_sec = plan->start;
++  fat32fs.data_sec = total - plan->start;
++  fat32fs.cluster_size = 512 * plan->stride;
++  fat32fs.nclus = clusters;
+   fat32fs.used = 1;
+   fat32fs.dev = mnt->dev;
+   fat32fs.next_free = 2;
+@@ -670,137 +545,6 @@ fat32_unmount(struct mount *mnt)
    mnt->fs_private = 0;
  }
  
@@ -2896,7 +3089,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  // Long-name fallback of fat32_lookup: scan the directory for an LFN
  // chain whose assembled name matches the query.
  static struct inode*
-@@ -846,125 +634,68 @@ fat32_lookup_lfn(struct inode *dp, char *name)
+@@ -846,125 +590,68 @@ fat32_lookup_lfn(struct inode *dp, char *name)
    return 0;
  }
  
@@ -3029,25 +3222,25 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
 +  if(old){
 +    if(old != target || block_write_bytes(ip->dev, fat32_clus_offset(fs, old) + within,
 +                                         (uchar*)bytes, count) != count)
++      return -1;
++  } else {
++    if(!index)
        return -1;
 -    if(block_write_bytes(fs->dev,
 -                         fat32_clus_offset(fs, clus) + off % fs->cluster_size,
 -                         buf, m) != m)
-+  } else {
-+    if(!index)
-+      return -1;
 +    int claimed = fat32_claim_cluster(fs, target, bytes, within, count);
 +    if(claimed == FS_RESELECT)
 +      return FS_RESELECT;
 +    if(claimed != target)
-+      return -1;
+       return -1;
 +    // An alias may still point beyond a truncate. Preserve the backend's
 +    // zero-filled intermediate clusters before linking the chosen extent.
 +    uint prev = fat32_cluster_at(ip, index - 1, 1), next;
 +    if(!prev || fat32_read_fat(fs, prev, &next) < 0 || !fat32_is_eoc(next) ||
 +       fat32_write_fat(fs, prev, target) < 0){
 +      fat32_free_chain(fs, target);
-       return -1;
++      return -1;
 +    }
 +    ip->addrs[2] = index;
 +    ip->addrs[3] = target;
@@ -3073,7 +3266,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  }
  
  static void
-@@ -972,6 +703,8 @@ fat32_itrunc(struct inode *ip)
+@@ -972,6 +659,8 @@ fat32_itrunc(struct inode *ip)
  {
    struct fat32_fs *fs = (struct fat32_fs*)ip->mnt->fs_private;
  
@@ -3082,7 +3275,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
    if(ip->nlink == 0){
      // Called from iput() after the last close of an unlinked file
      // or empty directory: the directory entry is already gone, so
-@@ -990,13 +723,29 @@ fat32_itrunc(struct inode *ip)
+@@ -990,13 +679,29 @@ fat32_itrunc(struct inode *ip)
    acquiresleep(&fs->lock);
    fat32_free_after(fs, ip->addrs[0]);
    releasesleep(&fs->lock);
@@ -3113,7 +3306,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  static struct inode*
  fat32_lookup(struct inode *dp, char *name)
  {
-@@ -1022,27 +771,21 @@ fat32_lookup(struct inode *dp, char *name)
+@@ -1022,27 +727,21 @@ fat32_lookup(struct inode *dp, char *name)
  }
  
  static struct inode*
@@ -3144,7 +3337,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
      return 0;
  
    attr = type == T_DIR ? FAT32_ATTR_DIR : FAT32_ATTR_ARCH;
-@@ -1063,14 +806,14 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -1063,14 +762,14 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
      dotdot[0] = '.';
      dotdot[1] = '.';
      if(fat32_add_entry(&tmp, dot, FAT32_ATTR_DIR, clus, 0, &dot_off) < 0){
@@ -3163,7 +3356,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
        return 0;
      }
    }
-@@ -1083,35 +826,6 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
+@@ -1083,35 +782,6 @@ fat32_create(struct inode *dp, char *name, short type, short major, short minor)
    return fat32_iget(dp->mnt, &de, entry_off);
  }
  
@@ -3199,7 +3392,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
  static int
  fat32_unlink(struct inode *dp, char *name)
  {
-@@ -1123,7 +837,16 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1123,7 +793,16 @@ fat32_unlink(struct inode *dp, char *name)
  
    if(fat32_name83(name, name83) < 0)
      return -1;
@@ -3217,7 +3410,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
      return -1;
  
    ip = fat32_iget(dp->mnt, &de, entry_off);
-@@ -1131,7 +854,7 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1131,7 +810,7 @@ fat32_unlink(struct inode *dp, char *name)
      return -1;
  
    ilock(ip);
@@ -3226,7 +3419,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
      iunlockput(ip);
      return -1;
    }
-@@ -1142,10 +865,15 @@ fat32_unlink(struct inode *dp, char *name)
+@@ -1142,10 +821,15 @@ fat32_unlink(struct inode *dp, char *name)
      return -1;
    }
  
@@ -3245,7 +3438,7 @@ index 5ad5e036c92b08fcfece5412bbcf8c0c0826a7a6..75b27805306fb403369926708e511bf4
    ip->nlink = 0;
    iunlockput(ip);
    return 0;
-@@ -1161,9 +889,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
+@@ -1161,9 +845,6 @@ fat32_link(struct inode *ip, struct inode *dp, char *name)
  }
  
  static struct inode_ops fat32_inode_ops = {
@@ -6537,10 +6730,10 @@ index 153536fc11c03cf1dbd968e7f335af9f4d027a09..1458004120276178e6e0059ea88e4ee3
        *d++ = *s++;
 diff --git a/src/kernel/svc.h b/src/kernel/svc.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..6df220be6924582c8a49256bffa700790d7647d0
+index 0000000000000000000000000000000000000000..dd1ba184fce82075fab1c7595f02c02ed82becb2
 --- /dev/null
 +++ b/src/kernel/svc.h
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,65 @@
 +#ifndef XV6_SVC_H
 +#define XV6_SVC_H
 +
@@ -6600,6 +6793,10 @@ index 0000000000000000000000000000000000000000..6df220be6924582c8a49256bffa70079
 +#define SVC_FS_UNLINK_SLOT 11
 +// mkdir/mknod proposal. Parent, stamp, device, candidate inode/cluster.
 +#define SVC_FS_ALLOC 12
++// Mount probe: device, 16-byte type name, zero. Reply: device, root,
++// inode table block and inode size (ext2) or first data sector and
++// sectors per cluster (FAT32). Only the kernel can publish a mount.
++#define SVC_FS_MOUNT 13
 +
 +#endif
 diff --git a/src/kernel/svcproxy.c b/src/kernel/svcproxy.c
@@ -7634,7 +7831,7 @@ index 2877d7c3cfa5ade2ac152e9c8959f6215e7f31f2..20f25d81bb49b7c8c65394bb4e6ae3ff
  
  
 diff --git a/src/kernel/vfs.c b/src/kernel/vfs.c
-index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e1342f2a861e 100644
+index 8c6ad122e10d781807e9c363c2724abcee871d3f..30f92924cfbfc8acbfe45e91393e7d1b38ef7cb1 100644
 --- a/src/kernel/vfs.c
 +++ b/src/kernel/vfs.c
 @@ -1,4 +1,5 @@
@@ -7643,7 +7840,16 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
  #include "types.h"
  #include "riscv.h"
  #include "defs.h"
-@@ -20,7 +21,7 @@ static struct {
+@@ -9,6 +10,8 @@
+ #include "sleeplock.h"
+ #include "file.h"
+ #include "vfs.h"
++#include "ipc.h"
++#include "svc.h"
+ 
+ static struct {
+   struct spinlock lock;
+@@ -20,7 +23,7 @@ static struct {
  static struct inode*
  xv6_lookup(struct inode *dp, char *name)
  {
@@ -7652,7 +7858,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
  }
  
  static int
-@@ -37,7 +38,8 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
+@@ -37,7 +40,8 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
    iunlock(ip);
  
    ilock(dp);
@@ -7662,7 +7868,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
      iunlock(dp);
      ilock(ip);
      ip->nlink--;
-@@ -51,9 +53,6 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
+@@ -51,9 +55,6 @@ xv6_link(struct inode *ip, struct inode *dp, char *name)
  }
  
  static struct inode_ops xv6_inode_ops = {
@@ -7672,7 +7878,79 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
    .trunc = itrunc,
    .lookup = xv6_lookup,
    .create = 0,
-@@ -133,6 +132,38 @@ vfs_init_inode(struct inode *ip)
+@@ -61,7 +62,7 @@ static struct inode_ops xv6_inode_ops = {
+ };
+ 
+ static int
+-xv6_mount(struct mount *mnt)
++xv6_mount(struct mount *mnt, const struct mount_plan *plan)
+ {
+   if(mnt == 0)
+     return -1;
+@@ -75,31 +76,31 @@ static struct fs_ops xv6_fs_ops = {
+   .unmount = 0,
+ };
+ 
+-static enum fs_type
+-vfs_parse_fstype(char *fstype)
+-{
+-  if(strncmp(fstype, "xv6", 4) == 0)
+-    return FS_XV6;
+-  if(strncmp(fstype, "ext2", 5) == 0)
+-    return FS_EXT2;
+-  if(strncmp(fstype, "fat32", 6) == 0)
+-    return FS_FAT32;
+-  return FS_NONE;
+-}
+-
+-static struct fs_ops*
+-vfs_fsops(enum fs_type fstype)
++// MOUNTING is reserved but invisible here. Never hold a spinlock or an
++// inode lock across IPC. Only a lost endpoint can trigger a fresh probe.
++static int
++probe_volume(char *type, uint dev, struct mount_plan *plan)
+ {
+-  switch(fstype){
+-  case FS_XV6:
+-    return &xv6_fs_ops;
+-  case FS_EXT2:
+-    return ext2_get_fs_ops();
+-  case FS_FAT32:
+-    return fat32_get_fs_ops();
+-  default:
++  while(!killed(myproc())){
++    int pid = svc_wait_ready(SVC_FS);
++    if(pid < 0)
++      return -1;
++    struct ipc_msg m = { .op = SVC_FS_MOUNT, .args = {dev} };
++    strncpy((char *)&m.args[1], type, 16);
++    if(kipc_call(pid, &m) < 0){
++      if(svc_lookup(SVC_FS) != pid)
++        continue;
++      return -1;
++    }
++    if(m.sender != pid || m.op != SVC_FS_MOUNT || m.args[0] != dev)
++      return -1;
++    for(int i = 1; i <= 3; i++)
++      if(!m.args[i] || m.args[i] != (uint)m.args[i])
++        return -1;
++    *plan = (struct mount_plan){m.args[1], m.args[2], m.args[3]};
+     return 0;
+   }
++  return -1;
+ }
+ 
+ void
+@@ -119,7 +120,7 @@ vfsinit(void)
+   root->fsops = &xv6_fs_ops;
+   root->fs_private = 0;
+ 
+-  if(root->fsops->mount(root) < 0)
++  if(root->fsops->mount(root, 0) < 0)
+     panic("vfsinit: xv6 mount");
+ 
+   root->state = MOUNTED;
+@@ -133,6 +134,38 @@ vfs_init_inode(struct inode *ip)
    ip->ops = &xv6_inode_ops;
  }
  
@@ -7711,18 +7989,31 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
  int
  vfs_mount(char *fstype, char *path, int dev)
  {
-@@ -153,7 +184,9 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -146,14 +179,15 @@ vfs_mount(char *fstype, char *path, int dev)
+   if(fstype == 0 || path == 0 || dev <= 0)
+     return -1;
  
-   // The xv6 root filesystem is mounted at boot and cannot be
-   // mounted again.
+-  type = vfs_parse_fstype(fstype);
+-  ops = vfs_fsops(type);
+-  if(type == FS_NONE || ops == 0)
+-    return -1;
+-
+-  // The xv6 root filesystem is mounted at boot and cannot be
+-  // mounted again.
 -  if(type == FS_XV6)
-+  // svcfs and the lookup epochs share the fixed block device mapping.
-+  if(type == FS_XV6 || (type == FS_EXT2 && dev != EXT2DEV) ||
-+     (type == FS_FAT32 && dev != FAT32DEV))
++  // Keep the device-to-backend binding fixed in the kernel. The service
++  // decides whether the requested type and the on-disk format are supported.
++  if(dev == EXT2DEV){
++    type = FS_EXT2;
++    ops = ext2_get_fs_ops();
++  } else if(dev == FAT32DEV){
++    type = FS_FAT32;
++    ops = fat32_get_fs_ops();
++  } else
      return -1;
  
    if(path[0] == '/' && path[1] == '\0')
-@@ -181,9 +214,11 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -181,9 +215,11 @@ vfs_mount(char *fstype, char *path, int dev)
    // Resolve the final component in the parent we just found. Besides
    // avoiding a second path walk, this keeps parent and mp in one view.
    ilock(parent);
@@ -7736,7 +8027,17 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
      iput(parent);
      end_op();
      releasesleep(&mtable.oplock);
-@@ -256,6 +291,7 @@ vfs_mount(char *fstype, char *path, int dev)
+@@ -245,7 +281,8 @@ vfs_mount(char *fstype, char *path, int dev)
+   release(&mtable.lock);
+   iunlock(mp);
+ 
+-  if(ops->mount(mnt) < 0){
++  struct mount_plan plan;
++  if(probe_volume(fstype, dev, &plan) < 0 || ops->mount(mnt, &plan) < 0){
+     acquire(&mtable.lock);
+     memset(mnt, 0, sizeof(*mnt));
+     release(&mtable.lock);
+@@ -256,6 +293,7 @@ vfs_mount(char *fstype, char *path, int dev)
      return -1;
    }
  
@@ -7744,7 +8045,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
    acquire(&mtable.lock);
    mnt->state = MOUNTED;
    release(&mtable.lock);
-@@ -287,7 +323,7 @@ vfs_umount(char *path)
+@@ -287,7 +325,7 @@ vfs_umount(char *path)
      goto bad;
  
    ilock(parent);
@@ -7753,7 +8054,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
    iunlock(parent);
    if(mp == 0)
      goto bad;
-@@ -449,11 +485,11 @@ vfs_lookup(struct inode *dp, char *name)
+@@ -449,11 +487,11 @@ vfs_lookup(struct inode *dp, char *name)
  }
  
  struct inode*
@@ -7767,7 +8068,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
  }
  
  int
-@@ -474,30 +510,6 @@ vfs_link(struct inode *ip, struct inode *dp, char *name)
+@@ -474,30 +512,6 @@ vfs_link(struct inode *ip, struct inode *dp, char *name)
    return ip->ops->link(ip, dp, name);
  }
  
@@ -7799,7 +8100,7 @@ index 8c6ad122e10d781807e9c363c2724abcee871d3f..f4d2ae4f49d28c7f905303001381e134
  vfs_itrunc(struct inode *ip)
  {
 diff --git a/src/kernel/vfs.h b/src/kernel/vfs.h
-index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..f179adaf4b5212510749621dd06bed579ccf00c6 100644
+index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..1a2989511a3d2d1a2725535174a80501859d7f0c 100644
 --- a/src/kernel/vfs.h
 +++ b/src/kernel/vfs.h
 @@ -1,4 +1,5 @@
@@ -7822,7 +8123,7 @@ index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..f179adaf4b5212510749621dd06bed57
  
  enum fs_type {
    FS_NONE = 0,
-@@ -26,12 +32,9 @@ enum mount_state {
+@@ -26,19 +32,21 @@ enum mount_state {
  
  // Per-inode operations. Each filesystem backend provides its own table.
  struct inode_ops {
@@ -7836,6 +8137,20 @@ index 6165b0a84daaa6e0e5d89827127edd2b5b20fdb3..f179adaf4b5212510749621dd06bed57
    int  (*unlink)(struct inode *dp, char *name);
    int  (*link)(struct inode *ip, struct inode *dp, char *name);
  };
+ 
+-// Per-filesystem operations. Each backend validates and initializes a mount.
++// svcfs nominates a layout. Check it against the volume before publishing.
++struct mount_plan {
++  uint root, start, stride;
++};
++
++// The boot-time xv6 root has no external mount plan.
+ struct fs_ops {
+-  int (*mount)(struct mount *mnt);
++  int (*mount)(struct mount *mnt, const struct mount_plan *plan);
+   void (*unmount)(struct mount *mnt);
+ };
+ 
 diff --git a/src/kernel/virtio_disk.c b/src/kernel/virtio_disk.c
 index 8f4b621aba6429dc7b8565d3eec0e1ac2f264b85..b5d58da761a601dd391e6ab90d63e75b345300ec 100644
 --- a/src/kernel/virtio_disk.c
@@ -10189,10 +10504,10 @@ index 0000000000000000000000000000000000000000..6fd47b9ca7643bfbf090066ceb4345c9
 +}
 diff --git a/src/user/svcfs.c b/src/user/svcfs.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..bebdb4979659c302cebb3877034aa39ea48a8915
+index 0000000000000000000000000000000000000000..722c9dbd9b53582e819c065d194ddb67a00045ae
 --- /dev/null
 +++ b/src/user/svcfs.c
-@@ -0,0 +1,973 @@
+@@ -0,0 +1,1021 @@
 +// Disk layouts and lookup rules from BUAA HandsoMeOS 41290d3 and MIT xv6 rev5. See src/NOTICE.md.
 +#include "kernel/types.h"
 +#include "kernel/fs.h"
@@ -10670,6 +10985,51 @@ index 0000000000000000000000000000000000000000..bebdb4979659c302cebb3877034aa39e
 +  return 1;
 +}
 +
++// Probe only an unexposed volume. The VFS serializes mount publication,
++// so a replacement service can repeat this read-only operation.
++static int
++probe_volume(struct ipc_msg *m)
++{
++  uint64 dev = m->args[0];
++  if((dev != EXT2DEV && dev != FAT32DEV) || m->args[3])
++    return -1;
++  const char *type = dev == EXT2DEV ? "ext2" : "fat32";
++  char *name = (char *)&m->args[1];
++  for(int i = 0; ; i++){
++    if(name[i] != type[i])
++      return -1;
++    if(!type[i])
++      break;
++  }
++
++  if(dev == EXT2DEV){
++    struct ext2_layout fs;
++    if(ext2_layout_load(&fs) < 0 || fs.inodes < 2 || fs.inodes > BSIZE * 8 ||
++       fs.bitmap <= 2 || fs.bitmap >= fs.table || fs.imap <= 2 ||
++       fs.imap >= fs.table || fs.imap == fs.bitmap)
++      return -1;
++    // Inode 2 must be allocated and must name a directory.
++    if(fs_read_block(fs.imap, block.data, EXT2DEV) < 0 || !(block.data[0] & 2) ||
++       fs_read_block(fs.table + fs.stride / BSIZE, block.data, EXT2DEV) < 0 ||
++       (disk_u16(fs.stride % BSIZE) & 0xf000) != 0x4000)
++      return -1;
++    m->args[1] = 2;
++    m->args[2] = fs.table;
++    m->args[3] = fs.stride;
++  } else {
++    struct fat_layout fs;
++    if(fat_layout_load(&fs) < 0)
++      return -1;
++    uint root = disk_u32(44), loaded = FAT32_BLOCKS, next;
++    if(root < 2 || root - 2 >= fs.clusters || fat_next(&fs, root, &loaded, &next) < 0)
++      return -1;
++    m->args[1] = root;
++    m->args[2] = fs.data;
++    m->args[3] = fs.spc;
++  }
++  return 0;
++}
++
 +// The hint selects a scan start only. Re-read the FAT on every proposal;
 +// an intervening directory edit may consume a previously free cluster.
 +static uint
@@ -11095,7 +11455,10 @@ index 0000000000000000000000000000000000000000..bebdb4979659c302cebb3877034aa39e
 +      exit(1);
 +    if(!(request.token & IPC_TOKEN_KERNEL))
 +      request.op = IPC_OP_ERROR;
-+    else if(request.op == SVC_FS_READ_INODE){
++    else if(request.op == SVC_FS_MOUNT){
++      if(probe_volume(&request) < 0)
++        request.op = IPC_OP_ERROR;
++    } else if(request.op == SVC_FS_READ_INODE){
 +      if(read_file(&request, ROOTDEV) < 0)
 +        request.op = IPC_OP_ERROR;
 +    } else if(request.op == SVC_FS_EMPTY){
