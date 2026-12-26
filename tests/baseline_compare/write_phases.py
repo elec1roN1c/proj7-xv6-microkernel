@@ -93,9 +93,10 @@ commit_write""" % externs),
   end_op();"""),
         ("  int result = size ? commit_write", """  uint64 resolving = stamp();
   int result = size ? commit_write"""),
-        ("  if(size)\n    request->written = result;", """  if(msg.op == SVC_FILE_ACK)
+        ("  acquire(&request_lock);\n  if(size){\n    request->written = result;", """  acquire(&request_lock);
+  if(msg.op == SVC_FILE_ACK)
     ack_resolve += stamp() - resolving;
-  if(size)
+  if(size){
     request->written = result;"""),
         ("    int rc = kipc_guarded(pid, &msg, payload, size, size ? IPC_TO_SERVER : 0, 0);", """    uint64 start = stamp();
     int rc = kipc_guarded(pid, &msg, payload, size, size ? IPC_TO_SERVER : 0, 0);
