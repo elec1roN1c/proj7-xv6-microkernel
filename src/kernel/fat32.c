@@ -543,7 +543,7 @@ recover_orphans(struct fat32_fs *fs)
       return -1;
   // A loose target may already have joined a recovered chain. Repeating
   // a clear here is safe because no allocator can run before publication.
-  for(int i = 0; i < 2; i++){
+  for(int i = 1; i >= 0; i--){
     if(s->loose[i]){
       fat32_write_fat(fs, s->loose[i], 0);
       s->loose[i] = 0;

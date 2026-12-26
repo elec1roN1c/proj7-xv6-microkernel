@@ -1,5 +1,6 @@
 """Check the FAT32 observer against a real cold trace and altered copies."""
 from pathlib import Path
+from fat_snapshot import FatImage
 import shutil
 import subprocess
 import sys
@@ -30,8 +31,13 @@ with tempfile.TemporaryDirectory() as tmp:
     probed = lines[start + mount - 1].startswith("route blk ")
     fat = mount - 1 if probed else 5
     if probed:
-        trial("missing volume request", {mount - 3: ""})
-        trial("failed boot block", {mount - 2: lines[start + mount - 2][:-1] + "0"})
+        tracked = FatImage(out / "cold.fat.gz").data[3:11] == b"P7XV6O01"
+        boot = mount - 2 - tracked
+        trial("missing volume request", {boot - 1: ""})
+        trial("failed boot block", {boot: lines[start + boot][:-1] + "0"})
+        if tracked:
+            trial("missing orphan record", {boot + 1: ""})
+            trial("wrong reserved block", {boot + 1: lines[start + boot + 1].replace(" 15 ", " 14 ")})
         trial("FAT read twice", {5: lines[start + fat] + "\n" + lines[start + 5]})
     for label, delta, field, value in [
             ("physical opcode", 1, 4, "3"), ("first cluster", 3, 5, "0"),
