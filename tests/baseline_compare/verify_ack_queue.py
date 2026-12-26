@@ -10,8 +10,9 @@ from statistics import median
 import struct
 import sys
 
-from ack_queue import (BASE, START, JOINT, FOLD, variants, audit, queue_stats,
-                       require, schedule, ticks)
+from ack_queue import (BASE, START, JOINT, FOLD, ROOT_BYTES, variants, audit, check_root,
+                       queue_stats, require, schedule, ticks)
+from check_ack_build import BEFORE
 from verify_run import console
 from stream_write.audit import root_file
 
@@ -37,7 +38,7 @@ def check_build(root, arch, pin, tree, plans):
         require(hashlib.file_digest(f, "sha256").hexdigest() == orig["hashes"]["image"] == meta["seed"]
                 and f.tell() == meta["disk_bytes"], "seed image")
     with lzma.open(root / "seed.img.xz", "rb") as f:
-        disk = f.read(2000*1024)
+        disk = f.read(ROOT_BYTES)
     require(hashlib.sha256(root_file(disk, "pairbench")[1]).hexdigest() == orig["hashes"]["binary"]
             and disk[1088:1152] == bytes(64), "seed application or receipts")
     blank = b"".join(bytes([i])*1024 for i in range(1, 65))
@@ -70,10 +71,10 @@ def check_build(root, arch, pin, tree, plans):
     revision, = re.findall(r"^runner ([a-f0-9]{40})$", runner, re.M)
     scripts = re.findall(r"^([a-f0-9]{64})  (tests/\S+)$", runner, re.M)
     require(len({path for _, path in scripts}) == len(scripts) == 6, "runner scripts")
-    return meta["cpus"], meta["qemu"], revision, scripts
+    return (meta["cpus"], meta["qemu"], revision, scripts), disk
 
 
-def collect(root, arch, plans):
+def collect(root, arch, plans, seed):
     output = (root / "runner.log").read_text()
     require(output.endswith("EXIT:0\n"), root)
     timeouts = list(root.glob("*.boot-timeout-*.log"))
@@ -102,6 +103,8 @@ def collect(root, arch, plans):
         transcripts.append(f"{log.name} write 4 {clients} {row['host_ns']//1000} "
                            f"{row['rd_operations']} {row['wr_operations']}")
         row["pairs"] = audit(row, log)
+        if plans["current"][0] != BEFORE:
+            check_root(row, seed)
         for field in ("receipt", "second"):
             raw = bytes.fromhex(row[field])
             if any(raw):
@@ -140,6 +143,13 @@ def stats(arch, names, data):
                       "waiting", "holding", "peer_wait", "peer_hold", "confirm_time", "ack_time"):
                 norm = 256 if k in ("waiting", "holding", "peer_wait", "peer_hold", "confirm_time", "ack_time") else 1
                 row[k] = "" if name == "buaa" else median(r[k] for r in queue) / norm
+            # A joining caller waits through its own I/O. Separate it from
+            # callers that perform the transaction, including unpaired writes.
+            for total, peer in (("waiting", "peer_wait"), ("holding", "peer_hold")):
+                owners = [(r[total]-r[peer]) / (256-r["joins"]) for r in queue if name != "buaa"]
+                joined = [r[peer] / r["joins"] for r in queue if r.get("joins")]
+                row["owner_" + total] = median(owners) if owners else ""
+                row["joined_" + total] = median(joined) if joined else ""
             yield row
 
 
@@ -180,8 +190,9 @@ def replay(root, out):
     machines = []
     for arch in ("loongarch", "riscv"):
         d = root / "bench" / arch
-        machines.append(check_build(d, arch, pin, tree, plans))
-        data = collect(d, arch, plans)
+        machine, seed = check_build(d, arch, pin, tree, plans)
+        machines.append(machine)
+        data = collect(d, arch, plans, seed)
         summaries.extend(stats(arch, plans, data))
         deltas.extend(comparisons(arch, plans, data))
     require(machines[0] == machines[1], machines)

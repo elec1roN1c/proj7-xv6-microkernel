@@ -1,5 +1,6 @@
 """Isolate device and queue effects for root-volume 4 B overwrites."""
 import argparse
+import hashlib
 import io
 import json
 import lzma
@@ -16,6 +17,7 @@ from run import BASE, HERE, build, digest, require, sample
 from journal.run import copy_disk
 from run_pair import FLAGS, instrument
 from write_phases import CLOCK, patch
+from stream_write.audit import root_file
 
 START = "662491ad9baadaebcb4db7e83a3528fb56170f5c"
 JOINT = "912a8eb7ac5186d021aa14b28fbba0da9e659237"
@@ -24,6 +26,7 @@ PAIR = FLAGS.removeprefix("CPPFLAGS=")
 BOTH = PAIR + " -DPROJ7_PAIR_ACK"
 TOGETHER = BOTH + " -DPROJ7_FOLD_ACK"
 SECTOR = " -DPROJ7_SECTOR_ACK"
+ROOT_BYTES = 2000 * 1024
 COUNTERS = ("done joins waiting holding peer_wait peer_hold writes status confirms "
             "confirm_time ack_ops ack_bytes ack_time clears").split()
 
@@ -166,6 +169,32 @@ def audit(row, log):
     return pairs
 
 
+def check_root(row, seed):
+    """Reconstruct the stopped volume from the shared seed and changed xv6 blocks."""
+    image = bytearray(seed)
+    for key, value in row["blocks"].items():
+        start, data = 1024 * int(key), bytes.fromhex(value)
+        require(str(start//1024) == key and 0 <= start < len(seed) and len(data) == 1024 and
+                seed[start:start+1024] != data, key)
+        image[start:start+1024] = data
+    require(len(image) == ROOT_BYTES and hashlib.sha256(image).hexdigest() == row["reboot_sha256"]
+            and image[1088:1152].hex() == row["receipt"] + row["second"] and
+            image[1024:1088] == seed[1024:1088] and image[1152:2048] == seed[1152:2048], row["log"])
+    nlog, start = struct.unpack_from("<II", seed, 1024+16)
+    allowed = {1, *range(start, start+nlog)}
+    # root_file also checks the log is clear and all data blocks are allocated.
+    for lane, file in enumerate(("wb-a", "wb-b")):
+        ino, data, _ = root_file(image, file)
+        _, original, blocks = root_file(seed, file)
+        expected = bytearray(original)
+        if lane < row["clients"]:
+            allowed.add(blocks[0])
+            for i in range(256 // row["clients"]):
+                struct.pack_into("<I", expected, i*4, 0xa5010000 + (lane << 20) + i)
+        require(ino == 16 + lane and data == expected, (row["log"], file))
+    require(set(map(int, row["blocks"])) <= allowed, (row["log"], "unrelated root block changed"))
+
+
 def measure(arch, sha, out):
     out.mkdir(parents=True)
     plans = variants(sha)
@@ -188,6 +217,8 @@ def measure(arch, sha, out):
                     files.extractall(work / folder, filter="data")
                 kernels[name] = compile_kernel(arch, work / folder / "src", args, out / f"{name}.build.log")
         with image.open("rb") as disk, lzma.open(out / "seed.img.xz", "wb", preset=2) as saved:
+            root = disk.read(ROOT_BYTES)
+            disk.seek(0)
             shutil.copyfileobj(disk, saved)
         meta["seed"] = seed
         meta["disk_bytes"] = image.stat().st_size
@@ -207,14 +238,19 @@ def measure(arch, sha, out):
                 stage = phase
             log = out / f"{phase}-{number}-{clients}-{name}.log"
             row, = sample(arch, "buaa" if name == "buaa" else "team", kernels[name], image,
-                          seed, work, log, [("write", 4, clients)], retry_harts=True, copy_fixture=copy_disk)
+                          seed, work, log, [("write", 4, clients)], retry_harts=True, copy_fixture=copy_disk,
+                          capture_bytes=ROOT_BYTES)
+            before = row.pop("before_reboot")
             with (work / "trial.img").open("rb") as disk:
-                disk.seek(1024+96)
-                row["second"] = disk.read(32).hex()
-                disk.seek(2048)
-                require(disk.read(4) == bytes(4), "log still published")
+                after = disk.read(ROOT_BYTES)
+            require(before == after, (log, "root volume changed on reboot"))
+            row["second"] = before[1120:1152].hex()
+            row["blocks"] = {str(i//1024): before[i:i+1024].hex() for i in range(0, ROOT_BYTES, 1024)
+                             if before[i:i+1024] != root[i:i+1024]}
+            row["reboot_sha256"] = hashlib.sha256(after).hexdigest()
             row.update(phase=phase, round=number, name=name, log=log.name)
             print(json.dumps(row), file=file, flush=True)
+            check_root(row, root)
             audit(row, log)
             if phase != "speed":
                 ticks(log)

@@ -216,7 +216,7 @@ def verify(arch, name, kernel, disk, log, case, count, retry_harts=False):
 
 
 def sample(arch, name, kernel, fixture, sha, work, log, cases, retry_harts=False,
-           copy_fixture=shutil.copyfile):
+           copy_fixture=shutil.copyfile, capture_bytes=0):
     disk = work / "trial.img"
     copy_fixture(fixture, disk)
     require(digest(disk) == sha and receipt(disk) == bytes(32), "bad fixture")
@@ -232,6 +232,9 @@ def sample(arch, name, kernel, fixture, sha, work, log, cases, retry_harts=False
                 request(stream, "qmp_capabilities")
                 rows = [measure(g, stream, case) for case in cases]
     if cases[0][0] == "write":
+        if capture_bytes:
+            with disk.open("rb") as source:
+                rows[0]["before_reboot"] = source.read(capture_bytes)
         rows[0]["receipt"] = verify(arch, name, kernel, disk, log, cases[0], rows[0]["calls"], retry_harts)
     return rows
 
