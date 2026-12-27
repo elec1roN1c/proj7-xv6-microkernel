@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure tracked source deltas and the actual loadable images. No guest execution."""
 import argparse
+import hashlib
 from collections import Counter
 from pathlib import Path
 import shutil
@@ -78,6 +79,16 @@ def loads(image):
     if not segments:
         raise ValueError("missing loadable segments")
     return machine, entry, segments
+
+
+def load_digest(image):
+    """Hash the entry point and mapped segments independent of DWARF and paths."""
+    machine, entry, segments = image
+    h = hashlib.sha256(struct.pack("<HQQ", machine, entry, len(segments)))
+    for flags, va, pa, size, data in segments:
+        h.update(struct.pack("<I4Q", flags, va, pa, size, len(data)))
+        h.update(data)
+    return h.hexdigest()
 
 
 def audit(out):

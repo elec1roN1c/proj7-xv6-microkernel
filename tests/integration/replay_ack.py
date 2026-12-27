@@ -116,12 +116,22 @@ def builds(root, sha):
         require((d / "version").read_bytes() == (root / "version").read_bytes(), d)
         verify_matrix(d)
         lines = (root / (mode + ".log")).read_text().splitlines()
-        require(lines[0] == "CPPFLAGS=" + options and lines[-2:] == ["30 passes", "EXIT:0"], d)
-        rows = iter(lines[4:-2])
+        require(lines[0] == "CPPFLAGS=" + options and lines[-1] == "EXIT:0", d)
+        tickets = (root / "tickets").is_dir()
+        if tickets:
+            require(lines[1] == "source " + " ".join((root / "version").read_text().split()) and
+                    lines[2:5] == lines[-4:-1] and lines[4] == "PASS 30/30 suites", d)
+            rows = iter(lines[5:-4])
+        else:
+            require(lines[-2] == "30 passes", d)
+            rows = iter(lines[4:-2])
         for case in (d / "list").read_text().split():
             digest, name = next(rows).split()
             require(re.fullmatch("[0-9a-f]{64}", digest) and name == case + "/src/kernel/kernel", case)
-            if options:
+            if options and tickets:
+                for symbol in ("sys_fs_ticket", "log_write_ack"):
+                    require(re.fullmatch("[0-9a-f]{16} " + symbol, next(rows)), case)
+            elif options:
                 require(next(rows) == "log_write_ack", case)
         require(not list(rows), d)
     for arch in ("loongarch", "riscv"):

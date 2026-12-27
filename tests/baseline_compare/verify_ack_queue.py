@@ -10,13 +10,14 @@ import re
 from statistics import median
 import struct
 
-from ack_queue import (BASE, START, JOINT, FOLD, ROOT_BYTES, variants, audit, check_root,
+from ack_queue import (BASE, START, JOINT, FOLD, PRE_TICKETS, ROOT_BYTES, variants, audit, check_root,
                        queue_stats, require, schedule, ticks)
 from check_ack_build import BEFORE
 from verify_run import console
 from stream_write.audit import root_file
 
 TREES = {
+    PRE_TICKETS: "3fb5da21d3c6694f6d0bf45bff9da9b78d7c85fd",
     BASE: "498f055a0df25ac3ea2519a756dc1027fa6b8629",
     START: "9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd",
     JOINT: "babaa1566a110a1e6812b007ac3af9219c2740ed",
@@ -33,6 +34,8 @@ def check_build(root, arch, pin, tree, plans):
             meta["candidate"] == pin and meta["cpus"] == orig["cpus"] and
             meta["variants"] == {k: list(v) for k, v in plans.items()} and
             meta["trees"] == {k: trees[v[0]] for k, v in plans.items()}, root)
+    if "oldwide" in plans:
+        require(meta["frontier"] is True, "expected ticket layout")
     require(meta["latency"] == json.loads((root / "latency.json").read_text()), "latency hashes")
     with lzma.open(root / "seed.img.xz", "rb") as f:
         require(hashlib.file_digest(f, "sha256").hexdigest() == orig["hashes"]["image"] == meta["seed"]
@@ -71,10 +74,10 @@ def check_build(root, arch, pin, tree, plans):
     revision, = re.findall(r"^runner ([a-f0-9]{40})$", runner, re.M)
     scripts = re.findall(r"^([a-f0-9]{64})  (tests/\S+)$", runner, re.M)
     require(len({path for _, path in scripts}) == len(scripts) == 6, "runner scripts")
-    return (meta["cpus"], meta["qemu"], revision, scripts), disk
+    return (meta["cpus"], meta["qemu"], revision, scripts), disk, meta.get("frontier", False)
 
 
-def collect(root, arch, plans, seed):
+def collect(root, arch, plans, seed, frontier=False):
     output = (root / "runner.log").read_text()
     require(output.endswith("EXIT:0\n"), root)
     timeouts = list(root.glob("*.boot-timeout-*.log"))
@@ -103,8 +106,8 @@ def collect(root, arch, plans, seed):
         transcripts.append(f"{log.name} write 4 {clients} {row['host_ns']//1000} "
                            f"{row['rd_operations']} {row['wr_operations']}")
         row["pairs"] = audit(row, log)
-        if plans["current"][0] != BEFORE:
-            check_root(row, seed)
+        if "current" not in plans or plans["current"][0] != BEFORE:
+            check_root(row, seed, frontier)
         for field in ("receipt", "second"):
             raw = bytes.fromhex(row[field])
             if any(raw):
@@ -187,16 +190,16 @@ def write(path, rows):
             writer.writerow({k: round(v, 3) if isinstance(v, float) else v for k, v in row.items()})
 
 
-def replay(root, out, focus=False):
+def replay(root, out, focus=False, tickets=False):
     pin, tree = (root / "version").read_text().splitlines()
-    plans = variants(pin, focus)
+    plans = variants(pin, focus, tickets)
     summaries, deltas = [], []
     machines = []
     for arch in ("loongarch", "riscv"):
         d = root / "bench" / arch
-        machine, seed = check_build(d, arch, pin, tree, plans)
+        machine, seed, frontier = check_build(d, arch, pin, tree, plans)
         machines.append(machine)
-        data = collect(d, arch, plans, seed)
+        data = collect(d, arch, plans, seed, frontier)
         summaries.extend(stats(arch, plans, data))
         deltas.extend(comparisons(arch, plans, data))
     require(machines[0] == machines[1], machines)
@@ -209,6 +212,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--focus", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--focus", action="store_true")
+    mode.add_argument("--tickets", action="store_true")
     args = parser.parse_args()
-    replay(args.root, args.out, args.focus)
+    replay(args.root, args.out, args.focus, args.tickets)

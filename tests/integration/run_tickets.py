@@ -10,6 +10,7 @@ import tempfile
 
 from run_two_writers import HERE, INITIAL, Guest, copy_disk, require, send
 from run_slots import records, superblock
+from release.footprint import loads, load_digest
 from ticket_cases import ROOT, Proof, exercise, pair_handoff, cuts, same_inode, malformed
 
 BEFORE = "e5afa351acf58fb78ecb63f2f673886a4b832403"
@@ -41,6 +42,7 @@ def build(arch, sha, out, work, sector):
                         "kernel/kernel", "fs.img"], cwd=src, stdout=log, stderr=subprocess.STDOUT, check=True)
     kernel = src / "kernel/kernel"
     (out / "revision").write_text(f"{arch} {sha} {flags}\n{hashlib.sha256(kernel.read_bytes()).hexdigest()}\n")
+    (out / "load.sha256").write_text(load_digest(loads(kernel.read_bytes())) + "\n")
     shutil.copyfile(src / "kernel/kernel.sym", out / "normal.sym")
     shutil.copyfile(kernel, work / "normal")
     return work / "normal", src / "fs.img"
@@ -125,6 +127,7 @@ def main():
         config, digest = (out / "revision").read_text().splitlines()
         flags = WIDE + (" -DPROJ7_SECTOR_ACK" if args.sector_ack else "")
         require(config == f"{arch} {sha} {flags}" and re.fullmatch("[0-9a-f]{64}", digest), config)
+        require(re.fullmatch("[0-9a-f]{64}\\n", (out / "load.sha256").read_text()), "loadable bytes")
         symbols = (out / "normal.sym").read_text()
         require(("sys_fs_ticket" in symbols) == (sha != BEFORE) and
                 not any(s in symbols for s in ("sys_journal_write_test", "pair_event", "batch_cut")),

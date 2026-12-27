@@ -1,13 +1,11 @@
 """Compare the default and folded ELF load images independently of debug information."""
-import hashlib
 from pathlib import Path
-import struct
 import subprocess
 import sys
 import tempfile
 
 from ack_queue import START, TOGETHER, SECTOR, gitref, require
-from release.footprint import ROOT, loads
+from release.footprint import ROOT, loads, load_digest as digest
 
 BEFORE = "c267c1bd27b9764015b3584b52cf7d0b9f2a341e"
 
@@ -20,15 +18,6 @@ def build(rev, arch, flags):
         subprocess.run(["make", "-j4", "ARCH=" + arch, "CPPFLAGS=" + flags, "kernel/kernel"],
                        cwd=src, check=True, stdout=subprocess.DEVNULL)
         return loads((src / "kernel/kernel").read_bytes())
-
-
-def digest(image):
-    machine, entry, segments = image
-    h = hashlib.sha256(struct.pack("<HQQ", machine, entry, len(segments)))
-    for flags, va, pa, size, data in segments:
-        h.update(struct.pack("<I4Q", flags, va, pa, size, len(data)))
-        h.update(data)
-    return h.hexdigest()
 
 
 def check(pin):

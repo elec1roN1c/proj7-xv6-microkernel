@@ -1,7 +1,12 @@
-// Built once per architecture with the original BUAA user library.
+// The BUAA comparison builds the ordinary workload with the original library.
+// The opt-in ticket cost experiment builds one dual-capable client for both paths.
 #include "kernel/types.h"
 #include "kernel/fcntl.h"
 #include "user/user.h"
+#ifdef PROJ7_DUAL_RECEIPTS
+#include "kernel/ticket.h"
+static int tracked;
+#endif
 
 enum { K = 1024, HOT = 16*K, STREAM = 128*K, LARGE = 64*K };
 static char buf[K];
@@ -88,6 +93,16 @@ worker(int lane, int clients, int chunk, int scans, int ready, int gate)
     for(int i = 0; i < n; i++){
       for(int j = 0; j < chunk/4; j++)
         words[j] = pattern(lane, i*(chunk/4)+j);
+#ifdef PROJ7_DUAL_RECEIPTS
+      if(tracked){
+        struct fs_ticket t = { .client = 1 + lane*256 + i, .offset = i*4, .count = 4 };
+        check(fs_ticket(fd, TICKET_PREPARE, &t, 0) == 0);
+        check(fs_ticket(fd, TICKET_SUBMIT, &t, words) == 4);
+        check(fs_ticket(fd, TICKET_STATUS, &t, 0) == 4 && t.state == RECEIPT_COMMITTED);
+        check(fs_ticket(fd, TICKET_ACK, &t, 0) == 4);
+        continue;
+      }
+#endif
       check(write(fd, words, chunk) == chunk);
     }
     check(close(fd) == 0);
@@ -120,6 +135,13 @@ main(int argc, char **argv)
     exit(0);
   }
   int scans = !strcmp(argv[1], "write") ? -1 : !strcmp(argv[1], "cold") ? 0 : 128;
+#ifdef PROJ7_DUAL_RECEIPTS
+  tracked = !strcmp(argv[1], "ticket");
+  if(tracked){
+    check(chunk == 4);
+    scans = -1;
+  }
+#endif
   int gate[2], ready[2], status;
   check(pipe(gate) == 0 && pipe(ready) == 0);
   for(int lane = 0; lane < clients; lane++){

@@ -151,10 +151,10 @@ def measure(g, stream, case):
         require(io_delta["rd_operations"] == 0, f"unexpected cache miss: {g.serial}")
     if mode == "cold":
         require(io_delta["rd_bytes"] >= 128*1024, f"not cold: {g.serial}")
-    if mode != "write":
+    if mode not in ("write", "ticket"):
         require(io_delta["wr_operations"] == 0, g.serial)
     count = {"hot": 128*16384//chunk, "cold": 128, "write": 256 if chunk == 4 else 64,
-             "window": 32 * chunk}[mode]
+             "ticket": 256, "window": 32 * chunk}[mode]
     print(g.serial.name, mode, chunk, clients, elapsed//1000, io_delta["rd_operations"],
           io_delta["wr_operations"], flush=True)
     return dict(mode=mode, chunk=chunk, clients=clients, calls=count, host_ns=elapsed, **io_delta)
@@ -201,8 +201,11 @@ def verify(arch, name, kernel, disk, log, case, count, retry_harts=False):
     else:
         magic, state, req, ino, off, n, result = struct.unpack("<IIQIIIi", raw)
         words = count//clients
-        require(req >> 32 and ino > 1 and (magic, state, req & 0xffffffff, off, n, result)
-                == (0x31525746, 2, words, (words-1)*chunk, chunk, chunk), raw.hex())
+        require(req >> 32 and ino > 1 and (magic, state, n, result) == (0x31525746, 2, chunk, chunk), raw.hex())
+        if case[0] == "ticket":
+            require((req & 0xffffffff) == 1 and off % chunk == 0 and off < words*chunk, raw.hex())
+        else:
+            require((req & 0xffffffff, off) == (words, (words-1)*chunk), raw.hex())
     with disk.open("rb") as f:
         f.seek(1024+96)
         second = f.read(32)
@@ -231,7 +234,7 @@ def sample(arch, name, kernel, fixture, sha, work, log, cases, retry_harts=False
                 require("QMP" in json.loads(stream.readline()), log)
                 request(stream, "qmp_capabilities")
                 rows = [measure(g, stream, case) for case in cases]
-    if cases[0][0] == "write":
+    if cases[0][0] in ("write", "ticket"):
         if capture_bytes:
             with disk.open("rb") as source:
                 rows[0]["before_reboot"] = source.read(capture_bytes)
