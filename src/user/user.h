@@ -54,6 +54,10 @@ int svc_log(const char*, int);
 // Negative on error. FAT32 block zero returns the volume epoch (0 disables reuse).
 int fs_read_block(uint, void*, uint);
 int fs_write_request(struct ipc_msg*);
+#ifdef PROJ7_DUAL_RECEIPTS
+struct fs_ticket;
+int fs_ticket(int, int, struct fs_ticket*, const void*);
+#endif
 
 // ulib.c
 int stat(const char*, struct stat*);

@@ -127,6 +127,9 @@ extern uint64 sys_console_input(void);
 extern uint64 sys_console_ctrl(void);
 extern uint64 sys_fs_read_block(void);
 extern uint64 sys_fs_write_request(void);
+#ifdef PROJ7_DUAL_RECEIPTS
+extern uint64 sys_fs_ticket(void);
+#endif
 extern uint64 sys_dev_map(void);
 extern uint64 sys_dev_kick(void);
 extern uint64 sys_dev_wait(void);
@@ -181,6 +184,9 @@ static uint64 (*syscalls[])(void) = {
 [SYS_console_ctrl] sys_console_ctrl,
 [SYS_fs_read_block] sys_fs_read_block,
 [SYS_fs_write_request] sys_fs_write_request,
+#ifdef PROJ7_DUAL_RECEIPTS
+[SYS_fs_ticket] sys_fs_ticket,
+#endif
 [SYS_dev_map]  sys_dev_map,
 [SYS_dev_kick] sys_dev_kick,
 [SYS_dev_wait] sys_dev_wait,

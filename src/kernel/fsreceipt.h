@@ -3,13 +3,12 @@
 #define XV6_FSRECEIPT_H
 
 #include "svcproxy.h"
+#include "ticket.h"
 
 // mkfs reserves the entire superblock. The existing header uses bytes 0..31.
 #define RECEIPT_BLOCK 1
 #define RECEIPT_OFFSET 64
 #define RECEIPT_MAGIC 0x31525746U
-#define RECEIPT_COMMITTED 1
-#define RECEIPT_ACKED 2
 #ifdef PROJ7_DUAL_RECEIPTS
 #define RECEIPT_SLOTS 2
 #else
@@ -49,6 +48,7 @@ struct receipts {
   // A long-lived opener may replace the slot with the largest key.
   // Preserve the allocation frontier in the same journal record.
   uint high_key, inverse;
+  uint client[2];  // zero for ordinary write(), otherwise a saved application label
 #endif
 };
 
@@ -74,6 +74,12 @@ receipt_span(uint64 off, uint64 n)
 static inline int
 valid_receipt(struct receipt *receipt)
 {
+#ifdef PROJ7_DUAL_RECEIPTS
+  if(receipt->state == RECEIPT_PREPARED)
+    return receipt->magic == RECEIPT_MAGIC && SVC_FILE_KEY(receipt->id) &&
+           (uint)receipt->id == 1 && receipt->inum && receipt->count <= BSIZE &&
+           receipt_span(receipt->offset, receipt->count) && !receipt->result;
+#endif
   return receipt->magic == RECEIPT_MAGIC &&
          (receipt->state == RECEIPT_COMMITTED || receipt->state == RECEIPT_ACKED) &&
          SVC_FILE_KEY(receipt->id) && (uint)receipt->id && receipt->inum &&
@@ -96,6 +102,14 @@ valid_table(struct receipts *table)
 #endif
   for(int i = 0; i < RECEIPT_SLOTS; i++){
     struct receipt *r = &table->slot[i];
+#ifdef PROJ7_DUAL_RECEIPTS
+    if(table->client[i]){
+      if(!table->high_key || !r->magic || (uint)r->id != 1 || r->count > BSIZE ||
+         (i && table->client[0] == table->client[i] && r->inum == table->slot[0].inum))
+        return 0;
+    } else if(r->state == RECEIPT_PREPARED)
+      return 0;
+#endif
     if(!r->magic && !r->state && !r->id && !r->inum &&
        !r->offset && !r->count && !r->result)
       continue;
@@ -119,11 +133,19 @@ receipt_result(struct receipts *table, struct receipt_query *q,
   if(r->id == id){
     if(r->inum != q->inum || r->offset != offset || r->count != count)
       return SVC_RESULT_UNKNOWN;
+#ifdef PROJ7_DUAL_RECEIPTS
+    if(r->state == RECEIPT_PREPARED)
+      return SVC_NOT_COMMITTED;
+#endif
     return r->result;
   }
   for(int i = 0; i < RECEIPT_SLOTS; i++)
     if(table->slot[i].id == id)
       return SVC_RESULT_UNKNOWN;
+#ifdef PROJ7_DUAL_RECEIPTS
+  if(r->state == RECEIPT_PREPARED)
+    return SVC_RESULT_UNKNOWN;
+#endif
   if(r->state == RECEIPT_COMMITTED && r->id != q->prior_boot)
     return SVC_RESULT_UNKNOWN;
   return SVC_NOT_COMMITTED;

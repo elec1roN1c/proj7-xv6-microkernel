@@ -224,7 +224,7 @@ $U/usys.S : $U/usys.pl
 	perl $U/usys.pl > $U/usys.S
 
 $U/usys.o : $U/usys.S
-	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $U/usys.o $U/usys.S
 
 # User-service ELFs are embedded in kernel .rodata. They have no disk dependency.
 SERVICE_ELFS = $U/_svcprobe.elf $U/_svcsuper.elf $U/_svcconsole.elf $U/_svcblock.elf $U/_svcfs.elf
@@ -295,6 +295,10 @@ UPROGS=\
 	$U/_logstress\
 	$U/_forphan\
 	$U/_dorphan\
+
+ifneq ($(filter -DPROJ7_DUAL_RECEIPTS,$(CPPFLAGS) $(CFLAGS)),)
+UPROGS += $U/_receipt
+endif
 
 EXT2IMG = ext2.img
 EXT2_BLOCKS = 4096

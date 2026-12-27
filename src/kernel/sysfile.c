@@ -130,6 +130,22 @@ sys_write(void)
   return filewrite(f, p, n);
 }
 
+#ifdef PROJ7_DUAL_RECEIPTS
+uint64
+sys_fs_ticket(void)
+{
+  struct file *f;
+  int op;
+  uint64 ticket, data;
+  if(argfd(0, 0, &f) < 0 || !f->writable || f->type != FD_INODE || f->ip->dev != ROOTDEV)
+    return -1;
+  argint(1, &op);
+  argaddr(2, &ticket);
+  argaddr(3, &data);
+  return fs_ticket_request(f, op, ticket, data);
+}
+#endif
+
 uint64
 sys_close(void)
 {
@@ -247,6 +263,12 @@ sys_unlink(void)
 
   if(ip->nlink < 1)
     panic("unlink: nlink < 1");
+#ifdef PROJ7_DUAL_RECEIPTS
+  if(ip->nlink == 1 && fs_receipt_busy(ip)){
+    iunlockput(ip);
+    goto bad;
+  }
+#endif
   if(ip->type == T_DIR && !fs_dir_empty(ip)){
     iunlockput(ip);
     goto bad;
@@ -449,6 +471,12 @@ sys_open(void)
     goto out;
   }
 
+#ifdef PROJ7_DUAL_RECEIPTS
+  if((omode & O_TRUNC) && fs_receipt_busy(ip)){
+    iunlockput(ip);
+    goto out;
+  }
+#endif
   if((f = filealloc()) == 0 || (fd = fdalloc(f)) < 0){
     if(f)
       fileclose(f);

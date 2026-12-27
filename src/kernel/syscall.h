@@ -47,3 +47,6 @@
 #define SYS_console_readlog 45
 #define SYS_console_input   46
 #define SYS_console_ctrl    47
+#ifdef PROJ7_DUAL_RECEIPTS
+#define SYS_fs_ticket       48
+#endif

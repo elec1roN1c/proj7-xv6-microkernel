@@ -25,6 +25,9 @@ void            fs_write_init(void);
 void            fs_write_seed(void);
 #ifdef PROJ7_DUAL_RECEIPTS
 int             fs_recover_receipt(struct file*, uint64, uint, uint, int, int);
+int             fs_ticket_request(struct file*, int, uint64, uint64);
+int             fs_receipt_busy(struct inode*);
+void            fs_receipt_retire(struct inode*);
 #endif
 int             fs_write_eligible(struct inode*, uint, uint);
 int             fs_write_request(struct file*, uint64, int);

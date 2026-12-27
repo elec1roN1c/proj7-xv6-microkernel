@@ -390,6 +390,10 @@ iput(struct inode *ip)
 
     release(&itable.lock);
 
+#ifdef PROJ7_DUAL_RECEIPTS
+    if(ip->dev == ROOTDEV && ip->type == T_FILE)
+      fs_receipt_retire(ip);
+#endif
     itrunc(ip);
     ip->type = 0;
     iupdate(ip);

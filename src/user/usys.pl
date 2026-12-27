@@ -75,3 +75,6 @@ entry("dev_ack");
 entry("svc_log");
 entry("fs_read_block");
 entry("fs_write_request");
+print "#ifdef PROJ7_DUAL_RECEIPTS\n";
+entry("fs_ticket");
+print "#endif\n";
