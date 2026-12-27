@@ -1,6 +1,6 @@
 # 北航原版与团队版本的同机对照
 
-[跨重启收据实验](../evidence/proj7-ticket-recovery-1227/README.md)中，`ack_queue.py --tickets` 按两种确认宽度对照前后版本的普通写入。`ticket_cost.py` 在相同内核、应用与种子盘上另测显式预留、提交、领取和确认。两项不能混为一个吞吐指标。
+[跨重启收据实验](../evidence/proj7-ticket-recovery-1227/README.md)中，`ack_queue.py --tickets` 按两种确认宽度对照前后版本的普通写入。`ticket_cost.py` 在相同内核、应用与种子盘上另测显式预留、提交、领取和确认。`ticket_stability.py` 按每四轮比较两场，`ticket_timeout.py` 单独复查中断的 150 批和原盘诊断。自动写与主动保存业务身份的吞吐分开报告。
 
 [交付版结果、复算与重跑步骤](../evidence/proj7-perf-current-1226/README.md) · [12 月 25 日数据](../evidence/proj7-perf-final-1225/README.md)
 

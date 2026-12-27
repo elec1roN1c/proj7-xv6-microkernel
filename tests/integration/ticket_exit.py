@@ -1,4 +1,4 @@
-"""Lose a ticket's owner at controlled IPC boundaries, then use the production kernel."""
+"""Interrupt owners and slot reuse at controlled boundaries, then boot the production kernel."""
 import argparse
 import json
 from pathlib import Path
@@ -108,6 +108,93 @@ def stop(p, work, source, cut, command):
     return image
 
 
+def capture_reuse(arch, work, case, seed, commands):
+    case.mkdir()
+    disk = work / "reuse.img"
+    copy_disk(seed, disk)
+    with session(arch, work / "src/kernel/kernel", disk, case / "run.log") as (g, stream):
+        cursor = len(g.output)
+        stats = [counters(stream)]
+
+        def wait(marker):
+            nonlocal cursor
+            g.wait_for(marker, cursor)
+            cursor = len(g.output)
+
+        for op, cmd in commands.items():
+            send(g, cmd)
+            if op == "submit":
+                wait(b"pair parked\n")
+                send(g, "g")
+            for phase in PHASES:
+                wait(f"batch {phase}\n".encode())
+                copy_disk(disk, case / f"{op}-{phase}.img")
+                send(g, "g")
+            if op == "submit":
+                wait(b"pair parked\n")
+                send(g, "g")
+            wait(b"\n$ ")
+            stats.append(counters(stream))
+    (case / "io.json").write_text(json.dumps(stats) + "\n")
+
+
+def reuse(p, source, work, slot):
+    # Use an independent, uninterrupted run as the oracle, including the
+    # stale log payloads that survive a normal header clear.
+    steps = json.loads((source / f"claim{slot}.json").read_text())["steps"]
+    specs = [("left", 0, 81, 2, 4), ("right", 1, 91, 7, 3)]
+    file, _, _, pos, n = specs[slot]
+    other = specs[1 - slot]
+    old = (slot + 1) * (1 << 32) + 1
+    new = (3 << 32) + 1
+    peer = (2 - slot) * (1 << 32) + 1
+    commands = {"prepare": f"receipt prepare {file} 177 {pos} {n}",
+                "submit": f"receipt submit {file} {new} " + "Z" * n}
+    i, = [j for j, row in enumerate(steps) if row["serial"].startswith(commands["prepare"] + "\n")]
+    require(steps[i + 1]["serial"].startswith(commands["submit"] + "\n"), file)
+    paths = [source / "roots" / (row["root"] + ".img") for row in steps[i - 1:i + 2]]
+    before, prepared, committed = [f.read_bytes() for f in paths]
+    case = p.out / file
+    if work:
+        capture_reuse(p.arch, work, case, paths[0], commands)
+    log = (case / "run.log").read_text()
+    require(re.findall(r"^batch (\w+)$", log, re.M) == list(PHASES) * 2 and "panic:" not in log
+            and all(f"$ {cmd}\n" in log for cmd in commands.values())
+            and log.endswith(f"submitted {new} result {n}\n$ "), case)
+    a, b, c = json.loads((case / "io.json").read_text())
+    require(writes(a, b) == (4, 4096, 0) and writes(b, c) == (5, 6144, 0), case)
+
+    for op, blocks, prior, after in (("prepare", 1, before, prepared), ("submit", 2, prepared, committed)):
+        staged = bytearray(prior)
+        end = (3 + blocks) * 1024
+        staged[3072:end] = after[3072:end]
+        published = staged[:]
+        published[2048:3072] = after[2048:3072]
+        installed = bytearray(after)
+        for raw in (published, installed):
+            struct.pack_into("<I", raw, 2048, blocks)
+        for phase, expected in zip(PHASES, (staged, published, installed), strict=True):
+            img = case / f"{op}-{phase}.img"
+            require(img.read_bytes() == expected, img)
+            with p.boot(f"{file}-{img.stem}", img):
+                require(p.vol == (staged if phase == "staged" else after), img)
+                p.find(*other, 1, peer)
+                request = file, slot, 177, pos, n
+                if op == "prepare" and phase == "staged":
+                    p.find(*specs[slot], 2, old)
+                    p.ack(file, old, n, slot, duplicate=True)
+                    require(p.reserve(*request) == new, img)
+                if op == "prepare" or phase == "staged":
+                    p.find(*request, 3, new)
+                    p.submit(file, new, "Z" * n)
+                require(p.vol == committed, (img, "different from uninterrupted commit"))
+                p.late(file, slot, old)
+                p.find(*request, 1, new)
+                p.ack(file, new, n, slot)
+                p.find(*other, 1, peer)
+                p.ack(other[0], peer, other[-1], 1 - slot)
+
+
 def audit(source, out, arch, mode, sha, replay):
     with tempfile.TemporaryDirectory() as tmp:
         scratch = Path(tmp)
@@ -164,6 +251,10 @@ def audit(source, out, arch, mode, sha, replay):
             p.check("right", b"0123456xyzXY\n")
         require((p.boots, p.count) == (8, 18), (p.boots, p.count))
         print(arch, mode, "last two keys and no wrap PASS", p.boots, "boots", p.count, "commands")
+        for slot in (0, 1):
+            reuse(p, source, work, slot)
+        require((p.boots, p.count) == (20, 124), (p.boots, p.count))
+        print(arch, mode, "interrupted reuse PASS, total", p.boots, "boots", p.count, "commands")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # A 总集成与现场演示
 
-[正式应用恢复](../../docs/proj7-request-recovery.md)可在普通双槽内核上复现。用 `run_tickets.py` 收集旧版对照和普通内核结果，`replay_tickets.py` 离线复核[四组证据](../evidence/proj7-ticket-recovery-1227/README.md)。`ticket_exit.py` 复用同批磁盘，补测调用应用退出和最后两个请求键。下文的 `run_slots.py` 仍用于检查旧式测试入口。
+[正式应用恢复](../../docs/proj7-request-recovery.md)可在普通双槽内核上复现。用 `run_tickets.py` 收集旧版对照和普通内核结果，`replay_tickets.py` 离线复核[四组证据](../evidence/proj7-ticket-recovery-1227/README.md)。`ticket_exit.py` 复用同批磁盘，补测调用者退出、最后两个请求键，以及另一槽待确认时复用中断的恢复结果。下文的 `run_slots.py` 仍用于检查旧式测试入口。
 
 本分支的[联合确认与日志合写专项](../evidence/proj7-ack-queue-1227/README.md)包含两种确认宽度的运行命令与验收结果。`run_pair.py` 检查服务替换与日志边界，`run_slots.py` 检查重启后分别确认和复用，`run_cancel.py` 检查客户端退出与共享引用续写。离线复查执行 `replay_ack.py`。以下为原总集成入口。
 
