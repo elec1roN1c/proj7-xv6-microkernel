@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ACCEPTANCE = "tests/evidence/proj7-acceptance-1226"
 PERFORMANCE = "tests/evidence/proj7-perf-current-1226"
 PATHS = (".dockerignore", ".gitattributes", ".gitignore", "Makefile", "Dockerfile",
-         "LICENSE", "LICENSES", "README.md", "README.buaa.md", "src", "tests",
+         "LICENSE", "LICENSES", "README.md", "README.buaa.md", "README.en.md", "src", "tests",
          "docs", "submit/proj7-final")
 
 

@@ -1,22 +1,20 @@
-> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-acceptance-1226/README.md)
+# proj7 · AI 辅助的 xv6 微内核化重构
+
+**Dedsec**　｜　2026 操作系统设计赛 · 中西部与华南区域赛 · 功能挑战赛道
+
+在北航版 xv6 上，文件、块设备和控制台服务通过 IPC 协作。我们用一笔 4 B 写入检验服务接替后返回值、共享偏移和磁盘内容能否相互印证。
+
+**从这里开始**　[逐项验收与边界](docs/contest/评审核对.md) · [技术报告 PDF](submit/proj7-final/技术报告.pdf) · [报告与源码链接](docs/contest/proj7-final-report.md) · [离线演示](submit/proj7-final/index.html) · [答辩手册](submit/proj7-final/guide.html) · [演示 PDF](submit/proj7-final/答辩演示.pdf)
+
+**复核依据**　[双架构验收](tests/evidence/proj7-acceptance-1226/README.md) · [性能首批与复测](tests/evidence/proj7-perf-current-1226/README.md) · [代码差异](submit/proj7-final/source.diff) · [来源及许可证](docs/contest/compliance.md) · [团队分工与 AI 使用说明](docs/contest/ai_usage.md) · [关键提示词](docs/contest/proj7-prompts.md)
+
+**演示视频**　目前提供[三人演示稿与镜头清单](docs/contest/proj7-recording-script.md)和[验收回放](docs/proj7-defense/result.html)，尚未发布队员实录。下载完整工程后在本地打开 HTML，网页不需联网。
+
+受测提交 `5795bdf`，生产树 `9ad1476b`，原始导出 `662491a`。此副本补充评审材料，未修改生产代码或测试。默认单槽，实验配置单列。所有结果均为 QEMU 实验。
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
 </p>
-
-<p align="center"><strong>面向 RISC-V 与 LoongArch 的 xv6 微内核化实验</strong><br>
-独立用户态服务 · 进程间通信 · 故障恢复</p>
-
-<p align="center">
-  <a href="#快速开始">快速开始</a> ·
-  <a href="docs/proj7-defense/result.html">故障回放</a> ·
-  <a href="#系统架构">系统架构</a> ·
-  <a href="#双架构实测">双架构实测</a>
-</p>
-
-**可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-acceptance-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-current-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
-
-**演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
 
 ## 这 4 个字节写进去了吗？
 
@@ -30,40 +28,56 @@
 
 两种架构上，已提交的写入都只推进了一次偏移。本例只验证根盘已有块内的 4 B 写入。另有[对齐追加实验](tests/evidence/proj7-append-1225/README.md)验证根盘一次 4 KiB 追加的确认和重放。ext2、FAT32 与跨多笔事务的写入有各自的恢复边界。
 
-下载 [离线回放](docs/proj7-defense/result.html) 后用浏览器打开，可切换架构和退出时点，逐条查看串口与磁盘记录。下方命令在开发容器中启动两种架构的 QEMU，按 3 个时点分别终止文件服务，用独立解析器核对分区内容并生成这次实跑的回放页。需要一个新的输出目录，录像时选择宿主机可见的挂载路径。
+下载 [离线回放](docs/proj7-defense/result.html) 后用浏览器打开，可切换架构和退出时点，逐条查看串口与磁盘记录。下方命令在「快速开始」准备的容器中启动两种架构的 QEMU，按 3 个时点分别终止文件服务，用独立解析器核对分区内容并生成这次实跑的回放页。需要一个新的输出目录，录像时选择宿主机可见的挂载路径。
 
 ```bash
-python3 tests/release/story.py ./demo-output --run
+python3 tests/release/story.py /out/four-bytes --run
 ```
 
-打开 `demo-output/result.html`，按 1、2、3 切换故障时点，用左右键逐步查看。该目录还有磁盘快照和串口日志，请勿提交临时镜像。完整实验说明见[集成测试步骤](tests/integration/README.md)。
+打开宿主输出目录中的 `four-bytes/result.html`，按 1、2、3 切换故障时点，用左右键逐步查看。该目录还有磁盘快照和串口日志，请勿提交临时镜像。完整实验说明见[集成测试步骤](tests/integration/README.md)。
 
 ## 快速开始
 
-**拿到源码 ZIP 时**，解压进入 `proj7/`，用下面相同的 Docker 构建和运行命令，跳过克隆与切换目录两行。容器内运行以下命令。在只读的源码目录也能执行。每次选一个新的输出目录，完整回归与总集成可以分开运行。
+解压时保留隐藏文件，尤其是 `.gitattributes`。本副本保留上游源码的原始换行，以便 Git 在不同主机上重建同一棵源码树。请在含 `Dockerfile`、`VERSION` 和 `SHA256SUMS` 的项目根目录打开 Bash。推荐 Linux 或 Windows 的 WSL2，安装支持 Linux 容器的 Docker。首次构建需要联网，运行时可断网。主机输出目录与项目分开，至少预留 4 GiB 临时空间，镜像和完整回归另计。
+
+**宿主机**　以下命令把工程只读挂载到容器，并把新生成的结果写入独立目录。记录打印出的目录名。
+
+```bash
+out=$(mktemp -d "$HOME/proj7-review-XXXXXX")
+echo "$out"
+docker build -t proj7-xv6-dev:review .
+docker run --rm -it --network none --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+  --mount "type=bind,source=$(pwd),target=/xv6,readonly" \
+  --mount "type=bind,source=$out,target=/out" \
+  --workdir /xv6 proj7-xv6-dev:review bash
+```
+
+**容器内**　先看版本，再选需要的项目。不要并发运行多个模拟器。已有同名结果时使用新的输出目录。
 
 ```bash
 set -eu
-d=$(mktemp -d)
-bash tests/release/from-export.sh demo "$d/demo"
-bash tests/release/from-export.sh incident "$d/incident"
-bash tests/release/from-export.sh matrix "$d/check"
-bash tests/release/from-export.sh integration "$d/verify"
-bash tests/release/from-export.sh model "$d/model"
+cat VERSION
+bash tests/release/verify_delivery.sh /out/verify
+bash tests/release/from-export.sh demo /out/demo
+python3 tests/release/story.py /out/story --run
+bash tests/release/from-export.sh incident /out/incident
 ```
 
-演示会清洁构建两个普通内核，实跑三卷复制、块服务换代、同盘重启和复读。`incident` 在两架构重现第 951 步中断并核查 39 簇回收。除普通演示外，各项先核对压缩包清单，再在临时目录生成一次本地提交供测试脚本导出。用 `VERSION` 中的生产源码树标识核对版本，临时提交号只用于本次复验。无需访问私有仓库。已有克隆可直接运行 `python3 tests/release/demo.py "$(mktemp -d)/demo"`。
+第一项核验已有归档，应出现 `Delivery PASS` 和两串标识。第二项启动两种普通内核，实跑三卷复制、块服务换代和同盘重启。第三项生成六个退出窗口的回放，回到宿主机打开输出目录内的 `story/result.html`。最后一项在两架构重现第 951 步中断，检查 39 个簇的归属。诊断时保存首次失败日志。
 
-**从 GitHub 开发时**，需要 Git、可运行 Linux 容器的 Docker 和仓库读取权限。以下命令使用 Bash。Windows 上建议在 WSL2 Ubuntu 的 `~/src` 下克隆仓库。
+**扩展复跑**　完整回归、三卷总集成与文件模型可分开执行。脚本从清单复制测试输入，在容器临时目录生成本地提交。使用 `VERSION` 中的源码树核对生产版本，无需访问开发仓库。
 
 ```bash
-git clone https://github.com/elec1roN1c/proj7-xv6-microkernel.git
-cd proj7-xv6-microkernel
-docker build -t proj7-xv6-dev:baseline .
-docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/tmp \
-  --mount "type=bind,source=$(pwd),target=/xv6" \
-  --workdir /xv6 proj7-xv6-dev:baseline bash
+bash tests/release/from-export.sh matrix /out/matrix-check
+bash tests/release/from-export.sh integration /out/integration-check
+bash tests/release/from-export.sh model /out/model-check
 ```
+
+<details>
+<summary>可写开发副本的手动 QEMU 启动与日常测试</summary>
+
+下列命令会重建镜像，仅在另一个可写的开发副本中使用。按上面的启动方式挂载可写副本，移除挂载参数中的 `,readonly`。
 
 进入容器后，先让块服务读取三个文件系统的超级块，再终止服务，检查新进程能否读回相同内容。
 
@@ -116,6 +130,8 @@ make verify-all
 快速验收应出现 `[test_baseline] result: PASS`。完整回归应出现 `run_all: PASS (22/22)`、两个架构各自的 `[full_usertests] …: PASS` 和 `verify-all: ALL GREEN`。构建日志、快测与完整测试串口位于 [tests/test_baseline/logs/](tests/test_baseline/logs/)。用 `git rev-parse HEAD` 记录受测版本。
 
 [单项命令](tests/README.md) · [测试矩阵](tests/MATRIX.md) · [三人总集成](tests/integration/README.md) · [性能复测方法](tests/baseline_compare/README.md)
+
+</details>
 
 </details>
 
@@ -194,7 +210,7 @@ bash tests/release/verify_delivery.sh "$d/verify"
 
 2026 年全国大学生计算机系统能力大赛 · 操作系统设计赛 · 中西部与华南区域赛 · 功能挑战赛道。赛题为 **AI 辅助的 xv6 微内核化重构**。
 
-[实施方案](docs/proj7-plan.md) · [答辩演示与问答](docs/proj7-defense/README.md) · [早期集成记录](docs/proj7-integration.md) · [写者排队与共享偏移](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/98c9cb380c5b890f3a59b455ae36e346e3af717c/tests/evidence/proj7-a-fifo-recheck/README.md)
+[实施方案](docs/proj7-plan.md) · [答辩演示与问答](docs/proj7-defense/README.md) · [早期集成记录](docs/proj7-integration.md) · [写者排队与共享偏移](tests/integration/README.md)
 
 <details>
 <summary><strong>队员进度与协作</strong></summary>
@@ -204,6 +220,8 @@ bash tests/release/verify_delivery.sh "$d/verify"
 每人在 `main` 维护自己的进度页，页首列出当前工作和下一项验收目标。验收通过、接口变更或需要协作时，补充带日期的记录、对应提交或测试日志，以及需要谁配合。
 
 </details>
+
+开发历史中的私有链接仅用于追溯，评审与复现请从随包文件进入。
 
 本项目基于北航 HandsoMeOS [`41290d3`](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/commit/41290d31543e3e092c146d0bfd266f3ea16b30ce)，双架构与三种文件系统由基线提供。开发代码在 [src/kernel](src/kernel/) 和 [src/user](src/user/)，本项目材料在 [submit/proj7-final](submit/proj7-final/)。完整克隆保留原提交历史、[MIT 参考副本](https://github.com/mit-pdos/xv6-riscv/tree/7d7adbb1b0acbd67c9766a20d0f9900fef2789fa)和基线历史演示。交付包排除了副本与基线演示。
 

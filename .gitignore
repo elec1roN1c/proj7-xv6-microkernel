@@ -42,6 +42,17 @@ plan/
 # Logs
 *.log
 !tests/**/logs/README.md
+# Archived ext2 evidence listed in SHA256SUMS. Keep other run logs local.
+!/tests/evidence/proj7-c-ext2-route-proof/a8-exec-loongarch/build.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-exec-loongarch/kernel-exec.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-exec-loongarch/kernel.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-exec-loongarch/prepare.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-exec-riscv/build.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-exec-riscv/kernel-exec.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-exec-riscv/kernel.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-exec-riscv/prepare.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-map-loongarch/build.log
+!/tests/evidence/proj7-c-ext2-route-proof/a8-map-riscv/build.log
 
 ppt_build
 

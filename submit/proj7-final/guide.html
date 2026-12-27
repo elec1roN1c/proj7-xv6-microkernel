@@ -1,0 +1,717 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dedsec · 评审与实录手册</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f5;color:#1e2943;font:16px/1.82 "Microsoft YaHei",sans-serif}main{max-width:1130px;margin:auto}article{background:white;margin:22px 0;border-radius:16px;padding:23px 4.5% 40px;scroll-margin-top:84px;overflow-wrap:anywhere}h1{font-size:30px;line-height:1.45;margin:12px 0;color:#151d36}h2{font-size:22px;line-height:1.4;margin-top:35px;padding-top:20px;border-top:1px solid #d5dced}h3{font-size:19px;margin:29px 0 10px;color:#5039ad}p{margin:10px 0}a{color:#007469;text-underline-offset:3px}code,pre{font:15px/1.62 Consolas,monospace;color:#4732a1;background:#f0edff;border-radius:4px;padding:1px 4px}pre{padding:18px 23px;background:#171e32;color:#d9e8ff;overflow:auto;border-radius:8px}pre code{background:none;color:inherit;padding:0}table{border-collapse:collapse;width:100%;font-size:15px;margin:20px 0}td,th{border-bottom:1px solid #dce1ec;padding:10px 13px;text-align:left}th{color:white;background:#29355c;white-space:nowrap}td:first-child{width:20%}tr:nth-child(even){background:#f4f7fb}
+nav{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;background:#151d36;align-items:center;justify-content:center;padding:13px 12px;gap:6px 21px}nav a{color:white;text-decoration:none;font-weight:600}nav a:first-child,nav a:hover{color:#cefc88}
+article>div:first-child{display:flex;justify-content:space-between;font-size:14px;color:#64728d}blockquote{border-left:4px solid #8b79ef;padding:9px 18px;margin:14px 0;background:#f6f5ff;font-size:18px}
+@media(max-width:760px){nav{font-size:14px;gap:3px 12px}table{display:block;overflow:auto}td{min-width:134px}article{scroll-margin-top:110px}}
+@media print{body{background:#fff;font-size:10pt}nav{display:none}article{break-before:page;padding:0;margin:0}h2,h3{break-after:avoid}tr,blockquote{break-inside:avoid}pre{white-space:pre-wrap;color:#182238}td,th{font-size:9pt}th{color:#182238}a{color:inherit}}
+</style><nav><a href="index.html">← 演示</a><a href="#check">逐项验收</a><a href="#questions">现场问答</a><a href="#script">逐字讲稿</a><a href="#tools">分工与 AI</a><a href="#prompts">关键交互</a><a href="#sources">上游来源</a><a href="技术报告.pdf">报告 PDF</a></nav><main><article id="check"><div><span>DEDSEC　/　01　逐项验收</span><a href="../../docs/contest/评审核对.md">Markdown 原文</a></div><section><h1>proj7 · 评审核对表</h1>
+<p><strong>Dedsec　/　AI 辅助的 xv6 微内核化重构</strong><br>
+本表针对随包的 <code>src/</code>。统一验收提交 <code>5795bdf</code>，生产树 <code>9ad1476b</code>，原始导出 <code>662491a</code>。默认构建使用单收据槽。每项结论均可从项目目录开始核查，历史实验单列。</p>
+<h2>建议先看一次失败</h2>
+<ol>
+<li>下载完整项目，打开<a href="../../submit/proj7-final/index.html">离线评审页</a>。选择「提交前退出」与「提交后丢回复」，比较同一条四字节写入。画面使用存档数据，现场复跑方法见下文。</li>
+<li>在<a href="../../docs/proj7-defense/result.html">六组回放</a>核对服务 PID、同一请求号、最终偏移以及冷启动读回。第二个描述符写入的 <code>!</code> 是应用层观察点。它的位置能检验偏移究竟推进了几次。</li>
+<li>阅读<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">技术报告</a>第 2、5、16、19 节，依次查看进程分工、故障状态、性能代价与 AI 参与范围。</li>
+</ol>
+<h2>逐项对照官方题面</h2>
+<table>
+<thead>
+<tr>
+<th>题面要求</th>
+<th>交付证据</th>
+<th>判断与边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>在北航 2026 版上用 C 重构，兼顾代码增量</td>
+<td><a href="#sources">基线与许可</a> · <a href="../../submit/proj7-final/source.diff">完整 src 差异</a> · <a href="../../src">源代码</a></td>
+<td>以北航 <code>41290d3</code> 为起点。70 个文件、净增 7,478 个物理行，含测试、注释和实验配置。内核与共用头文件净增 3,849 行，未实现内核代码量缩减。</td>
+</tr>
+<tr>
+<td>文件系统、驱动等作为独立用户进程并经 IPC 协作</td>
+<td><a href="../../src/user/svcfs.c">文件服务</a> · <a href="../../src/user/svcblock.c">块服务</a> · <a href="../../src/user/svcconsole.c">控制台</a> · <a href="../../src/user/svcsuper.c">监管</a> · <a href="../../src/kernel/ipc.c">IPC</a></td>
+<td>检查服务收件、取块与设备实际请求。挂载表、文件引用、授权、日志与最终提交仍在内核。设备路径依赖受信任的服务，未验证 IOMMU 隔离。</td>
+</tr>
+<tr>
+<td>Rev5 与北航原测例</td>
+<td><a href="../../tests/release/matrix.sh">矩阵</a> · <a href="../../tests/release/verify_matrix.py">名称与顺序检查</a> · <a href="../../tests/evidence/proj7-acceptance-1226/README.md">统一验收</a></td>
+<td>每架构 11 组北航、3 组服务、1 组完整 usertests，共 30 组。每端 69 个 usertests 属于其中一组。未拿这些结果推定 MIT 独立 crash 流程通过。</td>
+</tr>
+<tr>
+<td>自编故障隔离和恢复测试</td>
+<td><a href="../../tests/release/story.py">单写回放源</a> · <a href="../../tests/service/audit_root_write.py">独立核盘</a> · <a href="../../tests/integration/README.md">集成说明</a></td>
+<td>每端 3 个单写窗口、14 个双写者场景。根卷已有块内的小写不能推广到任意跨事务写入。进程退出与整机断电分别讨论。</td>
+</tr>
+<tr>
+<td>RISC-V、LoongArch 与三种文件系统</td>
+<td><a href="../../tests/release/demo.py">演示入口</a> · <a href="../../tests/evidence/proj7-acceptance-1226/README.md">文件路径与模型</a></td>
+<td>两架构覆盖 xv6、ext2、FAT32，检查创建、读写、关闭重开、挂载和目录等。文件模型 18 组、55,296 步，162 次替换在调用间进行。双架构和三卷支持来自基线。</td>
+</tr>
+<tr>
+<td>记录关键 AI 提示词</td>
+<td><a href="#tools">工具与用途</a> · <a href="#prompts">提示词与结果</a> · <a href="../../docs/team-progress">成员进度</a></td>
+<td>原始片段、事后归纳和缺失记录分开。A 的五项接口取舍有对话记录。B、C 的部分历史工具版本与原话仍需本人补证。</td>
+</tr>
+</tbody>
+</table>
+<h2>将评审问题落到可复核的材料</h2>
+<table>
+<thead>
+<tr>
+<th>评审要点</th>
+<th>建议检查</th>
+<th>能推翻结论的现象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>设计精巧度</td>
+<td>报告 02–04、11。沿冷读请求确认谁选块，谁操作 virtio 队列。</td>
+<td>没有服务收件，或应由服务选择的块仍由原内核路径决定。缓存命中必须分层说明。</td>
+</tr>
+<tr>
+<td>功能完成度</td>
+<td><a href="../../tests/evidence/proj7-acceptance-1226/README.md">回归与集成</a>中的 <code>matrix/</code>、<code>files/routes.csv</code>、<code>ext2/</code>。</td>
+<td>只见应用输出，缺服务或盘面校验，或同一组测例重复计数。</td>
+</tr>
+<tr>
+<td>运行稳定性</td>
+<td>报告 05–10、20。再现 FAT32 种子 32817 第 951 步，比较目录可见内容和簇归属。</td>
+<td>重启可读但仍遗留无主簇。项目标记卷核对 39 簇回收，每端另查 104 个已完成写入的前缀。</td>
+</tr>
+<tr>
+<td>文档完整性</td>
+<td>报告 15–19，源代码差异、提示词及同类项目比较。</td>
+<td>将对手自报数据当作同机成绩，或混用实验分支与交付版。</td>
+</tr>
+<tr>
+<td>演示质量</td>
+<td><a href="../../submit/proj7-final/%E7%AD%94%E8%BE%A9%E6%BC%94%E7%A4%BA.html">答辩演示</a> · <a href="#script">逐镜头脚本</a> · <a href="#questions">问答</a>。</td>
+<td>将存档回放说成实时注入，或只给出有利性能结果。</td>
+</tr>
+</tbody>
+</table>
+<h2>复验顺序</h2>
+<p>按<a href="../../README.md">项目首页</a>进入 Linux 开发容器，在项目根目录运行。先检查清单和离线记录，再启动 QEMU。每次使用新的输出目录。</p>
+<pre><code class="language-bash">set -eu
+d=$(mktemp -d)
+bash tests/release/verify_delivery.sh "$d/offline"
+bash tests/release/from-export.sh demo "$d/demo"
+python3 tests/release/story.py "$d/replay" --run
+bash tests/release/from-export.sh incident "$d/incident"
+</code></pre>
+<ul>
+<li>离线验收应出现 <code>Delivery PASS</code>，随后两串标识与 <a href="../../VERSION">VERSION</a> 的 <code>acceptance</code> 和 <code>source-tree</code> 匹配。镜像、构建或运行失败时，应保留失败输出。</li>
+<li>现场展示需要宿主能读到输出目录。默认容器临时目录会随容器退出而删除，见首页挂载示例。</li>
+<li><a href="../../tests/evidence/proj7-perf-current-1226/README.md">性能原表</a>分首批和复测。LoongArch 双客户端 4 B 覆写分别低于北航 53.15% 和 50.81%。不得用其他分支的优化结果替换这两项。</li>
+</ul>
+<p>依据为<a href="https://os.educg.net/#/sList?TYPE=26OS_ZXHNF">赛题列表中的 proj7</a>和<a href="https://gitlab.eduxiji.net/csc1/csc-os/os2026-regional/os2026-midwest-south-china-region/-/raw/main/2026%E5%B9%B4%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1%E8%B5%9B%E6%8A%80%E6%9C%AF%E6%96%B9%E6%A1%88-%E4%B8%AD%E8%A5%BF%E9%83%A8%E4%B8%8E%E5%8D%8E%E5%8D%97%E5%8C%BA%E5%9F%9F%E8%B5%9B-20261010.pdf#page=2">赛区技术方案第 2.2、3.1.2 节</a>。以上为团队自查，未计算或预估官方成绩。</p>
+</section></article><article id="questions"><div><span>DEDSEC　/　02　现场问答</span><a href="../../docs/proj7-defense/qa-final.md">Markdown 原文</a></div><section><h1>proj7 答辩手册｜一笔写入，三处核对</h1>
+<p><strong>Dedsec · AI 辅助的 xv6 微内核化重构</strong></p>
+<p><a href="../../submit/proj7-final/%E7%AD%94%E8%BE%A9%E6%BC%94%E7%A4%BA.html">演示稿</a> · <a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">技术报告</a> · <a href="../../docs/proj7-defense/result.html">实测回放</a> · <a href="../../tests/evidence/proj7-acceptance-1226/README.md">双架构记录</a></p>
+<p><strong>开场，约 20 秒</strong>　“如果磁盘已经写完，应用却没收到服务的回复，我们该返回成功还是失败？我们把文件系统的部分决策和设备队列交给可以替换的用户进程，用同一笔写入的返回值、共享偏移和磁盘内容来检验恢复。先看四个字节的实验。”</p>
+<table>
+<thead>
+<tr>
+<th>证据范围</th>
+<th>对应版本</th>
+<th>讲解约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主演示与性能表</td>
+<td>原工程包 <code>662491a</code>，实测 <code>5795bdf</code>，源码树 <code>9ad1476b…</code></td>
+<td>默认单收据槽。本文第 1～18 问以这一版为准，另标历史对照。实际分发信息看 <a href="../../VERSION">VERSION</a>。</td>
+</tr>
+<tr>
+<td>后续研究</td>
+<td><code>1670c2c</code> 收录了 <code>88ee6b1</code> 的双槽恢复证据</td>
+<td>见末尾加问。此版本的新增命令不在上述交付版中。</td>
+</tr>
+</tbody>
+</table>
+<p>建议 A 主讲内核、IPC 和恢复，B 主讲文件系统与事务，C 主讲设备与独立验证。这里按讲解内容分配，个人贡献以本人可核实记录为准。每题先讲第一段，追问时再打开证据。</p>
+<h2>第一轮　职责和边界</h2>
+<h3>01 · A　北航原版就能跑双架构和三卷，你们到底增加了什么？</h3>
+<p>“北航提供 VFS、HAL、双架构和三种文件系统。我们改变了工作由谁执行。文件服务识别卷、匹配目录、解释映射并建议分配位置，块服务驱动队列，控制台服务处理日常收发，监管服务负责接替。应用还能沿用原来的文件描述符。”</p>
+<p><strong>追问</strong>　磁盘还没就绪时如何装载服务？内核从嵌入的 ELF 启动服务，块服务就绪后才能走正常磁盘路径。五份嵌入映像中有一份探针，常规服务是四个。</p>
+<p><strong>看哪里</strong>　<a href="#sources">来源</a> · <a href="../../src/kernel/service.c">装载和角色表</a> · <a href="../../tests/release/inspect.sh">映像核验</a>。不能把基线已经具备的跨架构能力算成新增成果。</p>
+<h3>02 · A　内核里还有文件系统代码，凭什么称为微内核化？</h3>
+<p>“我们做了分阶段迁移。拿 ext2 冷读来说，内核掌握路径上下文、挂载关系、文件引用和偏移。文件服务根据父目录和名字找条目，再解释 inode 和逻辑位置。内核缓存未命中时，块代理把请求交给独立的块服务。”</p>
+<p><strong>追问</strong>　为什么把提交留在内核？内核持有共享打开对象和锁，能在服务换代期间保持引用、复核分配并结算偏移。代价是仍要理解格式、维护块缓存、位图、日志和元数据。</p>
+<p><strong>看哪里</strong>　<a href="../../src/kernel/file.c">内核代理</a> 的 <code>read_service_file</code> · <a href="../../src/user/svcfs.c">文件服务</a> · <a href="../../src/kernel/fswrite.c">提交</a>。不能声称 VFS、日志和所有驱动都已移出内核。</p>
+<h3>03 · A　题目要求代码尽量少，为什么源码还增加了七千多行？</h3>
+<p>“与北航 <code>41290d3</code> 比较，<code>src/</code> 新增 8,942 行，删除 1,464 行，净增 7,478 个物理行。内核和共用头文件净增 3,849 行。我们复用已有特权页暂存 IPC 数据，也压缩了嵌入映像的文件对齐开销，但内核规模仍有增加。”</p>
+<p><strong>追问</strong>　内存也变大了吗？按 ELF 装载段内存长度求和，RISC-V 从北航的 156,840 B 增至 222,424 B，LoongArch 从 201,928 B 增至 290,016 B。此数包含嵌入映像，未计运行时另分配的页。</p>
+<p><strong>看哪里</strong>　<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">报告第 11 节</a> · <a href="../../submit/proj7-final/source.diff">源码差异</a>。物理行含注释、空行、测试和开关代码。不能据此证明可信计算基已经缩小。</p>
+<h3>04 · C　把驱动放进用户进程，DMA 就不会写到别人的内存了吗？</h3>
+<p>“CPU 访问由独立页表约束，内核还限制服务角色可用的调用。RISC-V 上块服务使用 virtio MMIO，LoongArch 上走 PCI。设备仍可执行 DMA，这套实验假设设备和服务映像可信，并没有用 IOMMU 建立完整的 DMA 隔离。”</p>
+<p><strong>追问</strong>　怎么证明服务真的读了设备配置？同一内核换两种容量的盘，驱动替换前后都读出 143,264 和 143,301 个扇区。再对照设备完成记录。容量核对只能说明配置读取有效。</p>
+<p><strong>看哪里</strong>　<a href="../../src/user/svcblock.c">用户态设备队列</a> · <a href="../../src/kernel/service.c">服务角色</a> · <a href="../../tests/evidence/proj7-acceptance-1226/README.md">归档中的 geometry 和 demo</a>。服务退出不能撤销已发生的设备副作用。</p>
+<h3>05 · B　如何证明 ext2 由服务选块，而非内核先算好块号再发消息？</h3>
+<p>“在 <code>read_service_file</code> 看操作码 4，字段给出 inode、文件绝对偏移、长度和设备号。我们用同一次停机的 ext2 快照独立求出目标块，再对上服务接收的请求、取块动作和块设备完成记录。”</p>
+<p><strong>追问</strong>　268 KiB 边界之后呢？看从 274,429 开始的 3 字节和 274,432 开始的 5 字节。两片都是操作码 4，后一片走二级间接。核验器会用 <code>debugfs</code> 确定索引块与数据块，对空洞不要求数据块读取。</p>
+<p><strong>看哪里</strong>　<a href="../../src/kernel/file.c">请求组装</a> · <a href="../../tests/integration/check_ext2_boundary.py">同盘独立核验</a>。一次服务收件本身不能证明选块正确。</p>
+<h3>06 · B　读缓存命中时设备没动，怎么排除服务也被绕过？</h3>
+<p>“要分别数服务回复、服务向内核取块和实际设备读。预热后重读 2 KiB，xv6、ext2、FAT32 仍分别有 2、2、4 次服务回复，服务向内核取块次数均为零。若发生取块却没有设备读，还可能是内核缓存命中。”</p>
+<p><strong>追问</strong>　提交成功后服务恰巧退出怎么办？修改提交之前先使缓存失效。去掉失效动作的对照中，另一描述符已写入 <code>NEW!</code>，盘上正确，原描述符却读到了旧数据。全清空的代价是无关文件也可能丢失缓存。</p>
+<p><strong>看哪里</strong>　<a href="../../tests/read_path/readcache.c">读缓存来宾程序</a> · <a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">报告第 13 节</a>。热缓存吞吐不能外推到冷盘。</p>
+<h2>第二轮　从写入失败追到账目一致</h2>
+<h3>07 · A　服务退出时为什么不直接重发写入？</h3>
+<p>“要看消息送到哪一步。尚未送达时可以换端点重发。已经送达又丢了回复时，数据可能已经提交，再发一次追加会多写一份。这时先按原请求号查收据，核实目标、范围和实际完成量，再处理确认。”</p>
+<p><strong>追问</strong>　IPC 令牌和业务请求号有何不同？写入、查询、确认是三次交付，各有令牌，但指向同一笔业务。根卷把数据、inode 更新和收据纳入同一日志事务。</p>
+<p><strong>看哪里</strong>　<a href="../../src/kernel/ipc.h">消息格式</a> · <a href="../../src/kernel/fsreceipt.h">收据布局</a> · <a href="../../src/kernel/fswrite.c">exchange 与 finish_write</a>。不能把进程号、令牌或本次业务号说成所有机器上的永久唯一标识。</p>
+<h3>08 · A　磁盘内容正确，怎么证明偏移没有多推进一次？</h3>
+<p>“先读完 <code>head</code>，再用 <code>dup</code> 复制出共享偏移的描述符。原描述符写 <code>tail</code>，另一个随后写 <code>!</code>。感叹号落在哪里，能检验第一笔写入结算了几次。主机还解析停机盘，随后用普通内核在原盘复读。”</p>
+<table>
+<thead>
+<tr>
+<th>服务退出时点</th>
+<th style="text-align:right">第一次写的返回值</th>
+<th style="text-align:right">写 <code>!</code> 之前的共享偏移</th>
+<th>冷读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>提交前</td>
+<td style="text-align:right">−1</td>
+<td style="text-align:right">4</td>
+<td><code>head!</code></td>
+</tr>
+<tr>
+<td>提交后，回复丢失</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">8</td>
+<td><code>headtail!</code></td>
+</tr>
+<tr>
+<td>确认后，回复丢失</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">8</td>
+<td><code>headtail!</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>看哪里</strong>　<a href="../../docs/proj7-defense/result.html">回放</a>按 1、2、3 切换 · <a href="../../tests/integration/fswcheck.c">来宾动作</a> · <a href="../../tests/service/audit_root_write.py">主机查盘</a>。独立打开两次不能检验共享偏移。此例只覆盖根卷已有块内的写入。</p>
+<h3>09 · B　杀掉服务和切断整台机器电源，测的是同一种恢复吗？</h3>
+<p>“服务退出时内核、调用进程和打开对象还在。整机停机之后只能依赖已持久化的内容。根卷另有一次从 12 KiB 追加到 16 KiB 的实验，在日志头发布前后各停三次，再冷启动重放。发布前保持旧长度，发布后四个数据块和新长度一起可见。”</p>
+<p><strong>追问</strong>　为什么需要八个日志槽？四个数据块、一个间接块、位图、inode 表和收据各占相应位置。</p>
+<p><strong>看哪里</strong>　<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">报告第 6 节</a> · <a href="../../tests/evidence/proj7-acceptance-1226/README.md">双架构追加记录</a>。这是 QEMU 指定时点和特定对齐追加的结果。没有验证物理断电、乱序持久化或扇区撕裂。</p>
+<h3>10 · B　服务建议的空闲块已被别人占用怎么办？</h3>
+<p>“内核会在持锁后复核整组提案。我们让 ext2 写者先选 164，再让建目录抢先占用 164。写者必须重新申请，换令牌选到 165，完成数据提交。冷启动后目录仍占用 164，文件经别名追加后读到 <code>race-ok!</code>。”</p>
+<p><strong>追问</strong>　只看返回值会漏掉什么？错块可能破坏目录，或者发生重复写。复核器检查位图、目录、inode、设备轨迹和冷读内容，还用故意改坏的记录检验能否拒绝。</p>
+<p><strong>看哪里</strong>　<a href="../../tests/evidence/proj7-acceptance-1226/README.md">分配竞争记录</a> · <a href="../../tests/ext2_overwrite/audit.py">磁盘复核</a>。一次成功竞争实验不能替代所有并发交错的证明。</p>
+<h3>11 · C　服务卡住不退出，监管还能处理吗？</h3>
+<p>“用户态连续被定时器采样八次，期间没有进入允许的系统调用，会触发退出处理。监管服务根据角色安排重启，短期重复退出会延长等待。这能处理测试中的用户态忙循环。”</p>
+<p><strong>追问</strong>　最坏情况呢？进入允许的调用会清计数。持续调用却没有业务进展、内核等待和任意死锁都不在保证内。块服务显式报告设备错误，或块代理重试耗尽时，内核仍可能 <code>panic</code>。</p>
+<p><strong>看哪里</strong>　<a href="../../src/kernel/service.c">svc_user_tick</a> · <a href="../../src/user/svcsuper.c">监管器</a> · <a href="../../src/kernel/blkproxy.c">块代理 transfer</a>。八次采样不能换算成固定毫秒的恢复承诺。</p>
+<h3>12 · C　FAT32 文件冷读都正确，为什么还判失败？</h3>
+<p>“旧版本在文件已删名但仍打开时停机。两个文件留下了 39 个没有所有者的簇。可见文件仍能读出同样的 1,598 字节，只查文件内容会漏掉这次泄漏。我们重现种子 32817 的第 951 步，在同盘重挂后分别检查两张 FAT 表、簇归属和可见内容。”</p>
+<p><strong>追问</strong>　恢复中再停机呢？两架构各复核 104 个写入前缀，共 208 个。项目标记卷先核对待清范围和活文件的关系，再分段回收。错误目标指向活文件时要拒挂，整卷保持不变。</p>
+<p><strong>看哪里</strong>　<a href="../../tests/fat_orphans/incident.py">事故复现</a> · <a href="../../tests/fat_orphans/runs.py">逐写验证</a> · <a href="../../tests/evidence/proj7-acceptance-1226/README.md">本轮归档</a>。只覆盖项目标记卷和已完成写按序生效的模型。</p>
+<h2>第三轮　测试、性能与贡献</h2>
+<h3>13 · C　30/30、69/69 和 55,296 是三批独立测试吗？</h3>
+<p>“每架构 11 组北航、3 组服务和 1 组完整 <code>usertests</code>，两端共 30 组。每端的 69 项指其中 63 个快测、6 个慢测。文件模型另有 2 架构 × 3 种核心数 × 3 个种子 × 3,072 步，逐步核对返回值和读回字节。”</p>
+<p><strong>追问</strong>　有没有把服务替换算成在途故障？模型的 162 次替换发生在调用之间。写入途中退出由专项另验。模型中 6,768 次预期拒绝也要逐一对上。</p>
+<p><strong>看哪里</strong>　<a href="../../tests/release/verify_matrix.py">矩阵检查</a> · <a href="../../tests/fs_model/audit.py">文件模型</a> · <a href="../../src/test-xv6.py">上游工具</a>。<code>test_crash</code> 有独立的日志和孤儿恢复入口，不能用 69 项 <code>usertests</code> 证明这些入口已单独跑过。</p>
+<h3>14 · C　你们给系统加了探针，测到的还是正常运行状态吗？</h3>
+<p>“故障插桩用来精确控制退出时点。普通构建负责三卷演示、块服务换代和同盘复读，性能表里的根卷吞吐也用未插桩构建。每种证据只回答各自的问题。”</p>
+<p><strong>追问</strong>　举一个被你们判失败的例子。一次 LoongArch 大文件测试冷读正确，接收与准入日志只有 272 和 249 条，不能把 275 对请求逐一对应。诊断复现了探针丢字节，调整了测试输出的等待位置，再在两端拿到完整记录。</p>
+<p><strong>看哪里</strong>　<a href="../../tests/evidence/proj7-acceptance-1226/README.md">初次缺失和复验记录</a> · <a href="../../tests/stream_write/replay_trace.py">轨迹核验</a>。演示时明确说明哪些是已录轨迹，哪些是现场冷启动。</p>
+<h3>15 · A　LoongArch 双客户端小覆写慢了一半，你们如何解释？</h3>
+<p>“默认单槽对每笔 4 字节写入逐笔确认。两个客户端写不同文件，共 256 笔，LoongArch 设备写了 1,536 次，北航中位数为 770 次。六种顺序中吞吐都落后，首批按同轮变化取中位数是 −53.15%，复测是 −50.81%。”</p>
+<p><strong>追问</strong>　瓶颈都在 IPC 吗？分段探针中，确认往返有 91.48% 的时间处在设备写调用内。还存在写门串行、事务与排队成本。不同区间有嵌套，不能简单相加。</p>
+<p><strong>看哪里</strong>　<a href="../../tests/evidence/proj7-perf-current-1226/README.md">测量条件</a> · <a href="../../tests/evidence/proj7-perf-current-1226/root.csv">首批</a> · <a href="../../tests/evidence/proj7-perf-current-1226/repeat.csv">复测</a> · <a href="../../tests/evidence/proj7-perf-current-1226/phases.csv">分段</a>。后续双槽优化的数字不能替换此表。</p>
+<h3>16 · B　换一个有利的负载，能说明总体快了多少吗？</h3>
+<p>“性能随请求大小和缓存状态变化。以 LoongArch 根卷写满 128 KiB 为例，每次追加 4 KiB，设备写从北航的 756 次降至 431 次。每次只写 512 B，设备写反而由 2,024 次升至 2,150 次。两个条件应放在一起回答。”</p>
+<p><strong>追问</strong>　怎么控制对照条件？同机 QEMU 8.2.2、三个虚拟核、固定宿主核、<code>cache=directsync</code>。同一架构同一负载共用初始盘和应用，三版按六种顺序轮换。热路径打开计时内没有设备 I/O，不能用其倍率说明磁盘带宽。</p>
+<p><strong>看哪里</strong>　<a href="../../tests/evidence/proj7-perf-current-1226/growth.csv">增长实验</a> · <a href="../../tests/evidence/proj7-perf-current-1226/README.md">方法和原始数据入口</a>。每次引用百分比都要交代基线、架构、客户端数和负载。</p>
+<h3>17 · A　和重庆邮电大学的同题工作相比，你们的取舍是什么？</h3>
+<p>“按其公开版本 <code>938fcfe</code> 的说明，重邮在 VFS、缓存和日志等方面迁移得更彻底。我们优先保留应用共享的打开对象和提交约束，把未决写入的返回值、偏移、落盘结果做成可以交叉核对的实验。这个选择也留下了内核格式代码偏多的问题。”</p>
+<p><strong>追问</strong>　能按测试数、源码行数或加速倍数排名吗？对方采用的源码口径、工作负载和环境不同。我们在同一台机器直接比较的是北航和本队各版本，未在该环境重跑对方项目。</p>
+<p><strong>看哪里</strong>　<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">报告第 18 节及固定来源</a> · <a href="../../tests/evidence/proj7-perf-current-1226/README.md">本队实测</a>。只讨论有版本依据的公开结果。</p>
+<h3>18 · 全员　哪些工作确实由你本人完成？怎样证明？</h3>
+<p>“AI 深度参与了接口讨论、核心代码生成和修改、故障调试、实验及文稿整理。这里我选一项自己实际参与的工作，说明当时的选择、依据、验证结果，以及哪些环节由工具完成。”</p>
+<p><strong>现场接答</strong>　A 可准备自己参与的接口取舍，B 可准备一次映射或事务修改，C 可准备一次设备或证据核对。每人只选本人可核实的经历，指出原记录、可替代方案、本人实际改动与检查结果。若某环节由 AI 独立推进，应直接说明。</p>
+<p><strong>看哪里</strong>　<a href="#tools">AI 使用</a> · <a href="#prompts">关键提示词</a> · <a href="../../docs/team-progress/a.md">A</a> · <a href="../../docs/team-progress/b.md">B</a> · <a href="../../docs/team-progress/c.md">C</a>。提交作者、行数、AI 自动复跑和本稿都不能证明人工贡献比例。缺失的版本和交互记录须如实标明。</p>
+<h2>加问　三个版本怎么区分</h2>
+<h3>19 · A　两个槽在整机重启后都待确认，普通程序能自己领回结果吗？</h3>
+<p>“先区分版本。<code>662491a</code> 交付包默认单槽，可选配对实验另行验证。双槽都待确认时，这份包没有普通应用可用的通用领取命令。后续 <code>88ee6b1</code> 在可选双槽配置里加入 <code>receipt</code>，可以按文件和持久化身份找回请求，逐笔确认，复用已经确认的槽。<code>1670c2c</code> 收录这批结果。”</p>
+<p><strong>追问</strong>　新接口能恢复任意写入吗？显式请求限 xv6 根卷普通文件已分配的同一 1 KiB 块内非空覆写。两个槽由该根卷共享。演示顺序为预留两笔、重启后提交、再重启先确认第二笔、复用第二槽、再次重启确认第一笔。重复和迟到的确认不能让新请求失效。</p>
+<p><strong>看哪里</strong>　<a href="../../tests/evidence/proj7-acceptance-1226/README.md">交付包的配对配置</a>。后续版须单独取 <code>1670c2c</code> 中的 <code>docs/proj7-request-recovery.md</code> 和 <code>tests/evidence/proj7-ticket-recovery-1227/README.md</code>。如果只提供原工程包，现场只演示第 08 问，并把后续版列为另版进展。</p>
+<h3>20 · C　我只有参赛归档，怎样知道报告与代码对应？</h3>
+<p>“先比对 <code>VERSION</code> 和受测版本文件，再从清单中的源码重建 <code>src/</code> 树。实测提交 <code>5795bdf</code> 与包含文稿和证据的原导出提交 <code>662491a</code> 用同一生产树。离线复核会重算性能表和故障窗口，重新跑系统则要另外启动 QEMU。”</p>
+<p>在开发容器内切到包含 <code>VERSION</code>、<code>SHA256SUMS</code> 和 <code>tests/</code> 的工程根目录。预留至少 4 GiB 临时空间。先运行离线核验，确认 <code>Delivery PASS</code> 后再选择实跑。每项使用新的输出目录。</p>
+<pre><code class="language-bash">set -eu
+cat VERSION
+cat tests/evidence/proj7-acceptance-1226/version
+d=$(mktemp -d)
+bash tests/release/verify_delivery.sh "$d/verify"
+</code></pre>
+<p>同一终端中可以选择以下任一行。第一行启动双架构普通演示，第二行重现第 951 步，第三行重新跑完整回归。测速期间留到另一台设备执行。</p>
+<pre><code class="language-bash">bash tests/release/from-export.sh demo "$d/demo"
+bash tests/release/from-export.sh incident "$d/incident"
+bash tests/release/from-export.sh matrix "$d/matrix"
+</code></pre>
+<p><strong>看哪里</strong>　<a href="../../submit/proj7-final/README.md">交付说明</a> · <a href="../../tests/release/check_export.sh">清单和源码树检查</a> · <a href="../../tests/release/verify_delivery.sh">离线核验脚本</a> · <a href="../../tests/release/from-export.sh">实跑入口</a>。离线通过只证明已有记录可复核，不能登记成又一次现场实跑。</p>
+</section></article><article id="script"><div><span>DEDSEC　/　03　逐字讲稿</span><a href="../../docs/contest/proj7-recording-script.md">Markdown 原文</a></div><section><h1>四个字节写进去了吗？</h1>
+<p><strong>Dedsec · proj7 · AI 辅助的 xv6 微内核化重构</strong><br>
+三人演示稿，建议成片 <strong>13 分 30 秒</strong>。A 讲架构与恢复，B 讲文件系统和异常复现，C 讲设备、验收与性能。角色表示本片讲解分工，人工贡献另据实核对。</p>
+<p>主片基于导出包 <code>662491a</code>，实测提交 <code>5795bdf</code>，生产源码树 <code>9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd</code>。若只更新材料，开场展示新包的 <code>VERSION</code> 并保留实测标识。若生产树改变，下面的旧数据只作历史对照。普通构建使用单收据槽。</p>
+<h2>一、分镜和逐字稿</h2>
+<p>先按文末命令准备素材。打开<a href="../../submit/proj7-final/%E7%AD%94%E8%BE%A9%E6%BC%94%E7%A4%BA.html">演示页</a>、<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">技术报告</a>、<a href="../../docs/proj7-defense/result.html">随包回放</a>。讲解时每个关键画面停留 3 至 5 秒，字幕中保留原始数字。展示预先录好的命令时标注「本包预跑」，展示历史结果时标注「5795bdf 归档」。两者都不要剪成正在直播的样子。</p>
+<h3>00:00–00:45　A · 只看感叹号的位置</h3>
+<p><strong>画面</strong>　片头放题号、队名和题目。画面左侧是 <code>head</code>，右侧依次出现 <code>write("tail")</code>、文件服务退出、<code>write("!")</code>。停两秒再给出两个可能结果，先不揭晓答案。</p>
+<blockquote>
+<p>各位老师好，我们是 Dedsec。请先看这份只有四个字节的文件。程序读完 head，用一个描述符写入 tail。文件服务接到请求，却在回复前退出了。写入到底有没有成功？这时再写一遍，可能把内容写重。直接给应用报错，又可能和盘上的结果矛盾。我们让同一个打开文件的另一个描述符接着写一个感叹号。请记住两个位置，偏移四和偏移八。稍后我们会从磁盘上找到答案。</p>
+</blockquote>
+<h3>00:45–01:50　A · 哪些工作搬出了内核</h3>
+<p><strong>画面</strong>　显示命令 ① 的版本和 <code>Delivery PASS</code>，标注「离线复核」。切到架构图，沿应用、内核、<code>svcfs</code> 和 <code>svcblock</code> 移动指针。最后停在<a href="../../submit/proj7-final/source.diff">源码差异</a>与报告的代码规模表。</p>
+<blockquote>
+<p>我们以北航二〇二六扩展版为起点。两种处理器架构、三种文件系统和虚拟文件系统层都是基线已有的能力。重构之后，文件服务在独立的用户进程里解释盘面，块服务操作设备队列，控制台服务处理输入和回显。监管进程在服务退出时安排接替。它们通过进程间通信协作。</p>
+<p>请看图中留在内核的部分。打开文件的对象可以在多个描述符之间共享。服务退出后，我们还要知道谁发起了写入、原偏移是多少。内核因此保留这些对象、挂载表和最终事务提交。相对基线，源码目录净增七千四百七十八行，其中一千五百零一行来自来宾测试和探针。下面请 B 展示文件服务到底做了哪些判断。</p>
+</blockquote>
+<h3>01:50–03:05　B · 文件服务真的选择了数据块吗</h3>
+<p><strong>画面</strong>　打开<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">三卷分工</a>与<a href="../../src/user/svcfs.c">用户态文件服务</a>。切到命令 ② 提取的 <code>routes.csv</code>，高亮三个 <code>cold read</code> 行的返回值、服务操作码和设备读次数。最后展示<a href="../../tests/evidence/proj7-acceptance-1226/README.md">分配竞争记录</a>中的 164、165。</p>
+<blockquote>
+<p>以 ext2 为例。读取请求带着文件身份、文件内的字节偏移、长度和设备号。用户态服务要读懂直接块、一级和二级间接块，才能找到数据。FAT32 则要顺着簇链找到位置。写入时，服务可以选择空闲位置，内核拿到锁再检查整组提案。</p>
+<p>现在看归档里一次冷启动后的读取。三行依次对应根卷、ext2 和 FAT32。应用都读到八个字节，文件服务分别收到了 READ、四号和五号操作。这组样本中，每行还有一次来自文件服务的设备读。热缓存命中时，设备读可能为零，所以要把应用返回、服务收件和设备操作分开看。</p>
+<p>这里还有一次竞争。服务先选了第一百六十四块，建目录却先占用了它。旧提案失效，写入者换了令牌，重新申请第一百六十五块。冷启动后还要读回正确的内容。下面请 C 展示实际设备访问。</p>
+</blockquote>
+<h3>03:05–04:20　C · 换掉块服务，再从原盘启动</h3>
+<p><strong>画面</strong>　保留命令 ③ 的启动画面、<code>blkprobe</code>、三行复制命令、<code>blkfault</code> 和旧新 PID。切到同一架构的 <code>cold.log</code>，让三个文件名与输出同时可见。换到另一架构并排展示两行 <code>cold boot PASS</code>。标注「普通内核 · QEMU 三核」。</p>
+<blockquote>
+<p>这里启动的是普通内核。三个服务都已就绪。RISC-V 通过内存映射寄存器访问 virtio，LoongArch 通过 PCI。先看探测到的三个分区签名，再挂载设备二和设备三。把 proj7 写到根卷，接着从根卷复制到 ext2，再从 ext2 复制到 FAT32。</p>
+<p>现在让块服务退出。注意前后的进程号不同，重新读出的根卷魔数相同。三份文件还能打开。接着退出虚拟机，保留这块盘，重新启动，再挂载并逐个读回。两个架构都要通过。这个实验验证了设备服务退出后还能接手工作。设备已经执行的写入不会因为进程退出而自动撤销。所以，开场那一笔究竟发生了什么，还得看文件服务的记录。请 A 接着演示。</p>
+</blockquote>
+<h3>04:20–06:40　A · 同一笔写入，三个退出时点</h3>
+<p><strong>画面</strong>　先放命令 ④ 和输出的 <code>Offline page</code>。打开本轮的 <code>story/result.html</code>，左上角标明「测试内核控制退出，普通内核复读」。选 RISC-V，先按 2，点左栏第一步，再逐次按右箭头。展开「核对原始串口、收据与磁盘快照」。按 1、3 做对照，最后切 LoongArch 再看第 2 种。若用随包页，标注归档回放。</p>
+<blockquote>
+<p>回到开场的文件。先看最容易判断错的第二种情况。现在用测试内核把退出位置固定在提交之后、回复之前。原描述符停在偏移四，另一个描述符由 dup 得到，两者共享同一个偏移。写入 tail 之后，旧文件服务退出。请看左侧进程号，服务换了，应用还在等上一次系统调用的结果。</p>
+<p>展开原始串口。这里有两个容易混淆的号码。一次通信有自己的交付令牌，换服务之后令牌可以变。一次业务写入也有自己的请求号，接替服务查询的必须是这个原号。还要核对文件、偏移和长度。根卷上的数据、文件长度和写入收据进入同一笔日志事务。现在看故障时的磁盘快照，收据已经记下这笔写入。应用得到四，另一个描述符从偏移八写入感叹号。普通内核从原盘启动，读到 head、tail 和一个感叹号。</p>
+<p>再按一。把退出位置往前移到提交之前。这个快照中没有成功收据。查询确认未提交后，应用得到负一，偏移仍然是四。另一个描述符写完感叹号，盘上的内容只有 head 和感叹号。</p>
+<p>第三种情况，确认已经完成，确认回复却丢了。接替服务重试的是确认操作。看这几行请求号，最初那次数据写入只出现一次。应用仍然得到四，感叹号仍然落在偏移八。</p>
+<p>切换到 LoongArch，再看第二种情况。两种架构都能让返回值、共享偏移和冷启动后的内容彼此吻合。这里处理的是一次内核运行期间，文件服务发生接替的根卷写入。最后一次整机重启用来验证盘面。跨卷、跨多笔事务和真实设备断电要另行验证。</p>
+</blockquote>
+<p><strong>画面核对卡</strong>　建议三行在同一屏停留五秒。日志中 <code>17922</code> 为 WRITE，<code>17923</code> 为 STATUS，<code>17924</code> 为 ACK。应用返回值看 <code>fswcheck: end ret=</code>。感叹号是另一笔业务请求。最终盘上的收据可能已经属于它，判断首笔写入应看 <code>at-window.img</code>。</p>
+<table>
+<thead>
+<tr>
+<th>退出时点</th>
+<th>原请求的处理</th>
+<th style="text-align:right">返回值</th>
+<th style="text-align:right">写入 <code>!</code> 的偏移</th>
+<th>普通内核冷读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>提交前</td>
+<td>查询未提交</td>
+<td style="text-align:right">−1</td>
+<td style="text-align:right">4</td>
+<td><code>head!</code></td>
+</tr>
+<tr>
+<td>提交后丢写入回复</td>
+<td>查询已提交，再确认</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">8</td>
+<td><code>headtail!</code></td>
+</tr>
+<tr>
+<td>确认后丢确认回复</td>
+<td>重试确认</td>
+<td style="text-align:right">4</td>
+<td style="text-align:right">8</td>
+<td><code>headtail!</code></td>
+</tr>
+</tbody>
+</table>
+<h3>06:40–08:20　B · 第 951 步留下了什么</h3>
+<p><strong>画面</strong>　切到演示页「写入中断后，两个架构都回收了 39 个簇」。放命令 ⑤ 的两组日志，先框住 <code>issued</code> 和 <code>stopped</code>，再框住 <code>bytes=1598</code> 与回收结果。对照<a href="../../tests/fat_orphans/incident.py">复现程序</a>中的 <code>audit</code>。画面标注「种子 32817 · 单核 · 项目标记卷」。</p>
+<blockquote>
+<p>现在换一个问题。文件名删掉了，已经打开的描述符仍然可以继续写。假如在最后一次关闭之前停机，谁来回收文件占用的空间？这个问题是在三卷文件模型实验里发现的。我们把种子固定在三二八一七，回到操作序号九百五十一。</p>
+<p>看第一行，编号四的描述符准备写入一千零三十一个字节。文件大小达到一万二千八百字节时，这次调用还没有返回。我们就在这里停机，保留分区快照，接着用普通内核重新启动。</p>
+<p>对项目标记的 FAT32 卷，删除前先记下待处理的簇链。重启时，文件服务沿仍能访问的目录和文件核对归属，排除活文件占用的簇，内核再执行回收。两端都收回了三十九个簇。冷读核对的那一千五百九十八字节，是文件模型保存的预期结果。检查程序还会核对整份分区。我们假设已完成的写入按顺序生效，尚未验证扇区撕裂。接下来请 C 说明这些实验怎样被复核。</p>
+</blockquote>
+<h3>08:20–09:45　C · 一次读对了却没通过的测试</h3>
+<p><strong>画面</strong>　回到命令 ① 的离线核验结果和<a href="../../tests/evidence/proj7-acceptance-1226/README.md">双架构统一验收</a>。指向 <code>30/30</code>、<code>69/69</code>、18 组，然后放大「为什么大文件冷读正确仍判失败」的小节。角标保留「归档复核」。</p>
+<blockquote>
+<p>两种架构各跑十一组北航测试、三组服务测试和一整组 MIT 用户测试，合计三十组。每个架构的用户测试里又有六十三项快测和六项慢测。这里是包含关系。三卷文件模型另外覆盖三个种子、一核、三核和八核，共五万五千二百九十六步。模型中的一百六十二次服务替换发生在调用之间。刚才那种请求进行到一半的故障由专项实验覆盖。</p>
+<p>这条失败记录值得看。LoongArch 上，ext2 的大文件冷读已经逐字节相同。可原本应该各有二百七十五条的接收和准入记录，分别只剩二百七十二条和二百四十九条。这一轮判失败。后来在单独的诊断副本上复现了控制台拥塞导致的日志丢失。修改测试探针，等日志排空再继续，两端都核齐了记录。原来失败的输出还留在包里，复核程序必须拒绝它。</p>
+</blockquote>
+<h3>09:45–11:25　C · 快在哪里，代价在哪里</h3>
+<p><strong>画面</strong>　打开<a href="../../tests/evidence/proj7-perf-current-1226/README.md">同机对照</a>，横向保留两种架构与复测列。先指热读，再指四字节双客户端覆写。切到报告中「默认单槽的设备写入」。用字幕标注「5795bdf 默认单槽相对北航 41290d3 · 同轮比值变化中位数」。</p>
+<blockquote>
+<p>比较性能时，我们把北航原版、加入读缓存以前的版本和这次交付的版本放在同一台主机上。QEMU 配三个虚拟核，宿主固定六个逻辑核。每种架构内，同组使用相同的程序和初始盘。三个版本按六种顺序轮换，每轮先求相对北航的吞吐变化，再取中位数。</p>
+<p>先看根卷双客户端每次读一 KiB。首批的 RISC-V 提升约百分之七十三，LoongArch 提升约百分之十二。这是十六 KiB 文件的热读，计时内没有设备读取。换成双进程各写自己的文件，每次只覆写四字节，结果就变了。RISC-V 提升约百分之三十五，LoongArch 下降约百分之五十三，独立复测仍下降约百分之五十一。</p>
+<p>看设备写入数。LoongArch 上完成二百五十六笔小覆写，北航是七百七十次，默认单槽版本是一千五百三十六次。逐笔确认有明显成本。换成每次四 KiB 的增长写入，同样写满一百二十八 KiB，设备写入却从七百五十六次降到了四百三十一次。工作负载改变，结论也会变。请 A 介绍方案取舍和研发记录。</p>
+</blockquote>
+<h3>11:25–12:45　A · 怎样审查这份实现</h3>
+<p><strong>画面</strong>　先看报告中与北航、重邮的对比，再打开<a href="#tools">AI 使用说明</a>和<a href="#prompts">关键提示词</a>。从“三卷验收”的请求切到<a href="../../docs/proj7-ext2-logical-read.md">早期 ext2 接口设计</a>与<a href="../../src/kernel/svc.h">操作码定义</a>，最后回到步骤 ② 的冷读行。早期说明标注「v1 设计记录」，其中的初期迁移范围不代表最终实现。只展示经队员核实且适宜公开的内容。</p>
+<blockquote>
+<p>根据公开资料，重邮团队把更多文件系统机制放进了服务。我们的取舍是把映射和分配决策交给服务，保留内核的事务复核，再集中验证退出时还没有拿到结果的写入。不同团队的测试定义和主机环境有差异，这里只比较设计范围。</p>
+<p>项目使用了 Codex 和 Claude Code。AI 深度参与了接口讨论、核心代码生成与修改、故障实验、日志分析和材料整理。请看这条关于 ext2 读取的接口记录。旧操作的第一个参数表示块号，新操作需要传文件身份。两种数字可能相同，所以另设操作码，再用冷读记录检查实际路径。对一项设计，评委可以从提示词找到选择理由，继续查看实现和验证结果。工具记录、人员贡献和仍缺少的历史信息在说明中分别列出。</p>
+</blockquote>
+<h3>12:45–13:30　A · 回到开头</h3>
+<p><strong>画面</strong>　再显示三行核对卡，最后停在<a href="../../README.md">根 README</a>的复现入口和<a href="../../submit/proj7-final/README.md">交付说明</a>。片尾放题号与队名，至少保留四秒。</p>
+<blockquote>
+<p>回到开头的感叹号。提交之前退出，它出现在偏移四。提交已经完成，即使丢了写入回复或确认回复，它也只在偏移八出现一次。这就是我们验证服务接替的办法。打开交付目录，可以先离线核对归档，再启动两种架构，亲自换掉块服务，或重新生成这六个故障窗口。感谢各位老师。</p>
+</blockquote>
+<h2>二、素材采集与复现</h2>
+<p>在独立机器上采集，或等同机性能实验结束再运行。以下均使用 Bash。不要并发启动其他 QEMU。将交付包提取到 Linux 或 WSL2 的原生文件系统，进入同时含 <code>VERSION</code>、<code>SHA256SUMS</code> 和 <code>Dockerfile</code> 的目录。建议至少准备 4 GiB 工作空间，镜像和录像另计。先打开浏览器页，关闭通知，隐藏账号、令牌、私有路径和讲稿。录屏可取 1080p、30 帧，放大终端，统一人声音量。</p>
+<p><strong>宿主机准备</strong>　构建镜像时可能访问软件源。每次采集新建独立输出目录，记住打印出的路径。容器运行时断网，交付目录只读。</p>
+<pre><code class="language-bash">set -eu
+out=$(mktemp -d "$HOME/proj7-video-XXXXXX")
+printf 'Output %s\n' "$out"
+docker build -t proj7-xv6-dev:review .
+docker run --rm -it --network none --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+  --mount "type=bind,source=$(pwd),target=/xv6,readonly" \
+  --mount "type=bind,source=$out,target=/out" \
+  --workdir /xv6 proj7-xv6-dev:review bash
+</code></pre>
+<p><strong>① 容器内核验版本与归档</strong>　以下命令依次在同一容器运行。预期看到 <code>Replay data match all six runs</code> 和 <code>Delivery PASS</code>，后者两串标识依次对应 <code>acceptance</code>、<code>source-tree</code>。这是复查已存数据。若核验失败先查文件清单、版本与换行符，保留原包。</p>
+<pre><code class="language-bash">set -euo pipefail
+cat VERSION
+bash tests/release/verify_delivery.sh /out/verify 2&gt;&amp;1 | tee /out/verify.log
+grep -E '69/69|30/30|Replay PASS' /out/verify/acceptance.log
+</code></pre>
+<p><strong>② 查看三卷路径</strong>　读取步骤 ① 解出的归档。字段依次为后端、启动轮次、阶段、应用返回值、文件服务收件、设备读次数、设备写次数和来自文件服务的块请求数。不要用单独的应用返回值证明服务已收件。</p>
+<pre><code class="language-bash">for a in riscv loongarch; do
+  echo "$a"
+  awk -F, 'NR==1 || ($2=="cold" &amp;&amp; $3=="read") || $3=="overwrite" {
+    print $1, $2, $3, $4, $8, $9, $10, $11
+  }' "/out/verify/acceptance/$a/files/routes.csv"
+done
+</code></pre>
+<p><strong>③ 重新启动普通内核</strong>　每架构都要出现 <code>cold boot PASS</code>，新旧 PID 不同，根卷魔数相同，两次启动均读回三份 <code>proj7</code>。命令由演示程序送入来宾。剪去等待时标「省略编译等待」。</p>
+<pre><code class="language-bash">bash tests/release/from-export.sh demo /out/demo 2&gt;&amp;1 | tee /out/demo.log
+for a in riscv loongarch; do
+  echo "$a"
+  grep -E '^init: required|^\$ (mount|echo|cat)|^blkfault:|^proj7$' "/out/demo/$a/live.log"
+  tail -n 11 "/out/demo/$a/cold.log"
+done
+grep 'cold boot PASS' /out/demo.log
+</code></pre>
+<p><strong>④ 生成本轮六个故障窗口</strong>　成功后，在宿主机输出目录打开 <code>story/result.html</code>。它显示本次导出标识和进程号，随包网页显示历史实测标识。现场进程号以本次串口为准。若缺任意一个窗口或结果与核对卡不符，保留日志和快照，停止使用该组素材。</p>
+<pre><code class="language-bash">python3 tests/release/story.py /out/story --run 2&gt;&amp;1 | tee /out/story.log
+test -s /out/story/result.html
+grep -E 'window and ordinary reboot PASS|reply loss|Offline page' /out/story.log
+</code></pre>
+<p><strong>⑤ 重现 FAT32 中断</strong>　每个架构都应有四个标志，分别是 <code>issued 951 4 1031</code>、<code>stopped at 12800</code>、<code>fsmodel cold 3 bytes=1598</code> 和 <code>39 clusters reclaimed</code>。缺任何一项都不能宣称该轮通过。</p>
+<pre><code class="language-bash">bash tests/release/from-export.sh incident /out/incident 2&gt;&amp;1 | tee /out/incident.log
+for a in riscv loongarch; do
+  echo "$a"
+  grep -Fx 'issued 951 4 1031' "/out/incident/$a/live.log"
+  grep -Fx 'stopped at 12800' "/out/incident/$a/live.log"
+  grep -Fx 'fsmodel cold 3 bytes=1598' "/out/incident/$a/cold.log"
+  grep -F "$a 32817/1 step 951, original cut and recovered volume reproduced, 39 clusters reclaimed" /out/incident.log
+done
+</code></pre>
+<h2>三、交片前检查</h2>
+<ul>
+<li>[ ] 各段可按标题直接生成时间轴。拼接后按成片修正时间。画面中区分普通内核、注入实验、归档复核和本次预跑，架构与数据来源始终可辨。把每段原始输出留作复核。</li>
+<li>[ ] 队员逐一对照自己的经历核实 AI 使用、人工贡献和限制。没有材料支持的贡献不写进旁白。视频不用北航原版的历史录像。</li>
+<li>[ ] 若加入跨重启双收据实验，单独标注对应候选版本、可选开关、根卷已有块内覆写范围和独立证据。只有提交包实际包含可复现代码、命令和结果时才加入。主片无需此段。</li>
+<li>[ ] 完整观看导出文件，检查字、声音、命令、输出和片尾。上传百度网盘，检查分享有效期和提取码。请另一位队员用非上传者账号验证可打开、能播放并跳到故障片段。</li>
+<li>[ ] 在根 README 写入视频链接、必要的提取码和成片时间轴，再更新清单并核验最终归档。录像原片、临时镜像及个人信息不放进公开仓库。</li>
+</ul>
+</section></article><article id="tools"><div><span>DEDSEC　/　04　分工与 AI</span><a href="../../docs/contest/ai_usage.md">Markdown 原文</a></div><section><h1>AI 使用与贡献来源</h1>
+<h2>Dedsec 团队分工与协作</h2>
+<p>三名成员分别负责内核与总集成、文件服务、设备服务与独立验证。团队沿用北航基线的双架构和三种文件系统，工作重点是把关键操作移入用户进程，并验证服务退出后应用结果与盘面状态是否一致。</p>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th>技术职责</th>
+<th>如何配合完成一次 ext2 冷读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A · 内核与总集成</td>
+<td>负责 IPC 协议、服务退出后的请求恢复和共享文件偏移处理，统筹 RISC-V 与 LoongArch 联调、故障验收和性能对照。</td>
+<td>内核按块界切片，用操作码 4 传递 inode 号、文件偏移、片长和设备号，检查回复后再更新共享偏移。</td>
+</tr>
+<tr>
+<td>B · 用户态文件服务</td>
+<td>负责文件读写与日志恢复，重点处理根卷写入确认、ext2 逻辑块映射和跨块边界。</td>
+<td>文件服务依据 inode 与偏移解析直接块或间接索引，确定目标数据块并向块服务发起读取。</td>
+</tr>
+<tr>
+<td>C · 设备服务与独立验证</td>
+<td>负责块设备与控制台服务，关注设备复位、在途请求接替以及数据路径的独立验证。</td>
+<td>从同一份磁盘快照独立算出目标块，对照服务收件、设备完成记录与应用字节，区分实际读盘和缓存命中。</td>
+</tr>
+</tbody>
+</table>
+<p>例如，从文件偏移 12,285 读取 8 字节时，内核拆成 3 字节和 5 字节两片，文件服务分别处理最后一个直接块和第一个一级间接块。测试让文件服务在第二片退出。接替进程要从偏移 12,288 继续读取，应用应得到 <code>DIRind01</code>，共享偏移应为 12,293。还要核对实际选块与磁盘快照是否一致。详见<a href="../../tests/ext2_user_map/run.py">跨块测试</a>和<a href="../../tests/integration/check_ext2_boundary.py">独立核验程序</a>。</p>
+<p>以上介绍模块职责。跨模块工作按团队成果呈现，个人独立完成的部分另据本人确认。</p>
+<h2>使用范围</h2>
+<p>项目以北京航空航天大学的 <a href="#sources">HandsoMeOS 基线</a>为起点。团队提出赛题选择、写入结果可判定、三卷验收、服务恢复、性能对照等目标，并按 A、B、C 分工推进。AI 深度参与了接口取舍、核心代码生成和修改、故障测试、日志分析、报告与演示准备，包含依据测试失败自行定位并迭代的环节。自动生成的说明或测试通过记录均不能替代队员本人对实现和贡献的确认。</p>
+<table>
+<thead>
+<tr>
+<th>工具与版本依据</th>
+<th>任务与可查记录</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OpenAI Codex Desktop，GPT-6 系列。本轮整理机器的桌面客户端版本为 <code>26.1218.6710.0</code></td>
+<td>A 的 IPC、服务、恢复、总集成、文件系统迁移、双平台测试与文档。<a href="../../docs/proj7-a.md">早期交互</a>与<a href="#prompts">本轮关键提示词</a></td>
+</tr>
+<tr>
+<td>OpenAI Codex Desktop，GPT-6 系列。历史记录没有给出各轮精确构建号</td>
+<td>B 的日志实验、根盘读写和 ext2 映射。<a href="../../docs/proj7-b-journal.md">日志</a> · <a href="../../docs/proj7-b-read.md">读取</a> · <a href="../../docs/proj7-b-write.md">写入</a> · <a href="../../docs/team-progress/b.md">进度</a></td>
+</tr>
+<tr>
+<td>Claude Code。现有记录未注明具体版本和所用模型</td>
+<td>C 的设备访问、在途请求验证、块服务与部分证据检查。<a href="../../docs/team-progress/c.md">进度及 AI 记录</a>。历史提交中另有 <code>Co-Authored-By</code> 标记</td>
+</tr>
+</tbody>
+</table>
+<p>客户端版本与模型版本分别记录。没有把本机当前版本套用到早期或其他机器。AI 参与的提交不一定都带有相同标记，提交作者和提交行数不能用于推算独立人工贡献比例。</p>
+<h2>如何复核</h2>
+<ol>
+<li><a href="#prompts">关键提示词与结果</a>保留对设计、实验和交付有实质影响的请求，明确区分原话、归纳与缺失记录。</li>
+<li><a href="../../submit/proj7-final/source.diff">源码差异</a>以固定上游版本为起点。<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">技术报告</a>区分继承能力、项目改动、测试插桩和实验配置。</li>
+<li>A、B、C 的阶段记录分别在 <a href="../../docs/team-progress/a.md">A</a>、<a href="../../docs/team-progress/b.md">B</a>、<a href="../../docs/team-progress/c.md">C</a>。AI 执行的独立复跑仅表示从另一个干净构建重现，不能据此登记为队员手工复测。</li>
+<li>可在完整克隆中查看有标记的提交和内容。</li>
+</ol>
+<pre><code class="language-sh">git log 41290d3..HEAD --extended-regexp --grep='AI-Assisted-By|Co-Authored-By: Claude Code' --format='%h %s%n%b'
+</code></pre>
+<h2>人员选择与自动执行如何区分</h2>
+<p><a href="#prompts">五项接口选择</a>记录从 AI 提供的方案中明确选定的 ext2 初版范围、操作码、设备字段、错误语义及独立参考。后续自主实现、运行脚本与自动复测计入 AI 环节。角色分工、提交作者和口播人均不能直接代替人工设计或修改的证据。未按代码行数推算个人贡献比例。</p>
+<p>本地材料编审由 OpenAI Codex Desktop 的 GPT-6 系列完成，涉及交付副本校对、验收索引、技术报告、答辩问答与三人脚本。上述交互单列在<a href="#prompts">提示词记录</a>末节。B、C 未覆盖的历史信息不套用 A 当前客户端信息。</p>
+<h2>尚需本人确认</h2>
+<p>队员应按实际情况补足未进入仓库的私有交互、工具版本、人工修改及独立复验记录，再确认声明。当前可核实的范围仅限已有任务记录、提交和实验。没有代签队员声明，也未将口头说明写成组委会的书面豁免。</p>
+</section></article><article id="prompts"><div><span>DEDSEC　/　05　关键交互</span><a href="../../docs/contest/proj7-prompts.md">Markdown 原文</a></div><section><h1>关键 AI 提示词与结果</h1>
+<p>以下节选自参赛任务中保留的用户请求。引号内为用户原话或连续原文片段，顺序按研发阶段整理。表中结论是事后根据代码和日志作出的归纳。一般性的进度询问、重复的继续指令、个人信息和无关对话未收录。未能取得的历史原文单独注明。</p>
+<h2>总体目标、架构与集成</h2>
+<table>
+<thead>
+<tr>
+<th>用户给出的任务</th>
+<th>具体采纳与验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“结合北航基线和重庆邮电大学队已经公开的进展，帮我们制定一份冲一等奖的实施方案，重点讲清楚哪里能做出差距、三个人怎么分工，以及从现在到 12 月 27 日每个阶段怎么验收。”</td>
+<td>固定北航源码，选择服务异常退出后的写入判定作为重点。保留<a href="../../docs/proj7-plan.md">最初方案</a>，完成范围按<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">技术报告</a>核对。</td>
+</tr>
+<tr>
+<td>“把北航的 xv6 基线代码和刚才那份冲一等奖的实施方案推到这个私有仓库里，再写个 README，把环境搭建和跑测试的步骤说清楚，方便我们三个人直接开工。”</td>
+<td>开发容器、源码来源、构建和测试入口。</td>
+</tr>
+<tr>
+<td>“从 cf1935d 独立复跑双架构六个用例，把验收结果和下一步计划更新到 A 的进度页并同步到 GitHub。”</td>
+<td>恢复测试按服务退出位置分别记录文件内容、偏移和请求顺序。<a href="../../docs/proj7-a.md">A 的早期记录</a>还保留接口设计、启动、串口与 IPC 约束。</td>
+</tr>
+<tr>
+<td>“在同一台机器上分别测主线和 B 候选的单、双客户端吞吐，用收据确认写入走了正式服务。”</td>
+<td>保留同一应用和初始盘。核对磁盘收据中的编号、偏移、长度和结果，冷启动检查字节。</td>
+</tr>
+<tr>
+<td>“在 RISC-V 上实跑 xv6、ext2 和 FAT32 的创建、写入、关闭和重开校验。逐项记录应用结果、文件服务是否收到请求、块服务是否完成 I/O。”</td>
+<td>区分应用、IPC 与设备证据。后续扩展为<a href="../../tests/integration/README.md">双架构总集成</a>。</td>
+</tr>
+<tr>
+<td>“开始做北航原版与我们当前版本的双架构性能对照，保证测试条件公平，分析性能开销及优化空间，跑完更新A的进度文档和答辩材料并同步到GitHub。”</td>
+<td>保留固定版本、原始数据、运行顺序、计时边界和失败日志。早期三版本对照的中间组为 <code>5af9fab</code>。交付版的<a href="../../tests/evidence/proj7-perf-current-1226/README.md">同机实测</a>另取 <code>4cd1984</code> 作中间组。</td>
+</tr>
+</tbody>
+</table>
+<h2>恢复、性能与文件系统</h2>
+<table>
+<thead>
+<tr>
+<th>用户给出的任务</th>
+<th>具体采纳与验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“先完成双收据槽的独立查询、确认和安全复用，做好双架构验证”</td>
+<td>增加按槽核对的状态和确认流程。覆盖错误身份、重启与复用。详见<a href="../../tests/integration/README.md">集成说明</a>。</td>
+</tr>
+<tr>
+<td>“完成真实双客户端合并提交，做好双架构故障恢复验证和性能对照”</td>
+<td>两个用户进程提供不同文件的已分配区间。故障切点和常规吞吐分别验证，不用强制汇合的结果代表默认吞吐。</td>
+</tr>
+<tr>
+<td>“重点优化 LoongArch 的写入性能，分析并减少额外的设备写入开销，同时复查单客户端尾延迟”</td>
+<td>分开统计写入、确认、设备请求数和字节。将<a href="../../tests/evidence/proj7-a-sector-ack-1215/README.md">扇区确认历史实验</a>与默认构建分列。</td>
+</tr>
+<tr>
+<td>“文件系统微内核化的问题能否完全解决”</td>
+<td>继续迁移普通文件数据、目录和分配决策。报告明确哪些锁、引用、提交与恢复机制仍由内核承担。</td>
+</tr>
+<tr>
+<td>“先复审 C 的最新提交，解决证据缺失的问题，然后完成统一候选版本的集成，双架构验收通过后合入 main。”</td>
+<td>锁定被测提交与服务身份，补充磁盘、串口和离线复查。<a href="../../docs/proj7-integration.md">集成记录</a>。</td>
+</tr>
+<tr>
+<td>“重点优化文件系统服务的并发打开、深层目录和尾延迟，做好双架构性能对照和故障恢复验证”</td>
+<td>覆盖三卷、两种目录深度及两种客户端数。发现短批次调度可能完全串行，扩展样本并验时间区间交集。</td>
+</tr>
+<tr>
+<td>“先解决 ext2 的编译和满盘一致性问题，双架构验收通过后合入 main，然后继续完成剩余的全部研发和参赛材料，视频只需要给我录制脚本。”</td>
+<td><a href="../../tests/evidence/proj7-capacity-1225/README.md">三版分区差异</a>区分泄漏、回收但改写空闲块、整组声明成功。另做<a href="../../tests/evidence/proj7-inodes-1225/README.md">编号耗尽</a>、<a href="../../tests/evidence/proj7-regression-1225/README.md">完整回归</a>和<a href="#script">录制脚本</a>。</td>
+</tr>
+<tr>
+<td>“你可以调用其他对话，作为评委视角，对项目进行评估，然后不断迭代改进”</td>
+<td>两次只读评审指出目录生命周期、旧长名复活、间接块分配回滚、未覆盖嵌入镜像和性能取证缺口。逐项复现、修改或补测。</td>
+</tr>
+</tbody>
+</table>
+<h2>后续自主迭代</h2>
+<p>用户指令“继续推进”承接前文的验收、提交与材料要求。以下为 AI 在该授权下自行细化的工作，并非队员逐项下达的原话。</p>
+<ul>
+<li>
+<p>先用三卷读回、满盘、目录并发和两套完整 usertests 复查基线，再给服务无系统调用的忙循环设置恢复条件。保留旧版对照和新版本的原始记录。</p>
+</li>
+<li>
+<p>对照设备计数，分别尝试合并页内重做、双客户端配对和按页追加。通过两个合法块号互换、间接块和数据重叠、越界范围、回复丢失以及跨重启分区核对来检验实现。半块确认缺少稳定收益，保留为实验。</p>
+</li>
+<li>
+<p>生成技术报告、录制脚本、答辩展示、来源表和可复验归档。队员个人复测和缺失的交互材料只能据实补充。</p>
+</li>
+<li>
+<p>将服务 ELF 文件对齐和 IPC 附件暂存分两步改动，检查映像装载等价，在空闲物理页耗尽的情况下用 8 个客户端逆序收发。重新做同机三版本对照，逐项保留负收益和启动超时。离线回放由串口与磁盘解析生成，另用新构建重跑六个故障场景。参见<a href="../../tests/evidence/proj7-ipc-1225/README.md">内存与集成</a>和<a href="../../tests/evidence/proj7-perf-final-1225/README.md">性能</a>。</p>
+</li>
+<li>
+<p>根据“视频只需要给我录制脚本”和持续推进的要求，把当前效果、仍在内核的功能、未达成的结果和历史对照写入报告与演示。用现有项目图、实际日志和统计表制作 PDF 与离线网页。录制脚本与问答用于队员实录和学习，未生成参赛视频或成员复核声明。</p>
+</li>
+<li>
+<p>12 月 26 日收到“继续推进”的指令。Codex（GPT-6）新增文件操作模型，保留北航原版和 FAT32 修复前后的反例。LoongArch 8 核在换代后超时，通过临时计数和逐核交接实验确认中断路由未恢复。修正屏蔽方式后，分别验证普通构建、逐核专用构建及总集成。见<a href="../../tests/evidence/proj7-model-1226/README.md">原始分区与模型</a>和<a href="../../tests/evidence/proj7-irq-1226/README.md">修复对照</a>。诊断计数没有进入生产内核。</p>
+</li>
+<li>
+<p>同一轮由 Codex 自主分析热读中的调度开销。修改进程表扫描方式，建立<a href="../../tests/evidence/proj7-slots-1226/README.md">满表复用、逐次进程锁计数和三核性能对照</a>，记录 RISC-V 对齐多占一页的代价。计数器只用于专用测试构建。</p>
+</li>
+<li>
+<p>在“继续推进”的授权下，Codex（GPT-6）设计和实现文件服务内的数据缓存、读写对照、同盘复核和<a href="../../tests/evidence/proj7-readcache-1226/README.md">失效反例</a>，将两次超时和成功重跑分别归档。计时对照保留北航启动超时记录，按服务取块、设备请求和应用吞吐三个层次解释结果。报告、问答与口播由同一会话修订，参赛者复核待完成。</p>
+</li>
+<li>
+<p>在“继续推进”的授权下，Codex 把附加卷格式与根目录识别交给文件服务。第一次验收把挂载期间提前读过的 FAT 表误判为缺少设备请求，随后同时核查挂载和跨簇读的完整顺序，保留首次失败与旧版对照。见<a href="../../tests/evidence/proj7-volume-1226/README.md">卷识别</a>和<a href="../../tests/evidence/proj7-mount-time-1226/README.md">挂载计时</a>。</p>
+</li>
+<li>
+<p>从只读 ZIP 重建时，块服务就绪输出打断了换代记录。Codex 先试用非零容量检查服务就绪，发现旧版 PCI 路径稳定返回零。随后修正 PCI 窗口与两种传输的读取顺序，让换代检查等待实际读盘。另保留 20 秒内未结束的三份现场，重建两个已删除名字的文件和 FAT 占用情况，复读原盘及定点修复副本，重做完整验收与性能对照。<a href="../../tests/evidence/proj7-geometry-1226/README.md">现场与结果</a>。代码、故障分析、图表、技术报告和口播均有 GPT-6 深度参与，队员复核另记。</p>
+</li>
+<li>
+<p>在“继续完成”的授权下，Codex 实现项目格式 FAT32 的删除意图、链回收和挂载前归属检查，构造宽目录及错误游标对照，统计物理写入次数，并修订答辩材料。<a href="../../tests/evidence/proj7-orphan-1226/README.md">逐次中断与事故复现</a>包含首轮删除审计失败的原因。自动化复测和 AI 协作检查不计作成员人工复核。</p>
+</li>
+<li>
+<p>按“先完成最新候选版本的双架构全量验收、文件模型和故障恢复测试，解决版本不一致的问题”，Codex 固定生产提交 <code>5795bdf</code>。两种架构初次集成均在硬链接测试中被旧探针误拦。保留原失败串口，增加服务选槽与锁内复核的顺序检查，在相同生产树复跑。随后统一评审材料和性能对照，修正 Windows 解压权限造成的误报。交付复演中发现大文件写入日志残缺，在诊断副本上延迟控制台读取，复现旧探针丢字节并修正测试输出。未改生产代码。见<a href="../../tests/evidence/proj7-acceptance-1226/README.md">统一验收</a>与<a href="../../docs/team-progress/a.md">A 的记录</a>。</p>
+</li>
+</ul>
+<h2>分工记录</h2>
+<ul>
+<li>B 的 Codex 会话保留了“你看看可以接着做B，然后有什么成果和设计你直接同步在github就成”等指令。原话和后续限制见<a href="../../docs/proj7-b-journal.md">根卷日志</a>、<a href="../../docs/proj7-b-read.md">读取</a>和<a href="../../docs/team-progress/b.md">映射审阅</a>。曾把数据和完成记录拆开提交作为对照，以检验混合状态能否被识别。</li>
+<li>C 的仓库记录列出 Claude Code 根据 issue #5、#11 以及 PR #3 意见推进设备与在途测试。<a href="../../docs/team-progress/c.md">C 的进度页</a>还列出控制台与 ext2 路由证据工作。这些为现有记录摘要，缺少的逐字请求、模型版本和个人复核均未编造。</li>
+<li>本轮按用户“整个项目全部都由你一个人推进”的要求由 AI 连续承担研发、测试和文档修订。该任务分配不能作为参赛者亲自完成或已复核全部代码的声明。</li>
+</ul>
+<h2>ext2 接口的五次明确选择</h2>
+<p>队员要求“关键的地方让我自己做决定”，随后在对话中选择以下方案。选项与推荐理由由 AI 提供，队员作选择。这只能证明相关取舍，不能据此认定实现代码由队员手写。下表为选择摘要。早期范围以 <a href="../../docs/proj7-ext2-logical-read.md">v1 说明</a> 为准，交付版已扩至二级间接块。</p>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>所选取舍</th>
+<th>可复核位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>哪些读取迁移</td>
+<td>普通 read 和 ELF 装载先覆盖前 268 KiB，此后按片走旧路径</td>
+<td><a href="../../src/kernel/file.c">内核分片</a>与<a href="../../tests/integration/check_ext2_boundary.py">最终边界检查</a></td>
+</tr>
+<tr>
+<td>卷内块号与 inode 号有相同数值怎么办</td>
+<td>操作 4 表示逻辑读取，保留操作 2 的旧语义</td>
+<td><a href="../../src/kernel/svc.h">协议定义</a></td>
+</tr>
+<tr>
+<td>第四个字段</td>
+<td>设备号 dev。第一版只收 EXT2DEV，检查设备与文件身份</td>
+<td><a href="../../src/user/svcfs.c">服务实现</a></td>
+</tr>
+<tr>
+<td>从 12285 读 8 B，第二片错误</td>
+<td>read 返回 −1，偏移维持 12285，已复制 3 B 不回滚。ELF 加载失败</td>
+<td><a href="../../docs/proj7-ext2-logical-read.md">接口约定与用例</a></td>
+</tr>
+<tr>
+<td>谁给出正确目标块</td>
+<td>用同一次测试的磁盘快照在主机独立解析，区分元数据、实际数据和缓存</td>
+<td><a href="../../tests/integration/README.md">集成核对</a></td>
+</tr>
+</tbody>
+</table>
+<h2>交付材料的整理</h2>
+<ul>
+<li>“开始进行严格的赛前独立审查，仔细对照官方赛题和评分要求，从评委的角度检查我们目前的项目”用于查证提交要求、AI 披露及证据边界。</li>
+<li>“先准备完整本地成品，公开和归档前再确认”“还没有视频，先做可直接录制和演示的成品，个人记录待核实”。本轮 Codex 在 <code>662491a</code> 副本上重编评审索引、报告、演示页、问答与脚本。页面展示存档实验，未增加实跑次数。后续候选的性能和功能未计入此次验收。</li>
+</ul>
+</section></article><article id="sources"><div><span>DEDSEC　/　06　上游来源</span><a href="../../docs/contest/compliance.md">Markdown 原文</a></div><section><h1>来源、修改边界与许可证</h1>
+<h2>上游版本</h2>
+<table>
+<thead>
+<tr>
+<th>来源</th>
+<th>取用范围与本项目改动</th>
+<th>核对位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/mit-pdos/xv6-riscv/tree/7d7adbb1b0acbd67c9766a20d0f9900fef2789fa">MIT xv6-riscv rev5</a></td>
+<td>调度、内存、进程、文件系统、日志、用户程序和上游测试的起点。通过北航版本继承</td>
+<td><a href="../../src/LICENSE">原版权与 MIT 许可证</a></td>
+</tr>
+<tr>
+<td><a href="https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/tree/41290d31543e3e092c146d0bfd266f3ea16b30ce">北京航空航天大学颜值爆表队 HandsoMeOS</a></td>
+<td>实际开发基线。已有 VFS、HAL、ext2、FAT32、镜像工具、双架构和测试脚本。改动采用独立服务、IPC、日志收据和受约束的提交接口</td>
+<td><a href="../../LICENSE">根目录 BSD-2-Clause</a>、<a href="https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/blob/41290d31543e3e092c146d0bfd266f3ea16b30ce/docs/contest/compliance.md">上游说明</a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/SKT-CPUOS/xv6-loongarch-exp">SKT-CPUOS/xv6-loongarch-exp</a></td>
+<td>北航移植层的上游，原有地址转换、平台、中断与 PCI 支持在 <code>src/kernel/arch/loongarch</code>。本次调整用户态服务相关的中断、时钟和设备路径</td>
+<td>上游来源表归为 xv6 系 MIT 代码</td>
+</tr>
+<tr>
+<td><a href="https://github.com/yanjun-wen/xv6-extend-vfs/tree/21a6ac6805e3f7309da5576423eb4feb0efc8566/tests">xv6-extend-vfs 测例</a></td>
+<td>固定测试输入与程序，沿用北航已引入版本。本轮没有修改这些测试程序</td>
+<td><a href="../../tests/VFS_TESTS_PIN.txt">版本和处理记录</a>、<a href="../../LICENSES/GPL-3.0.txt">GPL 第 3 版全文</a></td>
+</tr>
+</tbody>
+</table>
+<p>北航来源表中声明原技术文档、汇报幻灯片和视频说明使用 CC BY-SA 4.0。历史文件以原队伍的署名和许可为准。<a href="../../README.buaa.md">北航原始 README</a> 及目录内历史文档保留作追溯。北航演示视频与幻灯片不计入本队成果，也不放入本队导出的提交包。原始版权声明与上游许可证随源代码保留。</p>
+<h2>修改边界</h2>
+<ul>
+<li>以北航提交 <code>41290d31543e3e092c146d0bfd266f3ea16b30ce</code> 的 <code>src</code> 为唯一代码差异起点。<a href="../../src/NOTICE.md">目录来源说明</a>与相关文件头说明改编关系。直接迁移的格式、设备队列协议和目录语义来自既有工程。新增服务边界、交接、确认和取证机制见<a href="%E6%8A%80%E6%9C%AF%E6%8A%A5%E5%91%8A.pdf">技术报告</a>。</li>
+<li><code>src/tests/cmds.sh</code>、<code>src/tests/hello.c</code> 保留上游字节。<code>src/user/test1.c</code> 与 <code>test2.c</code> 的注释删减和行尾规范化已发生在北航基线。自该基线以来四份文件和 <code>src/user/usertests.c</code> 均无变更。故障探针在测试临时树中启用，普通发布内核不含这些探针。</li>
+<li>对手项目用于分析设计取舍，比较所用的公开版本在报告中注明。未用对手自报数据代替本项目对照实验。AI 工具参与核心代码、测试与材料，见<a href="#tools">使用记录</a>及<a href="#prompts">关键提示词</a>。差异行数不可直接视为个人原创工作量。</li>
+</ul>
+<h2>核验</h2>
+<p>在有完整历史的克隆中执行。最后两条命令在独立索引中把补丁重建到基线上，再和当前源码逐项比较，工作目录不变。</p>
+<pre><code class="language-sh">set -eu
+base=41290d31543e3e092c146d0bfd266f3ea16b30ce
+git diff --exit-code "$base" HEAD -- src/tests src/user/test1.c src/user/test2.c src/user/usertests.c
+echo 'beaeee570a619209c127f4e5d022f29e7dabed8f2f14d4cda20186abff0daaf1  src/user/usertests.c' | sha256sum -c -
+export GIT_INDEX_FILE="$(mktemp -d)/rebuild"
+git read-tree "$base"
+git apply --cached submit/proj7-final/source.diff
+git diff --cached --exit-code HEAD -- src
+</code></pre>
+<h2>提交与公开</h2>
+<p><a href="https://gitlab.eduxiji.net/csc1/csc-os/os2026-regional/os2026-midwest-south-china-region/-/raw/main/2026%E5%B9%B4%E6%93%8D%E4%BD%9C%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1%E8%B5%9B%E6%8A%80%E6%9C%AF%E6%96%B9%E6%A1%88-%E4%B8%AD%E8%A5%BF%E9%83%A8%E4%B8%8E%E5%8D%8E%E5%8D%97%E5%8C%BA%E5%9F%9F%E8%B5%9B-20261010.pdf#page=2">区域赛技术方案第 2.2、3.1.2 和 3.2 节</a>列出功能挑战赛道的提交、来源说明和后续公开要求。开发仓库与比赛提交副本分别管理。比赛页面要求公开比赛 GitLab，并将 master 分支归档到希冀。文档统一按赛区章程的 CC BY-SA 4.0 要求处理，原有作品的署名及授权保留。团队成员的贡献、第三方来源和发布授权需由作者本人核实。</p>
+</section></article></main></html>

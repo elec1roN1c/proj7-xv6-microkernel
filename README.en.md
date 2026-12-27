@@ -1,3 +1,5 @@
+> **Upstream reference (BUAA HandsoMeOS, 41290d3).** The team, video and results below belong to the original baseline. For Dedsec use the [current README](README.md) and [review guide](submit/proj7-final/index.html).
+
 <div align="center">
 
 <p><img src="docs/assets/buaa-logo.png" alt="Beihang University" height="70" /></p>

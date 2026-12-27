@@ -34,4 +34,4 @@ git diff --cached --exit-code HEAD -- src
 
 ## 提交与公开
 
-[区域赛技术方案第 2.2、3.1.2 和 3.2 节](https://gitlab.eduxiji.net/csc1/csc-os/os2026-regional/os2026-midwest-south-china-region/-/raw/main/2026年操作系统设计赛技术方案-中西部与华南区域赛-20261010.pdf#page=2)列出功能挑战赛道的提交、来源说明和后续公开要求。当前工作仓库保持私有。成绩公布后的公开范围与方式、参赛人确认、视频分享链接和平台提交须在对应阶段据实核对。本文仅记录上游信息及核对方法。
+[区域赛技术方案第 2.2、3.1.2 和 3.2 节](https://gitlab.eduxiji.net/csc1/csc-os/os2026-regional/os2026-midwest-south-china-region/-/raw/main/2026年操作系统设计赛技术方案-中西部与华南区域赛-20261010.pdf#page=2)列出功能挑战赛道的提交、来源说明和后续公开要求。开发仓库与比赛提交副本分别管理。比赛页面要求公开比赛 GitLab，并将 master 分支归档到希冀。文档统一按赛区章程的 CC BY-SA 4.0 要求处理，原有作品的署名及授权保留。团队成员的贡献、第三方来源和发布授权需由作者本人核实。

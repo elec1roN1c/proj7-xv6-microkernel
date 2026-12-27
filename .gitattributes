@@ -1,3 +1,5 @@
+# Preserve the pinned export byte for byte, including mixed EOLs in src/user/test1.c.
+* -text
 *.sh text eol=lf
 *.py text eol=lf
 Makefile text eol=lf
