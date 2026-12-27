@@ -49,6 +49,18 @@ index f0cd445..1b1dac5 100644
 +    if(s->role == SVC_BLOCK)
 +      printf("joint ready %d\n", myproc()->pid);
      wakeup(services);
+@@ -337,3 +339,11 @@ sys_svc_log(void)
+   buf[n] = 0;
+   printf("svc: %s", buf);
++  // Only the test controller may release a parked cut. A busy loop
++  // would trigger the production user-tick limit before the host's go.
++  if(svc_role(myproc()) == SVC_BLOCK && strncmp(buf, "joint parked ", 13) == 0){
++    acquire(&service_lock);
++    while(sleepkillable(myproc(), &service_lock) == 0)
++      ;
++    release(&service_lock);
++  }
+   return 0;
 diff --git a/src/user/svcblock.c b/src/user/svcblock.c
 index 692fcbd..dce2a02 100644
 --- a/src/user/svcblock.c
@@ -58,40 +70,34 @@ index 692fcbd..dce2a02 100644
 +static uint64 cut_block;
 +static int ack_cut, receipt_writes;
 
-@@ -331,3 +333,10 @@ blockio
+@@ -331,3 +333,8 @@ blockio
    d[2].next = 0;
 
 +  int ack = write && ack_cut && block == cut_block && ++receipt_writes == 2;
 +  if(ack && ack_cut == 1){
 +    logmsg("joint parked before ACK submit\n");
-+    for(;;)
-+      asm volatile("" ::: "memory");
 +  }
 +
    a->ring[a->idx % NUM] = 0;
-@@ -338,4 +347,10 @@ blockio
+@@ -338,4 +345,8 @@ blockio
    if(dev_kick(DEV_BLOCK) < 0)
      return -2;
 
 +  if(write && !ack_cut && cut_block && block == cut_block){
 +    logmsg("joint parked post-kick before completion\n");
-+    for(;;)
-+      asm volatile("" ::: "memory");
 +  }
 +
    for(;;){
-@@ -358,4 +373,10 @@ blockio
+@@ -358,4 +369,8 @@ blockio
    if(dev_ack(DEV_BLOCK, DEV_EV_IRQ) < 0)
      return -2;
 
 +  if(ack && ack_cut == 2 && status == 0){
 +    logmsg("joint parked after ACK completion\n");
-+    for(;;)
-+      asm volatile("" ::: "memory");
 +  }
 +
    return status == 0 ? 0 : -1;
-@@ -365,3 +386,9 @@
+@@ -365,3 +380,9 @@
  handle(struct ipc_msg *m)
  {
 +  if(m->op == SVC_BLOCK_ARM){

@@ -10,7 +10,7 @@
 
 **演示视频**　目前提供[三人演示稿与镜头清单](docs/contest/proj7-recording-script.md)和[验收回放](docs/proj7-defense/result.html)，尚未发布队员实录。下载完整工程后在本地打开 HTML，网页不需联网。
 
-受测提交 `5795bdf`，生产树 `9ad1476b`。本包沿用 `662491a` 的生产代码、测试输入和原始记录。当前导出提交见 [VERSION](VERSION)，文件清单见 [SHA256SUMS](SHA256SUMS)。默认单槽，实验配置单列。所有结果均为 QEMU 实验。
+受测提交 `5795bdf`，生产树 `9ad1476b`。本包沿用 `662491a` 的生产代码与归档证据。级联故障测试改用可中断等待，避免宿主机取样期间提前换代。当前导出提交见 [VERSION](VERSION)，文件清单见 [SHA256SUMS](SHA256SUMS)。默认单槽，实验配置单列。所有结果均为 QEMU 实验。
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
