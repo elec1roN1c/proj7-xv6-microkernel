@@ -25,7 +25,7 @@ pre{font:14px/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere
 @media(max-width:760px){header,nav,.row{gap:9px}body{font-size:14px}.stage,.section{padding:17px}button,select{padding:6px 9px}.flow{gap:3%}.flow>div+div{padding-left:10%}.label{font-size:12px}#cells{gap:3px}#cells em{font-size:22px}.cards{grid-template-columns:1fr;gap:10px}.metric{grid-template-columns:110px 1fr 67px;gap:6px}.metric>span:last-child{font-size:15px}h2{font-size:21px}}
 </style>
 <main>
-<header><b>DEDSEC <span class="tag">proj7</span></b><nav><a href="guide.html">验收与问答</a><a href="技术报告.pdf">技术报告</a><a href="答辩演示.html">19 页演示</a><a href="../../docs/proj7-defense/result.html">逐步回放</a><a href="#perf">性能对照</a><a href="#run">如何复跑</a></nav></header>
+<header><b>DEDSEC <span class="tag">proj7</span></b><nav><a href="guide.html">验收与问答</a><a href="guide.html#tools">AI 使用说明</a><a href="技术报告.pdf">技术报告</a><a href="答辩演示.html">19 页演示</a><a href="../../docs/proj7-defense/result.html">逐步回放</a><a href="#perf">性能对照</a><a href="#run">如何复跑</a></nav></header>
 <div class="intro"><h1>文件服务退出了，四个字节写进去了吗？</h1><p>应用从偏移 4 写入 <code>tail</code>。服务退出后，共享偏移的另一描述符再写入 <code>!</code>。看它落在哪一格，就能核对前一笔写入的结果。</p></div>
 <div class="row"><div class="buttons" id="cases"><button data-v="before">1　提交前退出</button><button data-v="commit">2　提交后丢回复</button><button data-v="ack">3　确认后丢回复</button></div><div id="arches" class="buttons"><button data-v="riscv">RISC-V</button><button data-v="loongarch">LoongArch</button></div></div>
 <div class="stage" aria-live="polite">

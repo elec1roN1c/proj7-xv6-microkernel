@@ -6,7 +6,7 @@
 
 **从这里开始**　[逐项验收与边界](docs/contest/评审核对.md) · [技术报告 PDF](submit/proj7-final/技术报告.pdf) · [报告与源码链接](docs/contest/proj7-final-report.md) · [离线演示](submit/proj7-final/index.html) · [答辩手册](submit/proj7-final/guide.html) · [演示 PDF](submit/proj7-final/答辩演示.pdf)
 
-**复核依据**　[双架构验收](tests/evidence/proj7-acceptance-1226/README.md) · [性能首批与复测](tests/evidence/proj7-perf-current-1226/README.md) · [代码差异](submit/proj7-final/source.diff) · [来源及许可证](docs/contest/compliance.md) · [团队分工与 AI 使用说明](docs/contest/ai_usage.md) · [关键提示词](docs/contest/proj7-prompts.md)
+**复核依据**　[双架构验收](tests/evidence/proj7-acceptance-1226/README.md) · [性能首批与复测](tests/evidence/proj7-perf-current-1226/README.md) · [代码差异](submit/proj7-final/source.diff) · [来源及许可证](docs/contest/compliance.md) · [AI 使用说明](docs/contest/ai_usage.md) · [分工与研发过程（离线）](submit/proj7-final/guide.html#tools) · [关键提示词](docs/contest/proj7-prompts.md)
 
 **演示视频**　目前提供[三人演示稿与镜头清单](docs/contest/proj7-recording-script.md)和[验收回放](docs/proj7-defense/result.html)，尚未发布队员实录。下载完整工程后在本地打开 HTML，网页不需联网。
 
