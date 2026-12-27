@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import socket
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -120,9 +121,13 @@ def exercise(arch, kernel, case, code, step, expected, ack_bytes):
                         changes = [j for j, (x, y) in enumerate(zip(prior, sb)) if x != y]
                         if phase == "reuse":
                             start = 64 + 32*index
-                            require(changes and min(changes) >= start and max(changes) < start+32, changes)
                             fresh = records(sb)[index]
                             key = 2 if code[0] == "s" else 3
+                            mark = sb[128:136]
+                            require(mark in (bytes(8), struct.pack("<II", key, key ^ 0xffffffff)) and
+                                    (mark != bytes(8) or not any(prior[128:136])) and
+                                    changes and all(start <= j < start+32 or 128 <= j < 136
+                                                    for j in changes), changes)
                             require(fresh[:3] == (MAGIC, 2, (key << 32) + 1) and
                                     fresh[3] not in (expected[0][3], expected[1][3]) and
                                     fresh[4:] == (0, 4, 4), fresh)

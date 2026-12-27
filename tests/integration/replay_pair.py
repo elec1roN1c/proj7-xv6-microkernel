@@ -1,5 +1,6 @@
 """Offline check of both ACK widths, rejected destinations and shared descriptions."""
 from pathlib import Path
+import struct
 import sys
 
 from run_pair import MAGIC, WINDOWS, audit, records, require, scenarios, superblock, verify
@@ -51,10 +52,14 @@ def check_changes(case, name, report, expected, width):
         expected[pos+4] = 2
         check("one", 1, width)
         check("duplicate", 0, 0)
-    fresh = records((case / ("replaced.bin" if live else "reuse.bin")).read_bytes())[first]
+    after = (case / ("replaced.bin" if live else "reuse.bin")).read_bytes()
+    fresh = records(after)[first]
     require(fresh[3] not in (0, pair[0][3], pair[1][3]), case)
     seq = ((2 if shared else 3) << 32) + 1
     RECEIPT.pack_into(expected, pos, MAGIC, 1 if live else 2, seq, fresh[3], 0, 4, 4)
+    if any(after[128:136]):
+        key = seq >> 32
+        struct.pack_into("<II", expected, 128, key, key ^ 0xffffffff)
     if live:
         check("replaced")
         check("stale")

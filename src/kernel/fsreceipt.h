@@ -45,6 +45,11 @@ _Static_assert(sizeof(struct receipt) == 32, "root write receipt size");
 
 struct receipts {
   struct receipt slot[RECEIPT_SLOTS];
+#ifdef PROJ7_DUAL_RECEIPTS
+  // A long-lived opener may replace the slot with the largest key.
+  // Preserve the allocation frontier in the same journal record.
+  uint high_key, inverse;
+#endif
 };
 
 _Static_assert(RECEIPT_OFFSET + sizeof(struct receipts) <= BSIZE, "receipt table bounds");
@@ -80,6 +85,15 @@ valid_receipt(struct receipt *receipt)
 static inline int
 valid_table(struct receipts *table)
 {
+#ifdef PROJ7_DUAL_RECEIPTS
+  // Pre-frontier images have zeroes in both reserved words.
+  if(table->high_key || table->inverse){
+    if(!table->high_key || table->inverse != ~table->high_key ||
+       SVC_FILE_KEY(table->slot[0].id) > table->high_key ||
+       SVC_FILE_KEY(table->slot[1].id) > table->high_key)
+      return 0;
+  }
+#endif
   for(int i = 0; i < RECEIPT_SLOTS; i++){
     struct receipt *r = &table->slot[i];
     if(!r->magic && !r->state && !r->id && !r->inum &&

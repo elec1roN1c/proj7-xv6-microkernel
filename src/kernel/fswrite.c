@@ -78,6 +78,11 @@ write_receipt(int index, struct receipt *receipt)
 {
   struct buf *bp = bread(ROOTDEV, RECEIPT_BLOCK);
   memmove(bp->data + RECEIPT_OFFSET + index * sizeof(*receipt), receipt, sizeof(*receipt));
+#ifdef PROJ7_DUAL_RECEIPTS
+  struct receipts *table = (struct receipts *)(bp->data + RECEIPT_OFFSET);
+  table->high_key = last_key;
+  table->inverse = ~last_key;
+#endif
   log_write(bp);
   brelse(bp);
 }
@@ -87,6 +92,11 @@ fs_write_seed(void)
 {
   struct receipts table;
   read_receipts(&table);
+#ifdef PROJ7_DUAL_RECEIPTS
+  if(!valid_table(&table))
+    return;
+  last_key = table.high_key;
+#endif
   for(int i = 0; i < RECEIPT_SLOTS; i++){
     struct receipt *r = &table.slot[i];
     if(valid_receipt(r) && SVC_FILE_KEY(r->id) > last_key){
