@@ -9,8 +9,8 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-BASE = HERE / "proj7-Dedsec-RC1.zip"
-BASE_SHA = "a1474f5a34a62ebc3d6b75f15f502aa3fcf59adaa78b69c1f37be11652ad8456"
+BASE = HERE / "proj7-Dedsec-RC1-AI.zip"
+BASE_SHA = "8ae6e676affd5ff76cc27f77303c1c9d034e8c3262d463578d098d712adcf39b"
 ROOT = HERE / "proj7"
 REPORT = "docs/contest/proj7-final-report.md"
 PDF = "submit/proj7-final/技术报告.pdf"
@@ -30,7 +30,7 @@ def require(ok, message):
 
 
 def main():
-    require(digest(BASE.read_bytes()) == BASE_SHA, "原始 RC1 工程包不匹配，请恢复已验收的 ZIP。")
+    require(digest(BASE.read_bytes()) == BASE_SHA, "RC1 AI 说明版工程包不匹配，请恢复对应的 ZIP。")
     with zipfile.ZipFile(BASE) as src:
         manifest = src.read("proj7/SHA256SUMS").decode().splitlines()
         last = dict(row.split("  ", 1)[::-1] for row in
@@ -51,7 +51,6 @@ def main():
         readme = edited["README.md"].decode("utf-8-sig")
         require(re.search(r"https?://pan\.baidu\.com/(?:s/|share/)[^\s)）]+", readme)
                 and "尚未发布队员实录" not in readme, "请核对本队百度网盘链接，并移除旧的未发布说明。")
-        require("docs/contest/ai_usage.md" in edited, "请队员核实并更新 docs/contest/ai_usage.md。")
         for name in edited.keys() & EDITABLE:
             require(edited[name].decode("utf-8-sig").strip(), f"文件内容为空 {name}")
         with tempfile.TemporaryDirectory(dir=HERE) as d:

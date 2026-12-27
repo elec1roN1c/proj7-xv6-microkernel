@@ -1,5 +1,6 @@
 /proj7-Dedsec-*.zip
 /proj7-Dedsec-*.zip.sha256
 !/proj7-Dedsec-RC1.zip.sha256
+!/proj7-Dedsec-RC1-AI.zip.sha256
 /*.log
 __pycache__/

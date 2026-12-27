@@ -165,4 +165,4 @@ The original xv6 code remains under the MIT License (see `src/LICENSE`). Team-au
 
 ## AI Usage Disclosure
 
-The project uses AI tools in a "designed by humans, drafted by AI, verified by humans" workflow: AI assists with parts of the implementation, test cases and document drafts under design constraints set by the team; every output is reviewed line by line, modified, and verified on both architectures before being merged. Details in `docs/contest/ai_usage.md`.
+The team reports using DeepSeek Harness (A and B) and Claude Code (A and C), both with DeepSeek-V4.1-Flash. Project records also document OpenAI Codex (GPT-6 family) use by A and B. Team members set goals and acceptance criteria, discussed design options and assessed results. AI tools helped refine designs, wrote and revised core code, designed and ran tests, analyzed performance and drafted project materials. During some stages, the team authorized autonomous implementation, debugging and retesting. Automated runs do not establish individual manual review. See the [AI disclosure](docs/contest/ai_usage.md) and [interaction records](docs/contest/proj7-prompts.md).

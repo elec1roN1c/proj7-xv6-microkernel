@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dedsec · RC1 交付核对</title>
+<title>Dedsec · RC1 AI 说明版交付核对</title>
 <style>
 :root{font:16px/1.68 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;color:#14243a;background:#f2f5f8}*{box-sizing:border-box}
 body{margin:0}main{max-width:1020px;margin:auto;padding:30px 24px 56px}header{padding:30px 32px;background:#131f35;color:white;border-radius:18px}
@@ -20,27 +20,27 @@ strong{color:#004c50}.action{border-left:5px solid #6651b8}table{border-collapse
 <body><main>
 <header>
 <small>DEDSEC　/　PROJ7　·　2026 年 12 月 27 日　·　队内交接</small>
-<h1>RC1 复核版已冻结，尚未向赛方提交</h1>
-<p>RISC-V 与 LoongArch 双架构验收通过。工程、演示和证据使用同一棵生产源码树。请在本文件旁的 <b>proj7</b> 目录补齐两项材料，勿混用较早的初包。</p>
+<h1>AI 使用说明已更新，待录制视频</h1>
+<p>RISC-V 与 LoongArch 双架构验收通过。工程、演示和证据使用同一棵生产源码树。本版保留原 RC1 的源码和测试。<b>尚未向赛方提交。</b></p>
 <nav><a href="proj7/submit/proj7-final/index.html">查看离线演示</a><a href="proj7/submit/proj7-final/技术报告.pdf">技术报告</a><a href="proj7/submit/proj7-final/guide.html">评审手册</a><a href="proj7/docs/team-progress/a.md">A 的记录</a></nav>
 </header>
 <section>
-<h2>请队员完成两项材料</h2>
-<div class="cols"><div><h3>01　演示视频</h3>
+<h2>交付材料进度</h2>
+<div class="cols"><div><h3>待补　演示视频</h3>
 <p>在 <a href="proj7/README.md">proj7/README.md</a> 顶部“演示视频”一段填入本队成片的百度网盘分享链接，按需附提取码，移除未发布提示。用未登录的浏览器检查访问和播放。</p>
-<p>保留演示回放和脚本链接。视频文件放在工程目录外。</p></div>
-<div><h3>02　AI 使用说明</h3>
-<p>编辑 <a href="proj7/docs/contest/ai_usage.md">ai_usage.md</a>，按真实情况核对工具版本、用途以及队员实际贡献。有补充记录时同步 <a href="proj7/docs/contest/proj7-prompts.md">关键交互</a>。</p>
-<p>若补得新的版本信息，请同时核对 <a href="proj7/docs/contest/评审核对.md">评审核对表</a> 和 <a href="proj7/docs/contest/proj7-final-report.md">技术报告第 19 节</a>。不确定的项目请保留说明。</p></div></div>
+<p>保留演示回放和<a href="proj7/submit/proj7-final/guide.html#script">录制脚本</a>链接。视频文件放在工程目录外。</p></div>
+<div><h3>已更新　AI 使用说明</h3>
+<p>查阅<a href="proj7/submit/proj7-final/guide.html#tools">七节说明</a>、<a href="proj7/docs/contest/ai_usage.md">Markdown 原文</a>和<a href="proj7/submit/proj7-final/guide.html#prompts">关键交互</a>。团队补充的模型信息与项目原有工具记录分别列明。</p>
+<p>技术报告第 19 节、问答和脚本已同步。仅补视频即可重新打包，无需再次改动说明。</p></div></div>
 </section>
 <section class="action">
-<h2>改完后，双击“材料补齐后重新打包.cmd”</h2>
-<p>用 UTF-8 保存文件，关闭正在编辑的报告和手册。保持本机 Ubuntu-24.04 中的 Docker 可用，运行同目录的脚本。它使用原包和清单检查冻结内容，更新离线手册。若修改了技术报告原文，也会重建 PDF。</p>
+<h2>补好视频链接后，双击“材料补齐后重新打包.cmd”</h2>
+<p>用 UTF-8 保存文件，关闭正在编辑的报告和手册。保持本机 Ubuntu-24.04 中的 Docker 可用，运行同目录的脚本。它使用 AI 说明版工程包和清单检查冻结内容，更新离线手册。若修改了技术报告原文，也会重建 PDF。</p>
 <p>本机生成带日期时间的新 ZIP 和同名 <code>.sha256</code>，同步更新工作副本的清单，再断网复核。请等到出现 <strong>Delivery PASS</strong> 和完成提示，结果写入同目录的“交付复核”日志。</p>
-<p class="note">RC1 原包保持不变。工具不会上传新文件、代签或向赛方提交，也不能验证网盘可访问性和声明真实性。它仅收录已验收清单的文件，新增附件不会自动进入新包。请保留 <code>render</code>、<code>repack.py</code> 和原始 ZIP。</p>
+<p class="note">RC1 原包保持不变。工具不会上传新文件、代签或向赛方提交，也不能验证网盘可访问性和声明真实性。它仅收录已验收清单的文件，新增附件不会自动进入新包。请保留 <code>render</code>、<code>repack.py</code> 和 <code>proj7-Dedsec-RC1-AI.zip</code>。</p>
 </section>
 <section>
-<h2>已完成的验证</h2>
+<h2>原 RC1 验收记录</h2>
 <table>
 <tr><th>从源码实跑</th><td>两端共 30/30 组，每端 69/69 个上游用例。xv6、ext2、FAT32 的 84 行操作记录已对照应用、文件服务与块服务结果。</td></tr>
 <tr><th>恢复与一致性</th><td>每端 3 个单写窗口、14 个双写者场景。FAT32 在第 951 步中断后各回收 39 个簇。文件模型覆盖 1、3、8 核，18 组共 55,296 步、162 次服务替换。</td></tr>
@@ -52,11 +52,12 @@ strong{color:#004c50}.action{border-left:5px solid #6651b8}table{border-collapse
 <p class="note">所有运行结果来自 QEMU。默认单收据槽，双收据实验分支单独维护。预验与复跑覆盖相同用例，表中未重复计数。关闭文件等操作可能无需设备访问，详见逐项记录。</p>
 </section>
 <section>
-<h2>识别冻结版本</h2>
-<p><a href="proj7-Dedsec-RC1.zip">原始 RC1 工程 ZIP</a>　·　<a href="proj7-Dedsec-RC1.zip.sha256">外层 SHA-256</a>　·　<a href="proj7/VERSION">VERSION</a>　·　<a href="proj7/SHA256SUMS">文件清单</a></p>
-<p><code>a1474f5a34a62ebc3d6b75f15f502aa3fcf59adaa78b69c1f37be11652ad8456</code></p>
-<p>受测提交 <code>5795bdf</code>，生产树 <code>9ad1476b</code>，打包输入 <code>ebbcb0d</code>。Git 快照 <a href="https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/ab9571bd3bc103989d6a01b7b82fcb687164f966">ab9571b</a> 在打包输入上增加 VERSION 和 SHA256SUMS，与 ZIP 解压后的目录一致。</p>
-<p><a href="https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/release/dedsec-1227-rc1">私有交付分支</a>　·　<a href="https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/dedsec-20261227-rc1">冻结标签</a></p>
+<h2>本次 AI 说明版工程包</h2>
+<p><a href="proj7-Dedsec-RC1-AI.zip">RC1 AI 说明版 ZIP</a>　·　<a href="proj7-Dedsec-RC1-AI.zip.sha256">外层 SHA-256</a>　·　<a href="proj7/VERSION">VERSION</a>　·　<a href="proj7/SHA256SUMS">文件清单</a></p>
+<p><code>8ae6e676affd5ff76cc27f77303c1c9d034e8c3262d463578d098d712adcf39b</code></p>
+<p>新包与原 RC1 相比，仅更新 13 份文档或展示文件、版本文件和校验清单。本次复跑两端三卷演示和故障恢复，重放两批性能数据，并在临时副本验证了只补视频的打包流程。上方全量测试与性能数据来自原 RC1 验收。</p>
+<p>受测提交 <code>5795bdf</code>，生产树 <code>9ad1476b</code>，打包输入 <code>e57df0e</code>。Git 快照 <a href="https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/074762e7fe787b4dda904d8255631beb141b67c2">074762e</a> 在打包输入上增加 VERSION 和 SHA256SUMS，与 ZIP 解压后的目录一致。</p>
+<p><a href="https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/release/dedsec-1227-rc1">私有交付分支</a>　·　<a href="https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/dedsec-20261227-rc1">原 RC1 标签（更新前）</a></p>
 <details><summary>仅供日后从 ZIP 新建本地 Git 工作区时核对权限</summary>
 <p>Windows 解压可能丢失两个脚本的执行位，挂载到 WSL 后也可能看到所有文件都可执行。下列命令仅适用于干净、已初始化且尚未入库的本地副本，当前无需执行。它们只更改本地索引。</p>
 <pre style="overflow:auto;background:#f1f5fa;padding:12px">git -c core.filemode=false add .
@@ -64,7 +65,7 @@ git update-index --chmod=+x -- tests/block_svc/run.sh tests/release/inspect.sh
 git ls-files -- '*.log'
 git write-tree --prefix=src/</pre>
 <p>日志应为 10 份，生产树应为 <code>9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd</code>。这些数值在只更新授权材料后保持不变。</p></details>
-<p>本机已附上原始 ZIP。仅从<a href="https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/handoff/dedsec-1227-rc1">队内交接分支</a>另行下载时，请先在未改动的交接目录中运行 <code>python restore_rc1.py</code>，按校验清单还原原始 ZIP，再补材料。工程分支不含这些队内工具。</p>
+<p>本机已附上 <code>proj7-Dedsec-RC1-AI.zip</code>。仅从<a href="https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/handoff/dedsec-1227-rc1">队内交接分支</a>另行下载时，请先在未改动的交接目录中运行 <code>python restore_rc1.py</code>，按校验清单还原本版 ZIP，再补材料。工程分支不含这些队内工具。</p>
 <p class="note">上面的 ZIP 摘要针对本机生成的压缩包。GitHub 自动下载的 ZIP 可能使用不同的文件夹名和压缩参数，核对内容请用工程内清单。自行完稿后使用新包对应的摘要。</p>
 </section>
 <footer>将来正式提交时，仅使用补齐材料并复核通过的 <strong>proj7 目录内文件</strong>，以 README.md 和 Dockerfile 所在目录为项目根目录。外层交接页、工具、队内记录、录屏和私有 Git 历史均留在队内。</footer>

@@ -1,4 +1,4 @@
-"""Recover the original RC1 ZIP from the checked-out team handoff, offline."""
+"""Recover the RC1 AI disclosure ZIP from the checked-out team handoff, offline."""
 import hashlib
 from pathlib import Path
 import tempfile
@@ -6,9 +6,9 @@ import zipfile
 
 home = Path(__file__).resolve().parent
 project = home / 'proj7'
-output = home / 'proj7-Dedsec-RC1.zip'
-expected = 'a1474f5a34a62ebc3d6b75f15f502aa3fcf59adaa78b69c1f37be11652ad8456'
-manifest = '4b3588574b2a54ae82318f847e52c359a22cd4911f09be841137c354b1d050de'
+output = home / 'proj7-Dedsec-RC1-AI.zip'
+expected = '8ae6e676affd5ff76cc27f77303c1c9d034e8c3262d463578d098d712adcf39b'
+manifest = '9954cc324548d93e0542d47a8fec4ff77e2702be241cf441cb3c693f8f50183f'
 scripts = {'tests/block_svc/run.sh', 'tests/release/inspect.sh'}
 
 
@@ -19,7 +19,7 @@ def sha(data):
 if output.exists():
     if sha(output.read_bytes()) != expected:
         raise SystemExit('已存在同名文件且摘要不同，未写入。请在干净的交接目录复核。')
-    print('已有相同的 RC1 冻结包，校验通过。')
+    print('已有相同的 RC1 AI 说明版工程包，校验通过。')
     raise SystemExit
 sums = (project / 'SHA256SUMS').read_bytes()
 if sha(sums) != manifest:
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(dir=home) as folder:
             data = (project / name).read_bytes()
             if sha(data) != digest:
                 raise SystemExit(f'原文件校验失败 {name}，请在干净的交接目录恢复。')
-            info = zipfile.ZipInfo('proj7/' + name, (2026, 12, 27, 5, 5, 42))
+            info = zipfile.ZipInfo('proj7/' + name, (2026, 12, 27, 6, 42, 22))
             info.create_system = 3
             info.external_attr = (0o100755 if name in scripts else 0o100644) << 16
             archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
