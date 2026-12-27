@@ -1,0 +1,78 @@
+debugfs 1.47.0 (5-Feb-2023)
+riscv kernel xv6+ext2+fat32 lookup PASS
+walk PASS: 44 replies, PID 20 -> 19
+riscv kernel-lookup xv6+ext2+fat32 lookup PASS
+rootlookup PASS: 11 replies, 25 mutations rejected
+xv6 root=1 sub=48 exact=50 offset=1040
+lookup PASS: 14 replies, 31 mutations rejected
+ext2 root=2 exact=27 alias=16 child=28 target=29
+fatlookup PASS: 14 replies, 31 mutations rejected
+fat32 root=2 sub=5 recreated=22
+listing PASS: 106 entries, three replacements, identical reads
+walk PASS: 44 replies, PID 20 -> 19
+walk: 9 invalid sequences rejected
+riscv choice 1 PASS
+riscv choice 2 PASS
+riscv choice 3 PASS
+riscv normal 1 PASS
+riscv normal 2 PASS
+riscv normal 3 PASS
+riscv fault 1 PASS
+riscv fault 2 PASS
+riscv fault 3 PASS
+riscv cold 1 PASS
+riscv cold 2 PASS
+riscv cold 3 PASS
+riscv live / 4 clients PASS
+riscv live /mnt 4 clients PASS
+riscv live /fat 4 clients PASS
+riscv reboot / 4 clients PASS
+riscv reboot /mnt 4 clients PASS
+riscv reboot /fat 4 clients PASS
+choice PASS: 6 new IDs match fstat, 38 invalid proposals refused, 3 reopens and 3 truncates
+mixed PASS: 4 concurrent opens per volume, 36 whole records verified on disk
+namespace PASS: 3 late entries, 6 service exits, 12 invalid replies, 1 refused FAT tombstone
+riscv topology check
+topology checked 2 aliases sibling nested races 8
+topology checked 3 aliases sibling nested races 8
+topology check PASS
+$
+debugfs 1.47.0 (5-Feb-2023)
+loongarch kernel xv6+ext2+fat32 lookup PASS
+walk PASS: 44 replies, PID 20 -> 19
+loongarch kernel-lookup xv6+ext2+fat32 lookup PASS
+rootlookup PASS: 11 replies, 25 mutations rejected
+xv6 root=1 sub=48 exact=50 offset=1040
+lookup PASS: 14 replies, 31 mutations rejected
+ext2 root=2 exact=27 alias=16 child=28 target=29
+fatlookup PASS: 14 replies, 31 mutations rejected
+fat32 root=2 sub=5 recreated=22
+listing PASS: 106 entries, three replacements, identical reads
+walk PASS: 44 replies, PID 20 -> 19
+walk: 9 invalid sequences rejected
+loongarch choice 1 PASS
+loongarch choice 2 PASS
+loongarch choice 3 PASS
+loongarch normal 1 PASS
+loongarch normal 2 PASS
+loongarch normal 3 PASS
+loongarch fault 1 PASS
+loongarch fault 2 PASS
+loongarch fault 3 PASS
+loongarch cold 1 PASS
+loongarch cold 2 PASS
+loongarch cold 3 PASS
+loongarch live / 4 clients PASS
+loongarch live /mnt 4 clients PASS
+loongarch live /fat 4 clients PASS
+loongarch reboot / 4 clients PASS
+loongarch reboot /mnt 4 clients PASS
+loongarch reboot /fat 4 clients PASS
+choice PASS: 6 new IDs match fstat, 38 invalid proposals refused, 3 reopens and 3 truncates
+mixed PASS: 4 concurrent opens per volume, 36 whole records verified on disk
+namespace PASS: 3 late entries, 6 service exits, 12 invalid replies, 1 refused FAT tombstone
+loongarch topology check
+topology checked 2 aliases sibling nested races 8
+topology checked 3 aliases sibling nested races 8
+topology check PASS
+$

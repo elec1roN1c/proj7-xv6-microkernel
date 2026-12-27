@@ -1,0 +1,46 @@
+ARCH riscv
+riscv64-unknown-elf-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+user/usertests.c: OK
+   text	   data	    bss	    dec	    hex	filename
+  95136	    536	 126912	 222584	  36578	kernel/kernel
+   2077	      0	   4242	   6319	   18af	user/_svcblock.elf
+   1491	      0	    540	   2031	    7ef	user/_svcconsole.elf
+  14208	      4	  53220	  67432	  10768	user/_svcfs.elf
+    562	      8	      8	    578	    242	user/_svcprobe.elf
+    630	      0	      0	    630	    276	user/_svcsuper.elf
+svcprobe 1432 0x12838 2eba24d3fdb506e43df21d05ffcb0d65eedf7e424769279b7bf5c3dd1206fe75
+svcsuper 1344 0x12dd0 3891b22fe0c0d056b78ff60177240fb41fae1215a5868ef055e4a0f7111e493e
+svcblock 2856 0x13bf0 8211a099add6c0bf8adfcb6cb0b10d83a34269b5029f3b6da799478c8493920b
+svcconsole 2272 0x13310 15148387fad734e3a7f1528e473a317b7727c632745946447cbefc37dcc9ea43
+svcfs 15064 0x14718 bf7a89273971bcf5c8ed06f54fbd971205b0045a5d92f93fb6354057fbc9c0c5
+PASS: five embedded images match LOAD bytes and architecture, no test wrappers or legacy I/O
+kernel retained: kipc_guarded block_rpc dev_irq_post uartputc_sync vfs_mount bread log_write xv6_commit_span ext2_commit_span fat32_commit_span
+svcfs LOAD match | definitions: main read_file scan_ext2 scan_fat32 scan_root | references: exit fs_read_block fs_write_request ipc_data ipc_recv ipc_reply svc_ready
+svcblock LOAD match | definitions: main bounce used_seen | references: dev_ack dev_kick dev_map dev_wait exit ipc_data ipc_recv ipc_reply svc_log svc_ready
+svcconsole LOAD match | definitions: main drain_output poll_rx | references: console_ctrl console_input console_readlog dev_ack dev_map dev_wait exit svc_log svc_ready
+svcsuper LOAD match | definitions: main | references: exit pause svc_event svc_ready svc_restart uptime
+svcprobe LOAD match | definitions: main cookie echoes | references: exit ipc_recv ipc_reply svc_ready
+riscv role checks PASS
+ARCH loongarch
+loongarch64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+user/usertests.c: OK
+   text	   data	    bss	    dec	    hex	filename
+ 163260	    672	 125952	 289884	  46c5c	kernel/kernel
+   2493	      0	   4248	   6741	   1a55	user/_svcblock.elf
+   1875	      0	    544	   2419	    973	user/_svcconsole.elf
+  20397	      4	  53224	  73625	  11f99	user/_svcfs.elf
+    768	      8	      8	    784	    310	user/_svcprobe.elf
+    840	      0	      0	    840	    348	user/_svcsuper.elf
+svcprobe 1416 0x1b8f0 2579a636958777f06e03befeb8f8a98927d3998d7f300e7c56bfe336fb71f53c
+svcsuper 1344 0x1be78 77b26a6b4984e85aaac31d4db00f74adb6ea6bc8d3671d2c2d052bf07cd7a406
+svcblock 3064 0x1cd48 ff0b12683d7ca06a72e8de81ea195dd27265afa4a64e20773c08cc35b09466dd
+svcconsole 2448 0x1c3b8 6dec442b6cf723257da5032d90194b00138d1b3ce925934b725f2ab51120a8ef
+svcfs 21064 0x1d940 c70798428217091a8d7d8048339d29870115b5e5e68dc7445685d44483accb29
+PASS: five embedded images match LOAD bytes and architecture, no test wrappers or legacy I/O
+kernel retained: kipc_guarded block_rpc dev_irq_post uartputc_sync vfs_mount bread log_write xv6_commit_span ext2_commit_span fat32_commit_span virtio_pci_init virtio_pci_notify
+svcfs LOAD match | definitions: main read_file scan_ext2 scan_fat32 scan_root | references: exit fs_read_block fs_write_request ipc_data ipc_recv ipc_reply svc_ready
+svcblock LOAD match | definitions: main bounce used_seen | references: dev_ack dev_kick dev_map dev_wait exit ipc_data ipc_recv ipc_reply svc_log svc_ready
+svcconsole LOAD match | definitions: main drain_output poll_rx | references: console_ctrl console_input console_readlog dev_ack dev_map dev_wait exit svc_log svc_ready
+svcsuper LOAD match | definitions: main | references: exit pause svc_event svc_ready svc_restart uptime
+svcprobe LOAD match | definitions: main cookie echoes | references: exit ipc_recv ipc_reply svc_ready
+loongarch role checks PASS

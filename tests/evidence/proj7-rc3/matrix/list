@@ -1,0 +1,6 @@
+test_baseline public_vfs ext2 fat32 error semantics persist smp 
+mount_lifecycle remount_io mount_storm 
+loongarch_baseline loongarch_public_vfs loongarch_ext2 loongarch_fat32 
+loongarch_error loongarch_semantics loongarch_persist loongarch_smp 
+loongarch_mount_lifecycle loongarch_remount_io loongarch_mount_storm
+full-riscv full-loongarch block_svc-riscv block_svc-loongarch console_svc-riscv console_svc-loongarch service-riscv service-loongarch

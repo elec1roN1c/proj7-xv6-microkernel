@@ -1,0 +1,6 @@
+if(valid_receipt(r) && SVC_FILE_KEY(r->id) > last_key) -> if(!i && valid_receipt(r) && SVC_FILE_KEY(r->id) > last_key) : seed must include the second slot
+if(op == SVC_FILE_ACK && r->state == RECEIPT_COMMITTED) -> if(op == SVC_FILE_ACK) : duplicate ACK
+if(memcmp(base, &table, sizeof(table)) != 0) -> if(0) : table changed before ACK
+if(live && (p->file != file || -> if(live && ( : only the owning open file may recover a live request
+if(!live || settled) -> if(1) : only the owning open file may recover a live request
+r->id == table->slot[0].id -> 0 : ambiguous ID

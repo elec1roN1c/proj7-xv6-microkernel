@@ -1,0 +1,17 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/tmpzfgbsn1f/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/tmpzfgbsn1f/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ limits cold
+limits cold PASS
+$ 

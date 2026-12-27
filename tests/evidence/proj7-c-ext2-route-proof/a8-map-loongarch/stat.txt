@@ -1,0 +1,15 @@
+Inode: 15   Type: regular    Mode:  0644   Flags: 0x0
+Generation: 0    Version: 0x00000000
+User:     0   Group:     0   Size: 274438
+File ACL: 0
+Links: 1   Blockcount: 18
+Fragment:  Address: 0    Number: 0    Size: 0
+ctime: 0x6b23a010 -- Thu Dec 17 08:40:48 2026
+atime: 0x6b23a010 -- Thu Dec 17 08:40:48 2026
+mtime: 0x6b23a010 -- Thu Dec 17 08:40:48 2026
+BLOCKS:
+(0-1):164-165, (11):166, (IND):167, (12):168, (267):169, (DIND):170, (IND):171, (268):172
+TOTAL: 9
+
+Inode 15 is part of block group 0
+	located at block 21, offset 0x0300

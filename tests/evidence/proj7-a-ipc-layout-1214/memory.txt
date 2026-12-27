@@ -1,0 +1,38 @@
+riscv be807a4
+0000000000000024 0000000000070656 b endpoints
+   text	   data	    bss	    dec	    hex	filename
+   3686	      0	  70688	  74374	  12286	/tmp/tmp.V32jf9SyQo/src/kernel/ipc.o
+riscv 43846a9
+0000000000000024 0000000000136192 b endpoints
+   text	   data	    bss	    dec	    hex	filename
+   3716	      0	 136224	 139940	  222a4	/tmp/tmp.VTrjqCcWIU/src/kernel/ipc.o
+riscv c03dd2e
+0000000000065560 0000000000005632 b endpoints
+0000000000000024 0000000000065536 b staging
+   text	   data	    bss	    dec	    hex	filename
+   3752	      0	  71200	  74952	  124c8	/tmp/tmp.q0JNuE3pN8/src/kernel/ipc.o
+riscv b5890c7
+0000000000000008 0000000000000008 b active
+0000000000065560 0000000000006144 b endpoints
+0000000000000024 0000000000065536 b staging
+   text	   data	    bss	    dec	    hex	filename
+   3786	      0	  71720	  75506	  126f2	/tmp/tmp.IcgMEL3jBC/src/kernel/ipc.o
+loongarch be807a4
+0000000000000032 0000000000070656 b endpoints
+   text	   data	    bss	    dec	    hex	filename
+   5556	      0	  70688	  76244	  129d4	/tmp/tmp.KUFx8L3Sa0/src/kernel/ipc.o
+loongarch 43846a9
+0000000000000032 0000000000136192 b endpoints
+   text	   data	    bss	    dec	    hex	filename
+   5608	      0	 136224	 141832	  22a08	/tmp/tmp.xy9oVWxoxx/src/kernel/ipc.o
+loongarch c03dd2e
+0000000000065568 0000000000005632 b endpoints
+0000000000000032 0000000000065536 b staging
+   text	   data	    bss	    dec	    hex	filename
+   5660	      0	  71200	  76860	  12c3c	/tmp/tmp.xFiKNnfPMn/src/kernel/ipc.o
+loongarch b5890c7
+0000000000000000 0000000000000008 b active
+0000000000065576 0000000000006144 b endpoints
+0000000000000040 0000000000065536 b staging
+   text	   data	    bss	    dec	    hex	filename
+   5724	      0	  71720	  77444	  12e84	/tmp/tmp.kzsTyn9XBH/src/kernel/ipc.o

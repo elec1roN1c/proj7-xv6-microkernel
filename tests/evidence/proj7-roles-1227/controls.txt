@@ -1,0 +1,4 @@
+REJECTED dev_kick(DEV_BLOCK) => dev_wait(DEV_BLOCK) ('riscv', 'svcblock', 'missing linked', [], 'missing references', ['dev_kick'], 'missing handlers', [], 'also in kernel', [])
+REJECTED dev_kick(DEV_BLOCK) => dev_wait(DEV_BLOCK) ('loongarch', 'svcblock', 'missing linked', [], 'missing references', ['dev_kick'], 'missing handlers', [], 'also in kernel', [])
+REJECTED svc_restart(role) => svc_event() ('riscv', 'svcsuper', 'missing linked', [], 'missing references', ['svc_restart'], 'missing handlers', [], 'also in kernel', [])
+REJECTED svc_restart(role) => svc_event() ('loongarch', 'svcsuper', 'missing linked', [], 'missing references', ['svc_restart'], 'missing handlers', [], 'also in kernel', [])

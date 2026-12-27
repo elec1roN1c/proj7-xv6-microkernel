@@ -1,0 +1,14 @@
+  static int injected;
+  if(!injected && bp->data[0] == 'a' + NDIRECT && bp->data[BSIZE - 1] == 'a' + NDIRECT){
+    int same = 1;
+    for(int i = 0; i < BSIZE; i++)
+      if(bp->data[i] != 'a' + NDIRECT)
+        same = 0;
+    if(same){
+      injected = 1;
+      printf("fs-read-inflight: exit after block fetch\n");
+      kkill(myproc()->pid);
+    }
+  }
+  brelse(bp);
+  return result;

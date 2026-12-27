@@ -1,0 +1,33 @@
+loongarch bf3c630386d5754ff4d54b1093798c3e2f4ef52a 75c7416e722c1193f6523293a06d3a8896fcc0b5
+36 batches, 36 cold boots, pre-shell timeouts 5
+clients 1
+  buaa: 258.17 ops/s, 1536 writes, 1536 KiB
+  team: 239.56 ops/s, 1536 writes, 1792 KiB
+  candidate: 454.98 ops/s, 768 writes, 768 KiB
+  team/buaa: -3.81%, faster 2/6
+  candidate/team: +84.62%, faster 6/6
+  candidate/buaa: +78.33%, faster 6/6
+clients 2
+  buaa: 492.42 ops/s, 770 writes, 770 KiB
+  team: 248.54 ops/s, 1536 writes, 1792 KiB
+  candidate: 492.18 ops/s, 768 writes, 768 KiB
+  team/buaa: -49.55%, faster 0/6
+  candidate/team: +100.18%, faster 6/6
+  candidate/buaa: -0.09%, faster 3/6
+riscv bf3c630386d5754ff4d54b1093798c3e2f4ef52a 75c7416e722c1193f6523293a06d3a8896fcc0b5
+36 batches, 36 cold boots, pre-shell timeouts 0
+clients 1
+  buaa: 249.68 ops/s, 1536 writes, 1536 KiB
+  team: 343.08 ops/s, 1536 writes, 1792 KiB
+  candidate: 643.52 ops/s, 768 writes, 768 KiB
+  team/buaa: +39.02%, faster 6/6
+  candidate/team: +87.91%, faster 6/6
+  candidate/buaa: +160.17%, faster 6/6
+clients 2
+  buaa: 256.47 ops/s, 1518 writes, 1518 KiB
+  team: 338.04 ops/s, 1536 writes, 1792 KiB
+  candidate: 628.28 ops/s, 768 writes, 768 KiB
+  team/buaa: +34.53%, faster 5/6
+  candidate/team: +83.47%, faster 6/6
+  candidate/buaa: +154.42%, faster 6/6
+Small write comparison PASS

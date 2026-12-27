@@ -1,0 +1,5 @@
+arch,kernel,samples,p99_median,p99_pooled,p99_min,p99_max
+riscv,previous,3072,64221.0,66793,52873,109035
+riscv,candidate,3072,75028.0,78130,62074,225137
+loongarch,previous,3072,1882848.0,1945913,1554853,5779951
+loongarch,candidate,3072,1906188.5,1923085,1671586,5520146

@@ -1,0 +1,13 @@
+riscv before svcfs=6->9 id=4294967297 ret=-1 off=4
+at-window.img: data=headtail receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head!ail receipt=(827479878, 2, 4294967298, 48, 4, 1, 1) log_count=0
+riscv commit svcfs=6->9 id=4294967297 ret=4 off=8
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 48, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 48, 8, 1, 1) log_count=0
+loongarch before svcfs=6->9 id=4294967297 ret=-1 off=4
+at-window.img: data=headtail receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head!ail receipt=(827479878, 2, 4294967298, 48, 4, 1, 1) log_count=0
+loongarch commit svcfs=6->9 id=4294967297 ret=4 off=8
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 48, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 48, 8, 1, 1) log_count=0
+Same-byte overwrite: four windows PASS

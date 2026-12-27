@@ -1,0 +1,25 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/exec-route-i0l4puyt/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/exec-route-i0l4puyt/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mkdir /mnt
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mkdir /fat
+$ mount fat32 /fat
+mount: fat32 on /fat dev 3
+$ cat /echo > /go
+$ cat /echo > /mnt/go
+$ cat /echo > /fat/go
+$ echo bad > /bad
+$ 

@@ -1,0 +1,30 @@
+debugfs 1.47.0 (5-Feb-2023)
+riscv kernel xv6+ext2+fat32 lookup PASS
+confirm PASS: 21 malformed replies refused and 3 service replacements
+walk PASS: 44 replies, PID 24 -> 23
+riscv kernel-lookup xv6+ext2+fat32 lookup PASS
+rootlookup PASS: 11 replies, 25 mutations rejected
+xv6 root=1 sub=48 exact=50 offset=1040
+lookup PASS: 14 replies, 31 mutations rejected
+ext2 root=2 exact=27 alias=16 child=28 target=29
+fatlookup PASS: 14 replies, 31 mutations rejected
+fat32 root=2 sub=5 recreated=22
+listing PASS: 106 entries, three replacements, identical reads
+confirm PASS: 21 malformed replies refused and 3 service replacements
+walk PASS: 44 replies, PID 24 -> 23
+walk: 9 invalid sequences rejected
+debugfs 1.47.0 (5-Feb-2023)
+loongarch kernel xv6+ext2+fat32 lookup PASS
+confirm PASS: 21 malformed replies refused and 3 service replacements
+walk PASS: 44 replies, PID 24 -> 23
+loongarch kernel-lookup xv6+ext2+fat32 lookup PASS
+rootlookup PASS: 11 replies, 25 mutations rejected
+xv6 root=1 sub=48 exact=50 offset=1040
+lookup PASS: 14 replies, 31 mutations rejected
+ext2 root=2 exact=27 alias=16 child=28 target=29
+fatlookup PASS: 14 replies, 31 mutations rejected
+fat32 root=2 sub=5 recreated=22
+listing PASS: 106 entries, three replacements, identical reads
+confirm PASS: 21 malformed replies refused and 3 service replacements
+walk PASS: 44 replies, PID 24 -> 23
+walk: 9 invalid sequences rejected

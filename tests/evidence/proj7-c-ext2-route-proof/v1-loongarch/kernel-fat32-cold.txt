@@ -1,0 +1,38 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/backend-route-so28tu69/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/backend-route-so28tu69/trial.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mount fat32 /rtmnt
+mount: fat32 on /rtmnt dev 3
+$ vfsroute cold /rtmnt/rt.bin 3
+route actors 9 6 5
+route begin reopen
+route end 3
+route inode 3 5
+route begin read
+route end 8
+route begin eof
+route end 0
+route begin close-read
+route end 0
+route PASS
+$ vfsroute fat-cross /rtmnt/rt.bin 3
+route actors 10 6 5
+route begin cross
+route end 522
+route begin tail
+route end 9
+route begin cross-eof
+route end 0
+route PASS
+$ 

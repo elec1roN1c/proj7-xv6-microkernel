@@ -1,0 +1,10 @@
+loongarch order rejected
+loongarch io rejected
+loongarch p99 rejected
+loongarch speed rejected
+loongarch missing rejected
+riscv order rejected
+riscv io rejected
+riscv p99 rejected
+riscv speed rejected
+riscv missing rejected

@@ -1,0 +1,14 @@
+4096+0 records in
+4096+0 records out
+4194304 bytes (4.2 MB, 4.0 MiB) copied, 0.00346761 s, 1.2 GB/s
+128-byte inodes cannot handle dates beyond 2038 and are deprecated
+debugfs 1.47.0 (5-Feb-2023)
+Allocated inode: 12
+debugfs 1.47.0 (5-Feb-2023)
+Allocated inode: 13
+debugfs 1.47.0 (5-Feb-2023)
+Allocated inode: 14
+nmeta 47 (boot, super, log blocks 31, inode blocks 13, bitmap blocks 1) blocks 1953 total 2000
+balloc: first 343 blocks have been allocated
+balloc: write bitmap block at sector 46
+loongarch64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions

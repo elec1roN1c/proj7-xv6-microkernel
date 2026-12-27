@@ -1,0 +1,80 @@
+diff --git a/src/kernel/file.c b/src/kernel/file.c
+index 9f0663b..4a48457 100644
+--- a/src/kernel/file.c
++++ b/src/kernel/file.c
+@@ -47,6 +47,8 @@ root_io_enter(int write)
+   acquire(&root_io.lock);
+   if(write){
+     uint64 ticket = root_io.next_writer++;
++    if(ticket != root_io.serving && strncmp(myproc()->name, "twowrite", 16) == 0)
++      printf("pair queued %d %lu %lu\n", myproc()->pid, ticket, root_io.serving);
+     while(ticket != root_io.serving || root_io.readers)
+       sleep(&root_io, &root_io.lock);
+   } else {
+@@ -387,4 +389,6 @@ filewrite(struct file *f, uint64 addr, int n)
+       if(count > n - ret)
+         count = n - ret;
+       int r = write_chunk(f, addr + ret, count);
++      if(root && f->write_key)
++        printf("pair done %d %d %u\n", myproc()->pid, r, f->off);
+       if(r != count){
+diff --git a/src/kernel/ipc.c b/src/kernel/ipc.c
+index 195c71a..67bfd83 100644
+--- a/src/kernel/ipc.c
++++ b/src/kernel/ipc.c
+@@ -5,6 +5,35 @@
+ #include "proc.h"
+ #include "defs.h"
+ #include "ipc.h"
++#include "svc.h"
++#include "svcproxy.h"
++
++extern int consoleread(int, uint64, int);
++
++// Stop outside ipclock. Only the registered filesystem service can be parked.
++static void
++pair_event(struct ipc_msg *m, int reply)
++{
++  if(!(m->token & IPC_TOKEN_KERNEL) ||
++     (m->op != SVC_FILE_WRITE && m->op != SVC_FILE_STATUS && m->op != SVC_FILE_ACK) ||
++     myproc()->pid != svc_lookup(SVC_FS))
++    return;
++  printf("pair %s %d %d %d %lu %lu %lu %ld %lu\n", reply ? "tx" : "rx",
++         myproc()->pid, m->sender, m->op, m->args[0], m->args[1], m->args[2],
++         (long)m->args[3], m->token);
++  if(m->op == SVC_FILE_WRITE || (reply && m->op == SVC_FILE_ACK)){
++    char cmd[2];
++    printf("pair parked\n");
++    if(consoleread(0, (uint64)cmd, 2) != 2 || cmd[1] != '\n')
++      panic("pair command");
++    if(cmd[0] == 'x'){
++      printf("pair exit %d\n", myproc()->pid);
++      kexit(1);
++    }
++    if(cmd[0] != 'g')
++      panic("pair command");
++  }
++}
+
+ extern struct proc proc[NPROC];
+
+@@ -298,8 +327,11 @@ sys_ipc_recv(void)
+       if(result == 0){
+         first->received = 1;
+         first->state = DELIVERED;
++        msg = first->msg;
+       }
+       release(&ipclock);
++      if(result == 0)
++        pair_event(&msg, 0);
+       return result;
+     }
+     if(sleepkillable(own, &ipclock) < 0){
+@@ -380,6 +412,7 @@ sys_ipc_reply(void)
+   if(!addr || copyin(p->pagetable, (char *)&msg, addr, sizeof(msg)) < 0)
+     return -1;
+
++  pair_event(&msg, 1);
+   acquire(&ipclock);
+   struct endpoint *caller = delivered(&msg, p);
+   if(!caller){

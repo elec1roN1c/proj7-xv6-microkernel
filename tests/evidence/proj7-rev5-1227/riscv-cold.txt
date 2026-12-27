@@ -1,0 +1,26 @@
+qemu-system-riscv64 -machine virt -kernel /tmp/tmpk9rcmjnb/src/kernel/kernel -smp 3 -nographic -monitor none -bios none -m 128M -global virtio-mmio.force-legacy=false -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0 -drive file=/tmp/tmpk9rcmjnb/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ wc stressfs0
+0 1 10240 stressfs0
+$ wc stressfs1
+0 1 10240 stressfs1
+$ wc stressfs2
+0 1 10240 stressfs2
+$ wc stressfs3
+0 1 10240 stressfs3
+$ wc stressfs4
+0 1 10240 stressfs4
+$ grind
+ABBABAAB

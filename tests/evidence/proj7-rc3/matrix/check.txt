@@ -1,0 +1,3 @@
+riscv 69/69 upstream names in order, including all 6 slow tests
+loongarch 69/69 upstream names in order, including all 6 slow tests
+PASS 30/30 suites

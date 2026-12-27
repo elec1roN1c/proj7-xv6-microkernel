@@ -1,0 +1,3 @@
+candidate=46e920759b5fb06f1329bcb6f9ec58a5959d9ee9
+arch=riscv
+fixture_sha256=f91786e509c202baa70fdc775d6297b5400992deec48cbc1c2ce845ba54614c2

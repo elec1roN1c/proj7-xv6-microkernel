@@ -1,0 +1,46 @@
+{
+  "flat": {
+    "team": "fca134b1f3935f38bf94bd8c99603435d9155c544ede2e370f854d33588f00d6",
+    "candidate": "e8a8c6aed3000f872118f1b691160323df8d47590d8d69fa3651820e934c02a5",
+    "repeat": "e8a8c6aed3000f872118f1b691160323df8d47590d8d69fa3651820e934c02a5",
+    "placed": "7ba84e6737485078f202f3116c4b8ebd488c519212ea82ed1f40ed76a0b2e9b2"
+  },
+  "symbols": {
+    "team": {
+      "memmove": "900000000020585c",
+      "sys_ipc_recv": "9000000000206cd0",
+      "sys_fs_read_block": "9000000000208ca8",
+      "root_io_leave": "9000000000210968",
+      "fileread": "9000000000210f8c",
+      "sys_read": "900000000021357c",
+      "end": "9000000000255090"
+    },
+    "candidate": {
+      "memmove": "900000000020585c",
+      "sys_ipc_recv": "9000000000206cd0",
+      "sys_fs_read_block": "9000000000208ca8",
+      "root_io_leave": "9000000000210968",
+      "fileread": "9000000000210f8c",
+      "sys_read": "9000000000213588",
+      "end": "9000000000255060"
+    },
+    "repeat": {
+      "memmove": "900000000020585c",
+      "sys_ipc_recv": "9000000000206cd0",
+      "sys_fs_read_block": "9000000000208ca8",
+      "root_io_leave": "9000000000210968",
+      "fileread": "9000000000210f8c",
+      "sys_read": "9000000000213588",
+      "end": "9000000000255060"
+    },
+    "placed": {
+      "memmove": "900000000020585c",
+      "sys_ipc_recv": "9000000000206cd0",
+      "sys_fs_read_block": "9000000000208ca8",
+      "root_io_leave": "9000000000210968",
+      "fileread": "9000000000210f8c",
+      "sys_read": "9000000000213588",
+      "end": "9000000000255090"
+    }
+  }
+}

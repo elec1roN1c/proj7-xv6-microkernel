@@ -1,0 +1,7 @@
+revision b45b681fe7c7f2f8bea6a0f8b2a55940b08f05f8
+source-tree 93f90aceebe427bd08f4794fbd8b22fdd9e0565d
+Verified source tree 93f90aceebe427bd08f4794fbd8b22fdd9e0565d, temporary local commit 9c83f7ec7d613d48bef494e1f6e3475c1835801f
+riscv 69/69 upstream names in order, including all 6 slow tests
+loongarch 69/69 upstream names in order, including all 6 slow tests
+PASS 30/30 suites
+EXIT:0

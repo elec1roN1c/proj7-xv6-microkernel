@@ -1,0 +1,38 @@
+riscv a38df7bc38d6837c512367a5c455d385dd73943a
+Production src/: a38df7bc38d6837c512367a5c455d385dd73943a
+riscv: ordinary write/dup and same-disk reboot PASS
+riscv: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+riscv: svcfs reply loss, supervised recovery and ordinary reboot PASS
+riscv: before window and ordinary reboot PASS
+riscv: ack window and ordinary reboot PASS
+before: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 47, 4, 1, 1) log_count=0
+riscv root before: disk and receipt PASS
+commit: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+riscv root commit: disk and receipt PASS
+ack: ino=47 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 47, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 47, 8, 1, 1) log_count=0
+riscv root ack: disk and receipt PASS
+a38df7b xv6: ordinary and traced boots verified
+a38df7b ext2: ordinary and traced boots verified
+a38df7b fat32: ordinary and traced boots verified
+ext2 cold read: NEXTDATA, EOF 0, EXT2DEV block 164, PID 9 -> 6 -> 5
+FAT32: NEXTDATA, EOF 0, block 1041, PID 9 -> 6 -> 5; dup cross-cluster read 522, tail 9, shared EOF 0
+a38df7b riscv exec route PASS
+riscv ordinary-0: PASS, ext2 block -
+riscv observed-0: PASS, ext2 block 164
+riscv observed-1: PASS, ext2 block 164
+riscv observed-2: PASS, ext2 block 164
+candidate a38df7bc38d6837c512367a5c455d385dd73943a
+riscv control PASS app=9 fs=6 block=5->5 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 47, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=3 old=5 new=10 IPC=9223372036854775959->9223372036854775960 journal=() home=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0)) replay=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0))
+riscv log-data PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 47, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=2 old=5 new=10 IPC=9223372036854775961->9223372036854775962 journal=(1510, 1) home=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 47, 0, 4, 4))
+riscv log-header PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 47, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 old=5 new=10 IPC=9223372036854775963->9223372036854775964 journal=(1510, 1) home=(b'NEXTDATA', (827479878, 1, 4294967297, 47, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 47, 0, 4, 4))
+riscv home-receipt PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 47, 0, 4, 4)) alias=DATA EOF
+riscv integration checks PASS. See files/routes.csv for service coverage.

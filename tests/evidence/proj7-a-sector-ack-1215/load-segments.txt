@@ -1,0 +1,22 @@
+ack-riscv different from recorded hashes: ['image']
+ack-riscv original kernel, app and timing ELF hashes reproduced
+previous entry and LOAD segments fb80bc6de606ab8086d3bd5dfa6ae5f1a72cc25bd06e135841823b3470c1c809
+candidate entry and LOAD segments b5d3c1ba249c6ee804f9446cfdba9e984fbfead5382c7be115c3850f58c4a91b
+app entry and LOAD segments 73dc51de9b4df71ba6c15c8fa2736487ac0400e2c6ba37222de813ebf3bd0c0d
+tail-riscv different from recorded hashes: ['image']
+tail-riscv original kernel, app and timing ELF hashes reproduced
+previous entry and LOAD segments fb80bc6de606ab8086d3bd5dfa6ae5f1a72cc25bd06e135841823b3470c1c809
+candidate entry and LOAD segments b5d3c1ba249c6ee804f9446cfdba9e984fbfead5382c7be115c3850f58c4a91b
+app entry and LOAD segments 73dc51de9b4df71ba6c15c8fa2736487ac0400e2c6ba37222de813ebf3bd0c0d
+riscv identical entry points and loadable segments for timing kernels and app
+ack-loongarch different from recorded hashes: ['image']
+ack-loongarch original kernel, app and timing ELF hashes reproduced
+previous entry and LOAD segments 25881a90bfecc157fa73ae309057ab8c33752ce759b859a348341619ff3575ab
+candidate entry and LOAD segments 92443259d1da9a4fab88e1cb4cc9209b568b87a772f4e605d30d3b13e32563ac
+app entry and LOAD segments b8f21fb3b6d62314901033772f0a96aa72ed0e3b705a1d841f4d41b90af39b11
+tail-loongarch different from recorded hashes: ['image']
+tail-loongarch original kernel, app and timing ELF hashes reproduced
+previous entry and LOAD segments 25881a90bfecc157fa73ae309057ab8c33752ce759b859a348341619ff3575ab
+candidate entry and LOAD segments 92443259d1da9a4fab88e1cb4cc9209b568b87a772f4e605d30d3b13e32563ac
+app entry and LOAD segments b8f21fb3b6d62314901033772f0a96aa72ed0e3b705a1d841f4d41b90af39b11
+loongarch identical entry points and loadable segments for timing kernels and app

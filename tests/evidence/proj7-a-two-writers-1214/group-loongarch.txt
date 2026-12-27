@@ -1,0 +1,75 @@
+loongarch 33b0dbbcf6c1cc51bbf4f0c3b347421743d39799
+recover.img: data=0123456789XY
+ receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+recover.img: data=0123456789XY
+ receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+slots ((0, 0, 0, 0, 0, 0, 0), (0, 0, 0, 0, 0, 0, 0)) replayed 0
+loongarch fb ops 3 bytes 3072 PASS
+recover.img: data=AAAA456789XY
+ receipt=(827479878, 1, 4294967297, 14, 0, 4, 4) log_count=0
+recover.img: data=BBB3456789XY
+ receipt=(827479878, 1, 4294967297, 14, 0, 4, 4) log_count=0
+slots ((827479878, 1, 4294967297, 14, 0, 4, 4), (827479878, 1, 8589934593, 15, 0, 3, 3)) replayed 3
+loongarch fa ops 4 bytes 4096 PASS
+recover.img: data=AAAA456789XY
+ receipt=(827479878, 2, 4294967297, 14, 0, 4, 4) log_count=0
+recover.img: data=BBB3456789XY
+ receipt=(827479878, 2, 4294967297, 14, 0, 4, 4) log_count=0
+slots ((827479878, 2, 4294967297, 14, 0, 4, 4), (827479878, 1, 8589934593, 15, 0, 3, 3)) replayed 0
+seed old fresh (827479878, 2, 8589934593, 17, 4, 1, 1) pending (827479878, 1, 8589934593, 15, 0, 3, 3)
+seed max fresh (827479878, 2, 12884901889, 17, 4, 1, 1) pending (827479878, 1, 8589934593, 15, 0, 3, 3)
+loongarch fl ops 9 bytes 9216 PASS
+recover.img: data=AAAA456789XY
+ receipt=(827479878, 1, 4294967297, 14, 0, 4, 4) log_count=0
+recover.img: data=BBB3456789XY
+ receipt=(827479878, 1, 4294967297, 14, 0, 4, 4) log_count=0
+slots ((827479878, 1, 4294967297, 14, 0, 4, 4), (827479878, 2, 8589934593, 15, 0, 3, 3)) replayed 0
+loongarch fr ops 9 bytes 9216 PASS
+recover.img: data=AAAA456789XY
+ receipt=(827479878, 2, 4294967297, 14, 0, 4, 4) log_count=0
+recover.img: data=BBB3456789XY
+ receipt=(827479878, 2, 4294967297, 14, 0, 4, 4) log_count=0
+slots ((827479878, 2, 4294967297, 14, 0, 4, 4), (827479878, 2, 8589934593, 15, 0, 3, 3)) replayed 0
+loongarch fd ops 10 bytes 10240 PASS
+recover.img: data=AAAA456789XY
+ receipt=(827479878, 2, 8589934593, 15, 0, 3, 3) log_count=0
+recover.img: data=BBB3456789XY
+ receipt=(827479878, 2, 8589934593, 15, 0, 3, 3) log_count=0
+slots ((827479878, 2, 8589934593, 15, 0, 3, 3), (0, 0, 0, 0, 0, 0, 0)) replayed 0
+loongarch ft ops 12 bytes 14336 PASS
+recover.img: data=AAAA456789XY
+ receipt=(827479878, 1, 8589934593, 15, 0, 3, 3) log_count=0
+recover.img: data=BBB3456789XY
+ receipt=(827479878, 1, 8589934593, 15, 0, 3, 3) log_count=0
+negative control: both writes visible, first receipt missing
+slots ((827479878, 1, 8589934593, 15, 0, 3, 3), (0, 0, 0, 0, 0, 0, 0)) replayed 0
+loongarch fn ops 8 bytes 8192 PASS
+recover.img: data=0123456789XY
+ receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+slots ((0, 0, 0, 0, 0, 0, 0), (0, 0, 0, 0, 0, 0, 0)) replayed 0
+loongarch sb ops 1 bytes 2048 PASS
+recover.img: data=AAAABBB789XY
+ receipt=(827479878, 1, 4294967297, 14, 0, 4, 4) log_count=0
+slots ((827479878, 1, 4294967297, 14, 0, 4, 4), (827479878, 1, 4294967298, 14, 4, 3, 3)) replayed 2
+loongarch sa ops 2 bytes 3072 PASS
+recover.img: data=AAAABBB789XY
+ receipt=(827479878, 2, 4294967297, 14, 0, 4, 4) log_count=0
+slots ((827479878, 2, 4294967297, 14, 0, 4, 4), (827479878, 1, 4294967298, 14, 4, 3, 3)) replayed 0
+loongarch sl ops 6 bytes 7168 PASS
+recover.img: data=AAAABBB789XY
+ receipt=(827479878, 1, 4294967297, 14, 0, 4, 4) log_count=0
+slots ((827479878, 1, 4294967297, 14, 0, 4, 4), (827479878, 2, 4294967298, 14, 4, 3, 3)) replayed 0
+loongarch sr ops 6 bytes 7168 PASS
+recover.img: data=AAAABBB789XY
+ receipt=(827479878, 2, 4294967297, 14, 0, 4, 4) log_count=0
+slots ((827479878, 2, 4294967297, 14, 0, 4, 4), (827479878, 2, 4294967298, 14, 4, 3, 3)) replayed 0
+loongarch sd ops 7 bytes 8192 PASS
+recover.img: data=AAAABBB789XY
+ receipt=(827479878, 2, 4294967298, 14, 4, 3, 3) log_count=0
+slots ((827479878, 2, 4294967298, 14, 4, 3, 3), (0, 0, 0, 0, 0, 0, 0)) replayed 0
+loongarch st ops 12 bytes 14336 PASS
+recover.img: data=AAAABBB789XY
+ receipt=(827479878, 1, 4294967298, 14, 4, 3, 3) log_count=0
+negative control: both writes visible, first receipt missing
+slots ((827479878, 1, 4294967298, 14, 4, 3, 3), (0, 0, 0, 0, 0, 0, 0)) replayed 0
+loongarch sn ops 5 bytes 6144 PASS

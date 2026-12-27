@@ -1,0 +1,8 @@
+563ca777662cada3d78393bae05a39b9be67e74d  test-xv6.py
+0d203f91be56c2e5942984b3852583b5b3e8791a  user/usertests.c
+384e75f785d1a3730e3e61136508feabb6d2bfb1  user/forktest.c
+247a7a503599c4f1d9434d4b67abe1b665757050  user/stressfs.c
+adcd09919d2bce037d681704a7c64bbd4b8cc1da  user/grind.c
+a114f276f27ec1e6417ef03f7707b0073d42540f  user/logstress.c
+c8c8af9d81019b4104aba3b1c654571f2e3ec8d7  user/forphan.c
+e6c6b9fa43c16b1215e03e57ef001292de9b5fe2  user/dorphan.c

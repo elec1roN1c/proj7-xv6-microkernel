@@ -1,0 +1,437 @@
+loongarch bb3821f7854b0c1c723df6cce501336f48c74636
+bb3821f loongarch 1 check 2 rounds PASS
+bb3821f loongarch 3 check 2 rounds PASS
+bb3821f loongarch 8 check 2 rounds PASS
+Logs: /tmp/check/root
+Production src/: bb3821f7854b0c1c723df6cce501336f48c74636
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=48 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 48, 4, 1, 1) log_count=0
+loongarch root before: disk and receipt PASS
+commit: ino=48 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 48, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 48, 8, 1, 1) log_count=0
+loongarch root commit: disk and receipt PASS
+ack: ino=48 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 48, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 48, 8, 1, 1) log_count=0
+loongarch root ack: disk and receipt PASS
+loongarch bb3821f7854b0c1c723df6cce501336f48c74636
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-0-normal PASS
+1-before.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-before.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-settled.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-settled.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+2-ack.img: data=0123456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=0123456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=0123456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-1-before PASS
+1-commit.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+1-commit.img: data=0123456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-1-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-settled.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-1-ack PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-before.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-before.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-settled.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch separate-2-before PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-commit.img: data=AAAA456789XY receipt=(827479878, 1, 8589934593, 16, 0, 3, 3) log_count=0
+2-commit.img: data=BBB3456789XY receipt=(827479878, 1, 8589934593, 16, 0, 3, 3) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 8589934593, 16, 0, 3, 3) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-2-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-settled.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-settled.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-2-ack PASS
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-0-normal PASS
+1-before.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-settled.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+loongarch shared-1-before PASS
+1-commit.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-1-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-1-ack PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-before.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch shared-2-before PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-commit.img: data=AAAABBB789XY receipt=(827479878, 1, 4294967298, 15, 4, 3, 3) log_count=0
+cut-reboot.img: data=AAAABBB789XY receipt=(827479878, 1, 4294967298, 15, 4, 3, 3) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-2-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+cut-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+2-settled.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-2-ack PASS
+debugfs 1.47.0 (5-Feb-2023)
+loongarch kernel xv6+ext2+fat32 lookup PASS
+confirm PASS: 21 malformed replies refused and 3 service replacements
+walk PASS: 44 replies, PID 24 -> 23
+loongarch kernel-lookup xv6+ext2+fat32 lookup PASS
+rootlookup PASS: 11 replies, 25 mutations rejected
+xv6 root=1 sub=48 exact=50 offset=1040
+lookup PASS: 14 replies, 31 mutations rejected
+ext2 root=2 exact=27 alias=16 child=28 target=29
+fatlookup PASS: 14 replies, 31 mutations rejected
+fat32 root=2 sub=5 recreated=22
+listing PASS: 106 entries, three replacements, identical reads
+confirm PASS: 21 malformed replies refused and 3 service replacements
+bb3821f loongarch PASS: 11 read cases, 2 handoffs, 13 read tokens, ELF fail/retry
+bb3821f7854b0c1c723df6cce501336f48c74636 loongarch candidate
+debugfs 1.47.0 (5-Feb-2023)
+Allocated inode: 15
+loongarch ordinary PASS
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+loongarch cold PASS
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+rejected: missing inode
+rejected: missing table
+rejected: wrong indirect data
+rejected: missing logical request
+rejected: unexpected kernel mapping
+rejected: wrong server
+rejected: old opcode
+rejected: wrong inode
+rejected: relative offset
+rejected: wrong length
+rejected: wrong device
+rejected: missing metadata 21
+rejected: missing metadata 170
+rejected: missing metadata 171
+rejected: missing cold completion
+rejected: wrong completion
+rejected: wrong data fetch
+rejected: missing final short read
+rejected: reused token
+PASS: original trace accepted and all mutations rejected
+0+4 fs=6 op=4 fetch=[1, 2, 21, 164] io=[164]
+4+1017 fs=6 op=4 fetch=[1, 2, 21, 164] io=[]
+2048+1024 fs=6 op=4 fetch=[1, 2, 21] io=[]
+13312+1024 fs=10 op=4 fetch=[1, 2, 21, 167] io=[]
+274429+3 fs=10 op=4 fetch=[1, 2, 21, 167, 169] io=[]
+274432+5 fs=10 op=4 fetch=[1, 2, 21, 170, 171, 172] io=[170, 171, 172]
+274437+1 fs=10 op=4 fetch=[1, 2, 21, 170, 171, 172] io=[]
+PASS inode=15 snapshot=4eb7d59a4343c0c60cdbc971678ce547f62eb50ab28cea570f799dbfcfee663a
+bb3821f xv6: ordinary and traced boots verified
+bb3821f ext2: ordinary and traced boots verified
+bb3821f fat32: ordinary and traced boots verified
+ext2 v1 cold read: inode 15 -> EXT2DEV block 164, PID 9 -> 6 -> 5, kernel map hits 0
+FAT32: NEXTDATA, block 1041, PID 9 -> 6 -> 5, dup 522 bytes at [1067517, 1068032, 1069056], tail 9, shared EOF 0
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+xv6 create PASS, op 17927, PID 8 -> 6 -> 5, device 1, writes 4
+xv6 first-write PASS, op 17928, PID 8 -> 6 -> 5, device 1, writes 5
+xv6 seedDATA, EOF 0 before and after reboot
+ext2 create PASS, op 17927, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 2, writes 5
+ext2 seedDATA, EOF 0 before and after reboot
+fat32 create PASS, op 17927, PID 10 -> 6 -> 5, device 3, writes 4
+fat32 first-write PASS, op 17928, PID 10 -> 6 -> 5, device 3, writes 2
+fat32 seedDATA, EOF 0 before and after reboot
+xv6 CREATE and FIRST_WRITE exits PASS
+create-exit inode 15 first write 164 replacement 14 token 9223372036854776004
+ext2 CREATE and FIRST_WRITE exits PASS
+create-exit inode 5 first write 1041 replacement 14 token 9223372036854775998
+fat32 CREATE and FIRST_WRITE exits PASS
+/mnt/go COLD inode 15 data [164, 168, 169, 170, 171, 172]
+/mnt/go RETRY inode 15 data [164, 168, 169, 170, 171, 172]
+bb3821f loongarch exec route PASS
+loongarch normal PASS
+loongarch fault PASS
+loongarch cold PASS
+loongarch large PASS
+loongarch largecold PASS
+debugfs 1.47.0 (5-Feb-2023)
+Allocated inode: 15
+loongarch layout PASS
+loongarch layoutcold PASS
+layout PASS: direct and indirect holes, second-level overwrite, fragmented FAT and neighbor
+stream audit PASS: 180 requests, 19 files, 6 exits, 11 rejected claims, plus 275 requests for 275493 bytes via ext2 double indirection
+loongarch choice 1 PASS
+loongarch choice 2 PASS
+loongarch choice 3 PASS
+loongarch normal 1 PASS
+loongarch normal 2 PASS
+loongarch normal 3 PASS
+loongarch fault 1 PASS
+loongarch fault 2 PASS
+loongarch fault 3 PASS
+loongarch cold 1 PASS
+loongarch cold 2 PASS
+loongarch cold 3 PASS
+loongarch live / 4 clients PASS
+loongarch live /mnt 4 clients PASS
+loongarch live /fat 4 clients PASS
+loongarch reboot / 4 clients PASS
+loongarch reboot /mnt 4 clients PASS
+loongarch reboot /fat 4 clients PASS
+choice PASS: 6 new IDs match fstat, 38 invalid proposals refused, 3 reopens and 3 truncates
+mixed PASS: 4 concurrent opens per volume, 36 whole records verified on disk
+namespace PASS: 3 late entries, 6 service exits, 12 invalid replies, 1 refused FAT tombstone
+loongarch seed PASS
+loongarch default PASS
+loongarch default-cold PASS
+loongarch slot PASS
+loongarch slot-cold PASS
+loongarch object PASS
+loongarch object-cold PASS
+e2fsck 1.47.0 (5-Feb-2023)
+e2fsck 1.47.0 (5-Feb-2023)
+e2fsck 1.47.0 (5-Feb-2023)
+e2fsck 1.47.0 (5-Feb-2023)
+default 1 PASS [(b'pick', 52, 32), (b'nest', 54, 64), (b'twin', 53, 96)]
+default 2 PASS [(b'pick', 16, 24), (b'nest', 18, 48), (b'twin', 17, 72)]
+default 3 PASS [(b'pick', 6, 64), (b'nest', 8, 128)]
+slot 1 PASS [(b'pick', 52, 64), (b'nest', 54, 96), (b'twin', 53, 128)]
+slot 2 PASS [(b'pick', 16, 48), (b'nest', 18, 72), (b'twin', 17, 96)]
+slot 3 PASS [(b'pick', 6, 128), (b'nest', 8, 192)]
+object 1 PASS [(b'pick', 54, 32), (b'nest', 56, 64), (b'twin', 53, 96)]
+object 2 PASS [(b'pick', 18, 24), (b'nest', 20, 48), (b'twin', 17, 72)]
+object 3 PASS [(b'pick', 8, 64), (b'nest', 12, 128)]
+loongarch topology check
+topology checked 2 aliases sibling nested races 8
+topology checked 3 aliases sibling nested races 8
+topology check PASS
+$
+loongarch prepare 1 PASS
+loongarch prepare 2 PASS
+loongarch prepare 3 PASS
+loongarch reject 1 PASS
+loongarch reject 2 PASS
+loongarch reject 3 PASS
+loongarch resume 1 PASS
+loongarch resume 2 PASS
+loongarch resume 3 PASS
+loongarch cold 1 PASS
+loongarch cold 2 PASS
+loongarch cold 3 PASS
+e2fsck 1.47.0 (5-Feb-2023)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/check/capacity/prepare.ext2: 33/1024 files (45.5% non-contiguous), 4095/4096 blocks
+e2fsck 1.47.0 (5-Feb-2023)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/check/capacity/reject.ext2: 33/1024 files (45.5% non-contiguous), 4095/4096 blocks
+e2fsck 1.47.0 (5-Feb-2023)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/check/capacity/resume.ext2: 32/1024 files (46.9% non-contiguous), 4096/4096 blocks
+e2fsck 1.47.0 (5-Feb-2023)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/check/capacity/cold.ext2: 32/1024 files (46.9% non-contiguous), 4096/4096 blocks
+prepare: free=(1, 1, 0), 3 contents PASS
+reject: free=(1, 1, 0), 3 contents PASS
+resume: free=(0, 0, 0), 3 contents PASS
+cold: free=(0, 0, 0), 3 contents PASS
+loongarch fillids 1 PASS
+loongarch fillids 2 PASS
+loongarch rejectids 1 PASS
+loongarch rejectids 2 PASS
+loongarch reuseids 1 PASS
+loongarch reuseids 2 PASS
+loongarch coldids 1 PASS
+loongarch coldids 2 PASS
+e2fsck 1.47.0 (5-Feb-2023)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/check/inodes/fillids.ext2: 1024/1024 files (0.1% non-contiguous), 181/4096 blocks
+e2fsck 1.47.0 (5-Feb-2023)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/check/inodes/rejectids.ext2: 1024/1024 files (0.1% non-contiguous), 181/4096 blocks
+e2fsck 1.47.0 (5-Feb-2023)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/check/inodes/reuseids.ext2: 1024/1024 files (0.1% non-contiguous), 182/4096 blocks
+e2fsck 1.47.0 (5-Feb-2023)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+/tmp/check/inodes/coldids.ext2: 1024/1024 files (0.1% non-contiguous), 182/4096 blocks
+fillids inode maps full, free data blocks (378, 3915) pinned and recycled [(50, 51), (15, 16)]
+rejectids inode maps full, free data blocks (378, 3915) pinned and recycled [(50, 51), (15, 16)]
+reuseids inode maps full, free data blocks (377, 3914) pinned and recycled [(50, 51), (15, 16)]
+coldids inode maps full, free data blocks (377, 3914) pinned and recycled [(50, 51), (15, 16)]
+loongarch claim race PASS directory=164 file=165 fresh token, post-commit exit, alias append, cold reboot
+loongarch first allocation PASS: owner 164, new 165, four rejections, reboot
+loongarch ordinary-0: PASS, ext2 block -
+loongarch observed-0: PASS, ext2 block 164
+loongarch observed-1: PASS, ext2 block 164
+loongarch observed-2: PASS, ext2 block 164
+loongarch observed-3: PASS, ext2 block 164
+loongarch observed-4: PASS, ext2 block 164
+loongarch ordinary-0: PASS, fat32 block -
+loongarch observed-0: PASS, fat32 block 1041
+loongarch observed-1: PASS, fat32 block 1041
+loongarch observed-2: PASS, fat32 block 1041
+loongarch observed-3: PASS, fat32 block 1041
+loongarch observed-4: PASS, fat32 block 1041
+candidate bb3821f7854b0c1c723df6cce501336f48c74636
+physical journal control: PROJ7_FULL_REDO
+loongarch control PASS app=9 fs=6 block=5->5 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=3 count=2 old=5 new=10 IPC=9223372036854775931->9223372036854775932 journal=() home=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0)) replay=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0))
+loongarch log-data PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=2 count=1 old=5 new=10 IPC=9223372036854775932->9223372036854775933 journal=(1613, 1) home=(b'seedDATA', (0, 0, 0, 0, 0, 0, 0)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 48, 0, 4, 4))
+loongarch log-header PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 count=1 old=5 new=10 IPC=9223372036854775934->9223372036854775935 journal=(1613, 1) home=(b'NEXTDATA', (827479878, 1, 4294967297, 48, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 48, 0, 4, 4))
+loongarch home-receipt PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+loongarch unpublished redo half 0 PASS
+loongarch unpublished redo half 1 PASS
+cut dev=1 block=1 count=1 old=5 new=10 IPC=9223372036854775937->9223372036854775938 journal=() home=(b'NEXTDATA', (827479878, 1, 4294967297, 48, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 48, 0, 4, 4))
+loongarch ack-before PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 count=1 old=5 new=10 IPC=9223372036854775937->9223372036854775938 journal=() home=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4))
+loongarch ack-after PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+default inline journal
+loongarch control PASS app=9 fs=6 block=5->5 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 count=1 old=5 new=10 IPC=9223372036854775931->9223372036854775932 journal=() home=(b'seedDATA', (827479878, 1, 4294967297, 48, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 48, 0, 4, 4))
+loongarch publish PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 count=1 old=5 new=10 IPC=9223372036854775934->9223372036854775935 journal=() home=(b'NEXTDATA', (827479878, 1, 4294967297, 48, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 1, 4294967297, 48, 0, 4, 4))
+loongarch ack-before PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+cut dev=1 block=1 count=1 old=5 new=10 IPC=9223372036854775934->9223372036854775935 journal=() home=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) replay=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4))
+loongarch ack-after PASS app=9 fs=6 block=5->10 id=4294967297 final=(b'NEXTDATA', (827479878, 2, 4294967297, 48, 0, 4, 4)) alias=DATA EOF
+Building loongarch bb3821f7854b0c1c723df6cce501336f48c74636
+physical journal control: PROJ7_FULL_REDO
+[1/5] virtio completion held on block 1. Writer still blocked.
+      service probe answered 92312475
+      service probe answered 28994988
+[2/5] WRITE completed in svcfs 6. Drop its reply.
+[3/5] STATUS completed in svcfs 11. Drop its reply.
+[4/5] ACK completed in svcfs 12. Drop its reply.
+[5/5] PASS loongarch 1/1  id=4294967297  block=[5, 10]  fs=[6, 11, 12, 13]
+      1 WRITE / 2 STATUS / 2 ACK. Shared offset 4, DATA then EOF.
+      2 normal cold boots. All 7 root images match journal replay.
+loongarch 0 144 lines PASS
+loongarch 1 144 lines PASS
+loongarch 2 144 lines PASS
+stall PASS stall [('3', '5', '10', '9'), ('4', '6', '12', '8'), ('4', '12', '14', '9')] ACK 4294967298 headtail
+redo-growth 5 cold boots PASS, redo 2 writes, 5120 B, receipt 4294967308
+redo-extent 6 cold boots PASS, redo 2 writes, 8192 B, receipt 4294967308
+stall page PASS stall-page [('6', '10', '8'), ('10', '12', '9')] ACK 4294967311
+loongarch integration checks PASS. See files/routes.csv for service coverage.

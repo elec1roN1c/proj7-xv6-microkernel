@@ -1,0 +1,19 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/tmpr61sxksq/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/tmpr61sxksq/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcconsole: ready
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ topology check
+topology checked 2 aliases sibling nested races 8
+topology checked 3 aliases sibling nested races 8
+topology check PASS
+$ 

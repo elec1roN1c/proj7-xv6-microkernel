@@ -1,0 +1,242 @@
+loongarch 2f379d3eac171594bd840798838ec3b5823f4abc
+2f379d3 loongarch 1 check 2 rounds PASS
+2f379d3 loongarch 3 check 2 rounds PASS
+2f379d3 loongarch 8 check 2 rounds PASS
+Logs: /tmp/check/root
+Production src/: 2f379d3eac171594bd840798838ec3b5823f4abc
+loongarch: ordinary write/dup and same-disk reboot PASS
+loongarch: independent user probe answered twice during the held read; supervised retry, same-disk reboot and cut-time disk check PASS
+loongarch: svcfs reply loss, supervised recovery and ordinary reboot PASS
+loongarch: before window and ordinary reboot PASS
+loongarch: ack window and ordinary reboot PASS
+before: ino=48 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=head receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+disk.img: data=head! receipt=(827479878, 2, 4294967298, 48, 4, 1, 1) log_count=0
+loongarch root before: disk and receipt PASS
+commit: ino=48 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 1, 4294967297, 48, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 48, 8, 1, 1) log_count=0
+loongarch root commit: disk and receipt PASS
+ack: ino=48 old_pid=6 new_pid=9 original=4294967297 alias=4294967298
+at-window.img: data=headtail receipt=(827479878, 2, 4294967297, 48, 4, 4, 4) log_count=0
+disk.img: data=headtail! receipt=(827479878, 2, 4294967298, 48, 8, 1, 1) log_count=0
+loongarch root ack: disk and receipt PASS
+loongarch 2f379d3eac171594bd840798838ec3b5823f4abc
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-0-normal PASS
+1-before.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-before.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-settled.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-settled.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+2-ack.img: data=0123456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=0123456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=0123456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-1-before PASS
+1-commit.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+1-commit.img: data=0123456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-1-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-settled.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-1-ack PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-before.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-before.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-settled.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch separate-2-before PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-commit.img: data=AAAA456789XY receipt=(827479878, 1, 8589934593, 16, 0, 3, 3) log_count=0
+2-commit.img: data=BBB3456789XY receipt=(827479878, 1, 8589934593, 16, 0, 3, 3) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 8589934593, 16, 0, 3, 3) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 1, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-2-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=0123456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+cut-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-settled.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+2-settled.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 8589934593, 16, 0, 3, 3) log_count=0
+loongarch separate-2-ack PASS
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-0-normal PASS
+1-before.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+cut-reboot.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+1-settled.img: data=0123456789XY receipt=(0, 0, 0, 0, 0, 0, 0) log_count=0
+2-ack.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+disk.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+final-reboot.img: data=BBB3456789XY receipt=(827479878, 2, 4294967298, 15, 0, 3, 3) log_count=0
+loongarch shared-1-before PASS
+1-commit.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 1, 4294967297, 15, 0, 4, 4) log_count=0
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-1-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+1-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-1-ack PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-before.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+cut-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-settled.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+disk.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+final-reboot.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+loongarch shared-2-before PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-commit.img: data=AAAABBB789XY receipt=(827479878, 1, 4294967298, 15, 4, 3, 3) log_count=0
+cut-reboot.img: data=AAAABBB789XY receipt=(827479878, 1, 4294967298, 15, 4, 3, 3) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-2-commit PASS
+1-ack.img: data=AAAA456789XY receipt=(827479878, 2, 4294967297, 15, 0, 4, 4) log_count=0
+2-ack.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+cut-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+2-settled.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+disk.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+final-reboot.img: data=AAAABBB789XY receipt=(827479878, 2, 4294967298, 15, 4, 3, 3) log_count=0
+loongarch shared-2-ack PASS
+debugfs 1.47.0 (5-Feb-2023)
+loongarch kernel xv6+ext2+fat32 lookup PASS
+confirm PASS: 21 malformed replies refused and 3 service replacements
+walk PASS: 44 replies, PID 24 -> 23
+loongarch kernel-lookup xv6+ext2+fat32 lookup PASS
+rootlookup PASS: 11 replies, 25 mutations rejected
+xv6 root=1 sub=48 exact=50 offset=1040
+lookup PASS: 14 replies, 31 mutations rejected
+ext2 root=2 exact=27 alias=16 child=28 target=29
+fatlookup PASS: 14 replies, 31 mutations rejected
+fat32 root=2 sub=5 recreated=22
+listing PASS: 106 entries, three replacements, identical reads
+confirm PASS: 21 malformed replies refused and 3 service replacements
+2f379d3 loongarch PASS: 11 read cases, 2 handoffs, 13 read tokens, ELF fail/retry
+2f379d3eac171594bd840798838ec3b5823f4abc loongarch candidate
+debugfs 1.47.0 (5-Feb-2023)
+Allocated inode: 15
+loongarch ordinary PASS
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+loongarch cold PASS
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+debugfs 1.47.0 (5-Feb-2023)
+rejected: missing inode
+rejected: missing table
+rejected: wrong indirect data
+rejected: missing logical request
+rejected: unexpected kernel mapping
+rejected: wrong server
+rejected: old opcode
+rejected: wrong inode
+rejected: relative offset
+rejected: wrong length
+rejected: wrong device
+rejected: missing metadata 21
+rejected: missing metadata 170
+rejected: missing metadata 171
+rejected: missing cold completion
+rejected: wrong completion
+rejected: wrong data fetch
+rejected: missing final short read
+rejected: reused token
+PASS: original trace accepted and all mutations rejected
+0+4 fs=6 op=4 fetch=[1, 2, 21, 164] io=[164]
+4+1017 fs=6 op=4 fetch=[1, 2, 21, 164] io=[]
+2048+1024 fs=6 op=4 fetch=[1, 2, 21] io=[]
+13312+1024 fs=10 op=4 fetch=[1, 2, 21, 167] io=[]
+274429+3 fs=10 op=4 fetch=[1, 2, 21, 167, 169] io=[]
+274432+5 fs=10 op=4 fetch=[1, 2, 21, 170, 171, 172] io=[170, 171, 172]
+274437+1 fs=10 op=4 fetch=[1, 2, 21, 170, 171, 172] io=[]
+PASS inode=15 snapshot=c1d0b80d83353346ea832cc4d66b99a699806468e11d60af87a7161f116acd69
+2f379d3 xv6: ordinary and traced boots verified
+2f379d3 ext2: ordinary and traced boots verified
+2f379d3 fat32: ordinary and traced boots verified
+ext2 v1 cold read: inode 15 -> EXT2DEV block 164, PID 9 -> 6 -> 5, kernel map hits 0
+FAT32: NEXTDATA, block 1041, PID 9 -> 6 -> 5, dup 522 bytes at [1067517, 1068032, 1069056], tail 9, shared EOF 0
+ext2 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 overwrite PASS, bytes [4], PID 10 -> 6 -> 5
+fat32 cross-write PASS, bytes [3, 5], PID 11 -> 6 -> 5
+xv6 create missing SVC_FS delivery
+Traceback (most recent call last):
+  File "/tmp/rc3/tests/backend_route/run.py", line 320, in <module>
+    main()
+  File "/tmp/rc3/tests/backend_route/run.py", line 310, in main
+    subprocess.run([sys.executable, script, out], check=True)
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/usr/bin/python3', PosixPath('/tmp/rc3/tests/service/check_create_route.py'), PosixPath('/tmp/check/files')]' returned non-zero exit status 1.
+Traceback (most recent call last):
+  File "/tmp/rc3/tests/integration/run.py", line 80, in <module>
+    main()
+  File "/tmp/rc3/tests/integration/run.py", line 49, in main
+    run("tests/backend_route/run.py", sha, out / "files", "--arch", arch, "--create-exits")
+  File "/tmp/rc3/tests/integration/run.py", line 11, in run
+    subprocess.run([sys.executable, script, *args], cwd=ROOT, check=True)
+  File "/usr/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/usr/bin/python3', 'tests/backend_route/run.py', '2f379d3eac171594bd840798838ec3b5823f4abc', PosixPath('/tmp/check/files'), '--arch', 'loongarch', '--create-exits']' returned non-zero exit status 1.

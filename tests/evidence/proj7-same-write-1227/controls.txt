@@ -1,0 +1,13 @@
+Replayed output identical
+riscv original fswcheck executable unchanged
+666cdc8f047c3f436c7c25e274eb7a3b1aa654cfa0876a8465d33f00bc458a22  /tmp/after
+loongarch original fswcheck executable unchanged
+b3bdd1966df6996de5cd5577eab073e82620b3580fb96261a329a066dd3159e5  /tmp/after
+riscv before svcfs=6->9 id=4294967297 ret=-1 off=4
+REJECTED riscv before <-- commit /tmp/replay/riscv/before/at-window.img: receipt (827479878, 1, 4294967297, 48, 4, 4, 4), expected (0, 0, 0, 0, 0, 0, 0)
+riscv commit svcfs=6->9 id=4294967297 ret=4 off=8
+REJECTED riscv commit <-- before /tmp/replay/riscv/commit/at-window.img: receipt (0, 0, 0, 0, 0, 0, 0), expected (827479878, 1, 4294967297, 48, 4, 4, 4)
+loongarch before svcfs=6->9 id=4294967297 ret=-1 off=4
+REJECTED loongarch before <-- commit /tmp/replay/loongarch/before/at-window.img: receipt (827479878, 1, 4294967297, 48, 4, 4, 4), expected (0, 0, 0, 0, 0, 0, 0)
+loongarch commit svcfs=6->9 id=4294967297 ret=4 off=8
+REJECTED loongarch commit <-- before /tmp/replay/loongarch/commit/at-window.img: receipt (0, 0, 0, 0, 0, 0, 0), expected (827479878, 1, 4294967297, 48, 4, 4, 4)

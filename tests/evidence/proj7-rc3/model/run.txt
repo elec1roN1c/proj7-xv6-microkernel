@@ -1,0 +1,37 @@
+riscv 7349 1 recorded
+riscv 7349 3 recorded
+riscv 7349 8 recorded
+riscv 14029 1 recorded
+riscv 14029 3 recorded
+riscv 14029 8 recorded
+riscv 32817 1 recorded
+riscv 32817 3 recorded
+riscv 32817 8 recorded
+loongarch 7349 1 recorded
+loongarch 7349 3 recorded
+loongarch 7349 8 recorded
+loongarch 14029 1 recorded
+loongarch 14029 3 recorded
+loongarch 14029 8 recorded
+loongarch 32817 1 recorded
+loongarch 32817 3 recorded
+loongarch 32817 8 recorded
+riscv 14029 1 3072 actions verified 9 replacements
+riscv 14029 3 3072 actions verified 9 replacements
+riscv 14029 8 3072 actions verified 9 replacements
+riscv 32817 1 3072 actions verified 9 replacements
+riscv 32817 3 3072 actions verified 9 replacements
+riscv 32817 8 3072 actions verified 9 replacements
+riscv 7349 1 3072 actions verified 9 replacements
+riscv 7349 3 3072 actions verified 9 replacements
+riscv 7349 8 3072 actions verified 9 replacements
+loongarch 14029 1 3072 actions verified 9 replacements
+loongarch 14029 3 3072 actions verified 9 replacements
+loongarch 14029 8 3072 actions verified 9 replacements
+loongarch 32817 1 3072 actions verified 9 replacements
+loongarch 32817 3 3072 actions verified 9 replacements
+loongarch 32817 8 3072 actions verified 9 replacements
+loongarch 7349 1 3072 actions verified 9 replacements
+loongarch 7349 3 3072 actions verified 9 replacements
+loongarch 7349 8 3072 actions verified 9 replacements
+{'c': 4356, 'd': 2088, 'h': 2610, 'o': 1206, 'r': 10584, 'read_bytes': 1248348, 'refusals': 6768, 'replacements': 162, 's': 5940, 't': 990, 'u': 3096, 'w': 16092, 'x': 8334}

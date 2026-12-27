@@ -1,0 +1,27 @@
+qemu-system-loongarch64 -machine virt -kernel /tmp/ext2-user-map-4jh2odll/src/kernel/kernel -smp 3 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive file=/tmp/ext2-user-map-4jh2odll/src/fs.img,if=none,format=raw,id=x0,cache=directsync
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcconsole: mapped
+svc: svcblock: ready
+svc: svcconsole: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ mkdir /mnt
+$ mount ext2 /mnt
+mount: ext2 on /mnt dev 2
+$ mapread
+mapread app 10 inode 15 fs 6
+mapread DIRind01 alias 12293 next fs 6
+mapread PASS
+$ cat /echo > /mnt/echo
+$ /mnt/echo ELF_OK
+ELF_OK
+$ unlinkopen /mnt/open.bin
+unlinkopen: ok
+$ 

@@ -1,0 +1,8 @@
+loongarch clean build PASS
+loongarch rejected bad embedded image: svcblock
+loongarch rejected bad embedded image: svcconsole
+loongarch rejected bad embedded image: svcfs
+loongarch rejected bad embedded image: svcprobe
+loongarch rejected bad embedded image: svcsuper
+loongarch rejected wrong executable format or architecture: svcprobe
+loongarch rejected entry outside executable bytes: svcprobe

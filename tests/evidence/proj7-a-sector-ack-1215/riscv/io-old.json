@@ -1,0 +1,65 @@
+{
+  "before": {
+    "rd_operations": 42,
+    "wr_operations": 33,
+    "rd_bytes": 43008,
+    "wr_bytes": 35840,
+    "rd_total_time_ns": 14574302,
+    "wr_total_time_ns": 7699910,
+    "flush_operations": 0
+  },
+  "staged": {
+    "rd_operations": 42,
+    "wr_operations": 34,
+    "rd_bytes": 43008,
+    "wr_bytes": 38912,
+    "rd_total_time_ns": 14574302,
+    "wr_total_time_ns": 7969953,
+    "flush_operations": 0
+  },
+  "published": {
+    "rd_operations": 42,
+    "wr_operations": 35,
+    "rd_bytes": 43008,
+    "wr_bytes": 39936,
+    "rd_total_time_ns": 14574302,
+    "wr_total_time_ns": 8318088,
+    "flush_operations": 0
+  },
+  "installed": {
+    "rd_operations": 42,
+    "wr_operations": 38,
+    "rd_bytes": 43008,
+    "wr_bytes": 43008,
+    "rd_total_time_ns": 14574302,
+    "wr_total_time_ns": 9373851,
+    "flush_operations": 0
+  },
+  "commit": {
+    "rd_operations": 42,
+    "wr_operations": 39,
+    "rd_bytes": 43008,
+    "wr_bytes": 44032,
+    "rd_total_time_ns": 14574302,
+    "wr_total_time_ns": 9661897,
+    "flush_operations": 0
+  },
+  "ack": {
+    "rd_operations": 42,
+    "wr_operations": 40,
+    "rd_bytes": 43008,
+    "wr_bytes": 45056,
+    "rd_total_time_ns": 14574302,
+    "wr_total_time_ns": 9979663,
+    "flush_operations": 0
+  },
+  "second": {
+    "rd_operations": 42,
+    "wr_operations": 41,
+    "rd_bytes": 43008,
+    "wr_bytes": 46080,
+    "rd_total_time_ns": 14574302,
+    "wr_total_time_ns": 10214326,
+    "flush_operations": 0
+  }
+}

@@ -1,0 +1,18 @@
+riscv before seedDATA receipt 0 redo 0 cold seedDATA
+riscv published seedDATA receipt 1 redo 1 cold NEXTDATA
+riscv installed NEXTDATA receipt 1 redo 1 cold NEXTDATA
+riscv acked NEXTDATA receipt 2 redo 0 cold NEXTDATA
+riscv again NEXTDATA receipt 1 redo 1 cold NEXTDATA
+riscv drain LATEDATA receipt 1 redo 0 cold LATEDATA
+riscv wrong-block rejected, root unchanged
+riscv wrong-id rejected, root unchanged
+riscv inline redo PASS
+loongarch before seedDATA receipt 0 redo 0 cold seedDATA
+loongarch published seedDATA receipt 1 redo 1 cold NEXTDATA
+loongarch installed NEXTDATA receipt 1 redo 1 cold NEXTDATA
+loongarch acked NEXTDATA receipt 2 redo 0 cold NEXTDATA
+loongarch again NEXTDATA receipt 1 redo 1 cold NEXTDATA
+loongarch drain LATEDATA receipt 1 redo 0 cold LATEDATA
+loongarch wrong-block rejected, root unchanged
+loongarch wrong-id rejected, root unchanged
+loongarch inline redo PASS

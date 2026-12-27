@@ -1,0 +1,2 @@
+riscv exit=0
+loongarch exit=1

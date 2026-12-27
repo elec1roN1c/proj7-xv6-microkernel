@@ -1,0 +1,103 @@
+=== before / setup ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo before > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+=== before / cut ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+journal-test: before header
+
+=== before / recover ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/before/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+init: starting sh
+$ cat b-data b-receipt
+head
+pending
+$
+
+=== after / setup ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/after/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo after > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+=== after / cut ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/after/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+journal-test: after header
+
+=== after / recover ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/after/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+recovering tail 0 dst 1614
+recovering tail 1 dst 35
+recovering tail 2 dst 1615
+init: starting sh
+$ cat b-data b-receipt
+tail
+written
+$
+
+=== split / setup ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/split/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+init: starting sh
+$ echo head > b-data
+$ echo pending > b-receipt
+$ echo split > b-window
+$ cat b-data b-receipt
+head
+pending
+$
+
+=== split / cut ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel-journal-test -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/split/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+journal-test: before header
+
+=== split / recover ===
+qemu-system-loongarch64 -machine virt -kernel <build>/src/kernel/kernel -smp 1 -nographic -monitor none -m 1G -no-reboot -net none -device virtio-blk-pci,drive=x0,disable-legacy=on,vectors=0 -drive 'file=<output>/loongarch/split/disk.img,if=none,format=raw,id=x0,cache=directsync'
+
+xv6 kernel is booting
+
+init: starting sh
+$ cat b-data b-receipt
+tail
+pending
+$
+
+loongarch before: b'head\npending', replayed 0 blocks
+loongarch after: b'tail\nwritten', replayed 3 blocks
+loongarch split: b'tail\npending', replayed 0 blocks
+journal-test: PASS (loongarch); split transactions produced a mixed state

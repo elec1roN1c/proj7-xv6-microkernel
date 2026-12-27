@@ -1,0 +1,190 @@
+before/run
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run-before
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=6 ino=46
+fswtrace: enter app=8 fs=6
+fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0
+fswtrace: cut-before fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0
+fswsnap: ready
+go
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0
+fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=-2
+fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2
+fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2
+fswtrace: leave app=8 fs=9 result=-1
+fswcheck: end ret=-1 fs=9
+fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=0
+fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=1
+fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1
+fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=5 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=5 result=0
+fswcheck: run-before PASS
+$ observed/run
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=6 ino=46
+fswtrace: enter app=8 fs=6
+fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0
+fswtrace: cut fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4
+fswsnap: ready
+go
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0
+fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=4
+fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: leave app=8 fs=9 result=4
+fswcheck: end ret=4 fs=9
+fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=0
+fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1
+fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1
+fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=9 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=9 result=0
+fswcheck: run PASS
+$ ack/run
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck run
+fswtrace: recv fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswtrace: reply fs=6 app=8 op=1 id=46 off=0 len=4 result=0
+fswcheck: begin pid=8 fs=6 ino=46
+fswtrace: enter app=8 fs=6
+fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=0
+fswtrace: reply fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4
+fswtrace: recv fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: cut-ack fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswsnap: ready
+go
+fswtrace: restart supervisor=3 role=4
+fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4
+fswtrace: leave app=8 fs=9 result=4
+fswcheck: end ret=4 fs=9
+fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=0
+fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1
+fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1
+fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1
+fswtrace: recv fs=9 app=8 op=1 id=46 off=0 len=9 result=0
+fswtrace: reply fs=9 app=8 op=1 id=46 off=0 len=9 result=0
+fswcheck: run PASS
+$ before/at-read
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-read
+fswcheck: at-read PASS
+$ observed/at-write
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$ ack/at-write
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck at-write
+fswcheck: at-write PASS
+$ before/check
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check-before
+fswcheck: check-before PASS
+$ observed/check
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$ ack/check
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+svc: svcblock: mapped
+svc: svcblock: ready
+init: required svcconsole ready
+init: required svcblock ready
+init: required svcfs ready
+init: starting sh
+$ fswcheck check
+fswcheck: check PASS
+$

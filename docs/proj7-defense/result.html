@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>写入结果回放 / proj7</title>
+<style>
+:root{--paper:#f7f6f1;--ink:#102937;--faint:#506776;--teal:#026b61;--red:#a84121;--hair:#cdd7d3;--mono:Consolas,'Courier New',monospace}
+*{box-sizing:border-box}
+body{color:var(--ink);margin:0;background:var(--paper);font:16px/1.54 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+main{width:min(1190px,92%);margin:auto;padding:25px 0 32px}
+header,.line,.week,.readout,.rail{display:flex;align-items:center;justify-content:space-between;gap:15px}
+header{padding-bottom:16px;border-bottom:1px solid var(--hair)}
+header b{letter-spacing:.08em;font:700 19px var(--mono);color:var(--teal)}
+small,.quiet{color:var(--faint);font-size:14px}
+header small{margin-left:16px}button{cursor:pointer;border:0;color:inherit;background:transparent;font:inherit}
+button:focus-visible,summary:focus-visible{outline:3px solid #db7a2b;outline-offset:3px}
+.arch button,.change{border:1px solid var(--hair);padding:7px 16px;border-radius:4px;font-size:15px}
+.arch button[aria-pressed=true],.change:hover{color:white;background:var(--ink);border-color:var(--ink)}
+h1{font-size:clamp(27px,3.4vw,46px);line-height:1.3;letter-spacing:-.028em;margin:24px 0 8px}
+p{margin:0 0 12px}code{font-family:var(--mono);font-weight:bold}
+#intro{color:#425968;font-size:17px;max-width:950px}
+nav{display:flex;border-bottom:1px solid var(--hair);gap:3.4%;margin:19px 0 23px}
+nav button{position:relative;text-align:left;line-height:1.34;padding:10px 0 15px;font-weight:600;font-size:clamp(15px,1.58vw,21px)}
+nav button:before{content:attr(data-no);font:15px var(--mono);color:var(--faint);margin-right:9px}
+nav button[aria-pressed=true]{color:var(--teal)}
+nav button[aria-pressed=true]:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:4px;background:var(--teal)}
+.grid{display:grid;grid-template-columns:34% 1fr;gap:4%;align-items:start}
+h2{font-weight:600;margin:0 0 12px;font-size:18px}h3{font-size:26px;margin:10px 0 6px;line-height:1.35}
+.steps button{display:grid;grid-template-columns:38px 1fr;gap:5px;text-align:left;align-items:start;padding:12px 8px 12px 10px;width:100%;border-top:1px solid var(--hair);border-left:3px solid transparent}
+.steps b{display:block;font-size:18px}.steps small{display:block;margin-top:3px}
+.steps i{font:16px var(--mono);color:var(--faint);line-height:1.75}
+.steps [aria-current=step]{background:#e1eee9;border-left-color:var(--teal)}.steps [aria-current=step] b{color:var(--teal)}
+.stage{background:var(--ink);color:white;padding:24px 30px;border-radius:7px}
+.stage small{color:#b6cecf}.stage p{color:#e0ecec;min-height:3.2em;font-size:17px}
+#stepno{color:#94dfcd;font:15px var(--mono);letter-spacing:.09em}
+#evidenceid{font:15px var(--mono);color:#dbe9ed}
+.readout{align-items:start;border-top:1px solid #405664;margin:13px 0 11px;padding-top:15px;justify-content:flex-start;gap:8%}
+.readout strong{display:block;font:700 25px/1.4 var(--mono);margin-top:4px;color:white}
+.readout .focus{color:#88ebd1}.readout .warning{color:#ffa781}
+#cells{display:flex;gap:6px;margin:7px 0 0;max-width:560px}
+.byte{flex:1;text-align:center;display:grid;gap:4px;font:14px var(--mono);color:#afc6ce}
+.byte i{display:block;background:#294452;border:1px solid transparent;border-radius:3px;font:700 clamp(18px,2.4vw,30px)/1.55 var(--mono);color:white}
+.byte.added i{background:#80e2c6;color:#0c3940}.byte.punct i{background:#ffba79;color:#4b2a17}
+.byte.empty i{border:1px dashed #59747f;background:transparent;color:#688696}
+#key{margin:10px 0 0;display:block;font-size:13px}
+.rail{margin-top:12px}.rail span{font-size:13px;color:var(--faint)}.change{font-weight:bold}
+details{margin:17px 0 9px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+summary{cursor:pointer;padding:15px 0;color:var(--teal);font-weight:bold}
+pre{margin:0 0 15px;background:#e9ece9;padding:12px 16px;overflow:auto;font:14px/1.62 var(--mono);tab-size:2}
+footer{font-size:14px;color:var(--faint)}
+@media(max-width:840px){.grid{display:block}.steps{display:flex;gap:2px;margin-bottom:16px}.steps button{display:block;padding:5px 7px}.steps small,.steps i,.rail span,header small{display:none}.steps b{font-size:15px}h2{display:none}.stage{padding:16px 18px}.stage p{font-size:15px}nav button:before{display:block}nav{gap:6%}.readout{gap:5%;justify-content:space-between}.readout strong{font-size:19px}.stage small{font-size:12px}.arch button{padding:6px 10px}.line{flex-wrap:wrap}.rail{justify-content:flex-end}#cells{gap:3px}.week{display:block}}
+</style>
+<main>
+<header><div><b>proj7</b><small>根卷写入实验　 /　离线实测回放　 <code id="rev"></code></small></div>
+<div class="arch" role="group" aria-label="架构"><button data-arch="riscv">RISC-V</button> <button data-arch="loongarch">LoongArch</button></div></header>
+<h1>服务退出后，怎么知道这 4 字节写进去了？</h1>
+<p id="intro">文件已有 <code>head</code>。应用写入 <code>tail</code> 时，文件服务退出。另一个共享偏移的描述符再写入 <code>!</code>，位置就能说明偏移推进了几次。</p>
+<nav aria-label="退出时点"><button data-no="01" data-window="before">提交前退出</button><button data-no="02" data-window="commit">已提交，写入回复丢失</button><button data-no="03" data-window="ack">已确认，确认回复丢失</button></nav>
+<div class="grid">
+<div>
+<h2>这次调用经过了什么？</h2>
+<div class="steps" id="steps"></div>
+</div>
+<div>
+<div class="stage" aria-live="polite">
+<div class="line"><span id="stepno"></span><div id="evidenceid"></div></div>
+<h3 id="event"></h3>
+<p id="explain"></p>
+<div class="readout">
+<div><small>故障时的首笔收据</small><strong id="receipt"></strong></div>
+<div><small>首笔 write 返回值</small><strong id="ret"></strong></div>
+<div><small>写入 ! 的偏移</small><strong id="offset"></strong></div>
+</div>
+<small id="caption"></small><div id="cells"></div>
+<small id="key">数字为字节下标。绿色为 tail，橙色为 !，虚线格在文件末尾之外。</small>
+</div>
+<div class="rail"><span>用左右方向键逐步查看，数字键 1、2、3 切换退出时点。</span><div><button class="change" id="prev">上一步</button> <button class="change" id="next">下一步</button></div></div>
+</div>
+</div>
+<details id="detail"><summary>核对原始串口、收据与磁盘快照</summary>
+<p class="quiet" id="where"></p>
+<pre id="raw"></pre>
+<p class="quiet">17922 是 WRITE，17923 是 STATUS，17924 是 ACK。接收 WRITE 时 result 字段装着 inode 号。内部值 −2 表示已确认未提交，应用收到 −1。每次交付的 token 与逻辑请求号 id 分别记录。</p>
+<pre id="rawdisk"></pre></details>
+<footer>这组实验在测试内核中注入故障，再用普通内核冷启动复读。结论限定于 xv6 根卷已有块内的这笔写入。ext2 和 FAT32 的恢复范围另见技术报告。</footer>
+</main>
+<script type="application/json" id="evidence">{"revision":"5795bdfdc6c0e1e5f87145f52e3d8780ea09ada9","riscv":{"before":{"pid":"8","old":"6","new":"9","inode":"48","ret":"-1","first":"4294967297","second":"4294967298","offset":"4","cut":{"text":"head","block":1449,"state":0,"receipt":["0","0","0","0","0","0","0"]},"disk":{"text":"head!","block":1449,"state":2,"receipt":["827479878","2","4294967298","48","4","1","1"]},"trace":["fswcheck: begin pid=8 fs=6 ino=48","fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=48 token=9223372036854775908","fswtrace: cut-before fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=48 token=9223372036854775908","fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0 token=9223372036854775909","fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=-2 token=9223372036854775909","fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2 token=9223372036854775911","fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2 token=9223372036854775911","fswcheck: end ret=-1 fs=9","fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=48 token=9223372036854775912","fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=1 token=9223372036854775912","fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1 token=9223372036854775919","fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1 token=9223372036854775919","fswcheck: run-before PASS"],"cold":"fswcheck: check-before PASS","folder":"before"},"commit":{"pid":"8","old":"6","new":"9","inode":"48","ret":"4","first":"4294967297","second":"4294967298","offset":"8","cut":{"text":"headtail","block":1449,"state":1,"receipt":["827479878","1","4294967297","48","4","4","4"]},"disk":{"text":"headtail!","block":1449,"state":2,"receipt":["827479878","2","4294967298","48","8","1","1"]},"trace":["fswcheck: begin pid=8 fs=6 ino=48","fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=48 token=9223372036854775908","fswtrace: cut fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4 token=9223372036854775908","fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0 token=9223372036854775916","fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=4 token=9223372036854775916","fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775917","fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775917","fswcheck: end ret=4 fs=9","fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=48 token=9223372036854775919","fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1 token=9223372036854775919","fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1 token=9223372036854775926","fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1 token=9223372036854775926","fswcheck: run PASS"],"cold":"fswcheck: check PASS","folder":"observed"},"ack":{"pid":"8","old":"6","new":"9","inode":"48","ret":"4","first":"4294967297","second":"4294967298","offset":"8","cut":{"text":"headtail","block":1449,"state":2,"receipt":["827479878","2","4294967297","48","4","4","4"]},"disk":{"text":"headtail!","block":1449,"state":2,"receipt":["827479878","2","4294967298","48","8","1","1"]},"trace":["fswcheck: begin pid=8 fs=6 ino=48","fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=48 token=9223372036854775908","fswtrace: reply fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4 token=9223372036854775908","fswtrace: recv fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775916","fswtrace: cut-ack fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775916","fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775918","fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775918","fswcheck: end ret=4 fs=9","fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=48 token=9223372036854775919","fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1 token=9223372036854775919","fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1 token=9223372036854775926","fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1 token=9223372036854775926","fswcheck: run PASS"],"cold":"fswcheck: check PASS","folder":"ack"}},"loongarch":{"before":{"pid":"8","old":"6","new":"9","inode":"48","ret":"-1","first":"4294967297","second":"4294967298","offset":"4","cut":{"text":"head","block":1613,"state":0,"receipt":["0","0","0","0","0","0","0"]},"disk":{"text":"head!","block":1613,"state":2,"receipt":["827479878","2","4294967298","48","4","1","1"]},"trace":["fswcheck: begin pid=8 fs=6 ino=48","fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=48 token=9223372036854775927","fswtrace: cut-before fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=48 token=9223372036854775927","fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0 token=9223372036854775928","fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=-2 token=9223372036854775928","fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2 token=9223372036854775930","fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=-2 token=9223372036854775930","fswcheck: end ret=-1 fs=9","fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=48 token=9223372036854775931","fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=4 len=1 result=1 token=9223372036854775931","fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1 token=9223372036854775938","fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=4 len=1 result=1 token=9223372036854775938","fswcheck: run-before PASS"],"cold":"fswcheck: check-before PASS","folder":"before"},"commit":{"pid":"8","old":"6","new":"9","inode":"48","ret":"4","first":"4294967297","second":"4294967298","offset":"8","cut":{"text":"headtail","block":1613,"state":1,"receipt":["827479878","1","4294967297","48","4","4","4"]},"disk":{"text":"headtail!","block":1613,"state":2,"receipt":["827479878","2","4294967298","48","8","1","1"]},"trace":["fswcheck: begin pid=8 fs=6 ino=48","fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=48 token=9223372036854775927","fswtrace: cut fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4 token=9223372036854775927","fswtrace: recv fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=0 token=9223372036854775935","fswtrace: reply fs=9 app=8 op=17923 id=4294967297 off=4 len=4 result=4 token=9223372036854775935","fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775936","fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775936","fswcheck: end ret=4 fs=9","fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=48 token=9223372036854775938","fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1 token=9223372036854775938","fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1 token=9223372036854775945","fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1 token=9223372036854775945","fswcheck: run PASS"],"cold":"fswcheck: check PASS","folder":"observed"},"ack":{"pid":"8","old":"6","new":"9","inode":"48","ret":"4","first":"4294967297","second":"4294967298","offset":"8","cut":{"text":"headtail","block":1613,"state":2,"receipt":["827479878","2","4294967297","48","4","4","4"]},"disk":{"text":"headtail!","block":1613,"state":2,"receipt":["827479878","2","4294967298","48","8","1","1"]},"trace":["fswcheck: begin pid=8 fs=6 ino=48","fswtrace: recv fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=48 token=9223372036854775927","fswtrace: reply fs=6 app=8 op=17922 id=4294967297 off=4 len=4 result=4 token=9223372036854775927","fswtrace: recv fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775935","fswtrace: cut-ack fs=6 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775935","fswtrace: recv fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775937","fswtrace: reply fs=9 app=8 op=17924 id=4294967297 off=4 len=4 result=4 token=9223372036854775937","fswcheck: end ret=4 fs=9","fswtrace: recv fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=48 token=9223372036854775938","fswtrace: reply fs=9 app=8 op=17922 id=4294967298 off=8 len=1 result=1 token=9223372036854775938","fswtrace: recv fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1 token=9223372036854775945","fswtrace: reply fs=9 app=8 op=17924 id=4294967298 off=8 len=1 result=1 token=9223372036854775945","fswcheck: run PASS"],"cold":"fswcheck: check PASS","folder":"ack"}}}</script>
+<script>
+const data=JSON.parse(document.getElementById("evidence").textContent);
+const el=id=>document.getElementById(id);
+const names=["before","commit","ack"];
+let arch="riscv",mode="commit",step=3;
+function show(){
+  const t=data[arch][mode],no=mode==="before",ack=mode==="ack";
+  const events=[
+    ["写入 tail","应用 "+t.pid+"，文件服务 "+t.old,"应用从偏移 4 开始写",
+      "内核给这次写入分配请求号，记录文件身份与原始偏移。文件服务接收请求，应用等待结果。"],
+    ["文件服务退出","服务 "+t.old+" 退出，服务 "+t.new+" 接手",
+      no?"旧服务还没有提交事务":ack?"确认已经落盘，回复没送到":"数据和收据已在同一事务中提交",
+      no?"此时盘上只有 head，收据槽为空。新服务需要先查清结果，才能决定是否推进偏移。":
+      ack?"内核已经收到写入成功的答复，随后发出的确认也已落盘。此时丢失的是确认的回复。":
+      "此时盘上已有 headtail。旧服务没有送出写入回复，应用仍在等待，直接重发可能重复写入。"],
+    [ack?"重复确认":"查询并确认",ack?"沿用原请求号，再发 ACK":"沿用原请求号，执行 STATUS 和 ACK",
+      no?"确认未提交，偏移保持在 4":ack?"确认操作可重复，偏移只推进一次":"查到 4 字节已提交，偏移只推进一次",
+      no?"新服务检查指定槽，没有发现这笔写入。内核完成否定确认，向应用返回 −1。":
+      ack?"新服务用同一个请求号核对已确认的收据，重复确认不再写入文件数据。原调用返回 4。":
+      "新服务用原请求号查询文件身份、偏移和长度，返回 4。内核确认后只结算一次偏移。"],
+    ["写入 ! 并冷启动","共享偏移 "+t.offset+"，读回 "+t.disk.text,
+      no?"写入失败，感叹号紧跟 head":"写入成功，感叹号紧跟 tail",
+      "另一个描述符用新请求号写入 !，起点是 "+t.offset+"。普通内核从同一磁盘重启后，读回 "+t.disk.text+"，随后读到文件末尾。"]
+  ];
+  el("rev").textContent=data.revision.slice(0,7);
+  document.querySelectorAll("[data-arch]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.arch===arch));
+  document.querySelectorAll("[data-window]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.window===mode));
+  const box=el("steps");
+  if(!box.children.length){
+    events.forEach((_,i)=>{
+      const button=document.createElement("button");
+      button.innerHTML="<i>0"+(i+1)+"</i><span><b></b><small></small></span>";
+      button.onclick=()=>{step=i;show()};box.appendChild(button);
+    });
+  }
+  events.forEach((row,i)=>{
+    const b=box.children[i];b.setAttribute("aria-current",i===step?"step":"false");
+    b.querySelector("b").textContent=row[0];b.querySelector("small").textContent=row[1];
+  });
+  el("stepno").textContent="0"+(step+1)+" / 04";
+  el("evidenceid").textContent=(step===3?"追加请求 ":"原请求 ")+(step===3?t.second:t.first);
+  el("event").textContent=events[step][2];el("explain").textContent=events[step][3];
+  el("receipt").textContent=step===0?"…":["EMPTY","COMMITTED","ACKED"][t.cut.state];
+  el("receipt").className=step===0?"":no?"warning":"focus";
+  el("ret").textContent=step<2?"…":t.ret;el("ret").className=step<2?"":no?"warning":"focus";
+  el("offset").textContent=step<3?"…":t.offset;
+  const bytes=step===0?"head":step===3?t.disk.text:t.cut.text;
+  el("caption").textContent=(step===0?"起始文件":step===3?"冷启动后读回":"故障时磁盘快照")+"　"+bytes.length+" 字节";
+  el("cells").textContent="";
+  for(let i=0;i<9;i++){
+    const span=document.createElement("span");
+    span.className="byte "+(i>=bytes.length?"empty":bytes[i]==="!"?"punct":i>=4?"added":"");
+    const glyph=document.createElement("i");glyph.textContent=bytes[i]||" ";
+    span.append(glyph,String(i));el("cells").appendChild(span);
+  }
+  el("next").textContent=step===3?"从头回放":"下一步";
+  el("prev").textContent=step===0?"查看结局":"上一步";
+  el("where").textContent="受测版本 "+data.revision+"　归档目录 "+arch+"/root/"+t.folder+"/";
+  el("raw").textContent=t.trace.join("\n")+"\n\ncheck.log\n"+t.cold;
+  el("rawdisk").textContent="inode "+t.inode+"   data block "+t.disk.block+"\n"+
+    "receipt = (magic, state, id, inode, offset, count, result)\n"+
+    "at-window.img   "+t.cut.text.padEnd(11)+" ("+t.cut.receipt.join(", ")+")\n"+
+    "disk.img        "+t.disk.text.padEnd(11)+" ("+t.disk.receipt.join(", ")+")";
+}
+document.querySelectorAll("[data-arch]").forEach(b=>b.onclick=()=>{arch=b.dataset.arch;show()});
+document.querySelectorAll("[data-window]").forEach(b=>b.onclick=()=>{mode=b.dataset.window;show()});
+el("prev").onclick=()=>{step=(step+3)%4;show()};
+el("next").onclick=()=>{step=(step+1)%4;show()};
+document.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==="ArrowRight")el("next").click();
+ else if(e.key==="ArrowLeft")el("prev").click();
+ else if(/^[123]$/.test(e.key)){mode=names[+e.key-1];show()}
+ else return;
+ e.preventDefault();
+};
+show();
+</script>
+</html>
