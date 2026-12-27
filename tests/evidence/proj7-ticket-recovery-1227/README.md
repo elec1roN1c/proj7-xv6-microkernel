@@ -144,6 +144,8 @@ LoongArch 三扇区双客户端的确认写中位数是 128 次、192 KiB，RISC
 
 ## 从归档离线复查
 
+[独立复验日志](reproduction.log.gz)保留了从 [f389e09](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/f389e09b2310fd236ace3d162cf9c3df61f8772e) 两份干净副本运行的控制台。第一份从归档重算功能结果和七张表，第二份按下节的故障采集步骤从源码重新生成四组现场。两次使用同一生产树。新采集的 328 次普通内核启动只用来复验，表中不加倍。早期的 `replay.log.gz` 只含首批功能复核。
+
 在 [开发容器](../../../README.md) 仓库根目录执行，使用 Python 3.12、GNU tar、sha256sum 和现有文件系统检查工具。请在支持稀疏文件的临时目录预留约 4 GiB。逻辑镜像长度合计约 31 GiB，新建的稀疏文件实际占用约 2.7 GiB。不要把几千个镜像直接解到 Windows 桌面。根卷专项只保留前 2,000 KiB，不能当作三卷交付盘使用。
 
 ```bash
