@@ -1,228 +1,38 @@
-# proj7 · AI 辅助的 xv6 微内核化重构
+# Dedsec · proj7 队内交接
 
-**Dedsec**　｜　2026 操作系统设计赛 · 中西部与华南区域赛 · 功能挑战赛道
+2026 年 12 月 27 日冻结的 RC1 复核版，尚未向赛方提交。**正式工程根目录是 [proj7](proj7/README.md)。** 外层目录用于补齐和复核材料，请单独保管。
 
-在北航版 xv6 上，文件、块设备和控制台服务通过 IPC 协作。我们用一笔 4 B 写入检验服务接替后返回值、共享偏移和磁盘内容能否相互印证。
+[冻结快照](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/ab9571bd3bc103989d6a01b7b82fcb687164f966) · [A 的进度](proj7/docs/team-progress/a.md) · [技术报告](proj7/submit/proj7-final/技术报告.pdf) · [答辩演示](proj7/submit/proj7-final/答辩演示.pdf) · [验收记录](RC1-验收记录.zip)
 
-**从这里开始**　[逐项验收与边界](docs/contest/评审核对.md) · [技术报告 PDF](submit/proj7-final/技术报告.pdf) · [报告与源码链接](docs/contest/proj7-final-report.md) · [离线演示](submit/proj7-final/index.html) · [答辩手册](submit/proj7-final/guide.html) · [演示 PDF](submit/proj7-final/答辩演示.pdf)
+## 拿到本机后
 
-**复核依据**　[双架构验收](tests/evidence/proj7-acceptance-1226/README.md) · [性能首批与复测](tests/evidence/proj7-perf-current-1226/README.md) · [代码差异](submit/proj7-final/source.diff) · [来源及许可证](docs/contest/compliance.md) · [团队分工与 AI 使用说明](docs/contest/ai_usage.md) · [关键提示词](docs/contest/proj7-prompts.md)
+1. 打开同目录的「交付前先看这里.html」。本机复核版目录已经有工程 ZIP。若从 GitHub 另取本分支，在干净副本中先执行 `python restore_rc1.py`，再补资料。此命令离线还原原始 ZIP，并按 SHA-256 检查。无需将约 99 MiB 的压缩包重复存入 Git。
+2. 在 [README](proj7/README.md) 顶部补上本队的百度网盘视频链接及必要的提取码，移除“尚未发布队员实录”。用未登录的浏览器确认链接能打开。视频留在工程外。
+3. 按实际记录补完 [AI 使用说明](proj7/docs/contest/ai_usage.md)。若新增信息涉及关键交互、评审核对表或技术报告第 19 节，一并核实对应原文。
+4. 在本机双击「材料补齐后重新打包.cmd」，等到出现 `Delivery PASS` 以及打包和复核完成提示。保留带时间的新 ZIP、对应的摘要和本地日志。工具不代填材料，不验证链接真实性，也不会上传或提交。
 
-**演示视频**　目前提供[三人演示稿与镜头清单](docs/contest/proj7-recording-script.md)和[验收回放](docs/proj7-defense/result.html)，尚未发布队员实录。下载完整工程后在本地打开 HTML，网页不需联网。
+本机工具使用 Windows Python、Ubuntu-24.04 与导出副本构建的 Docker 镜像。更换电脑时，先在 Windows Python 安装 `markdown-it-py`、`lxml` 和 `reportlab`，保留系统中文字体。在 Ubuntu 的交接目录中运行以下命令构建验收环境。
 
-受测提交 `5795bdf`，生产树 `9ad1476b`。本包沿用 `662491a` 的生产代码与归档证据。级联故障测试改用可中断等待，避免宿主机取样期间提前换代。当前导出提交见 [VERSION](VERSION)，文件清单见 [SHA256SUMS](SHA256SUMS)。默认单槽，实验配置单列。所有结果均为 QEMU 实验。
-
-<p align="center">
-  <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
-</p>
-
-## 这 4 个字节写进去了吗？
-
-文件里已有 `head`。应用写入 `tail`，文件服务却在回复前退出。新服务接手后，内核用**同一个请求号**查询磁盘上的完成记录，决定 `write` 的返回值。再用共享偏移的另一个描述符写入 `!`，看它落在哪里。
-
-| 服务退出时点 | 返回值 | 偏移 | 重启后读回 |
-| :--- | :---: | :---: | :--- |
-| 日志提交前 | `-1` | `4` | `head!` |
-| 已提交，写入回复丢失 | `4` | `8` | `headtail!` |
-| 已确认，确认回复丢失 | `4` | `8` | `headtail!` |
-
-两种架构上，已提交的写入都只推进了一次偏移。本例只验证根盘已有块内的 4 B 写入。另有[对齐追加实验](tests/evidence/proj7-append-1225/README.md)验证根盘一次 4 KiB 追加的确认和重放。ext2、FAT32 与跨多笔事务的写入有各自的恢复边界。
-
-下载 [离线回放](docs/proj7-defense/result.html) 后用浏览器打开，可切换架构和退出时点，逐条查看串口与磁盘记录。下方命令在「快速开始」准备的容器中启动两种架构的 QEMU，按 3 个时点分别终止文件服务，用独立解析器核对分区内容并生成这次实跑的回放页。需要一个新的输出目录，录像时选择宿主机可见的挂载路径。
-
-```bash
-python3 tests/release/story.py /out/four-bytes --run
+```sh
+docker build -t proj7-xv6-dev:dedsec-1227-rc1-ready ./proj7
 ```
 
-打开宿主输出目录中的 `four-bytes/result.html`，按 1、2、3 切换故障时点，用左右键逐步查看。该目录还有磁盘快照和串口日志，请勿提交临时镜像。完整实验说明见[集成测试步骤](tests/integration/README.md)。
+如只需编译、运行或复核工程，请遵循 [工程说明](proj7/README.md)。若只下载冻结工程分支，可在拥有完整 Git 历史的检出中使用 `tests/release/package.py` 和下表的导出提交重建 ZIP。
 
-## 快速开始
+## A 的冻结复核记录
 
-解压和导入 Git 时保留隐藏文件。`.gitattributes` 保留上游源码的原始换行，`.gitignore` 单独保留 [ext2 验收目录](tests/evidence/proj7-c-ext2-route-proof/) 下的 10 份日志。请在含 `Dockerfile`、`VERSION` 和 `SHA256SUMS` 的项目根目录打开 Bash。推荐 Linux 或 Windows 的 WSL2，安装支持 Linux 容器的 Docker。首次构建需要联网，运行时可断网。主机输出目录与项目分开，至少预留 4 GiB 临时空间，镜像和完整回归另计。
+| 项目 | 复核结果 |
+| --- | --- |
+| 受测基线 | `5795bdf` 的 145 个生产源码文件，默认单收据槽。生产树 `9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd` |
+| 版本对应 | 打包输入 `ebbcb0d5d23f4fbf7f5ec88f1e5a3e8b718e15e9`。加入 VERSION 与 SHA256SUMS 后得到快照 `ab9571bd3bc103989d6a01b7b82fcb687164f966` |
+| 交付完整性 | 从空仓纳入 1,565 个文件，10 个 ext2 日志全部入库。逐一模拟遗漏、逐一附加 1 字节，20 个错误全部被拒绝。三种 Windows 换行设置下内容一致，恢复两个脚本的执行位后整棵 Git 树一致 |
+| 双架构实跑 | 30/30 组，RISC-V 和 LoongArch 各 69/69 个上游用例。三卷演示、总集成、每端 14 个双写者故障情形和 FAT32 事故复现通过 |
+| 模型 | 两种架构、3 个种子、1/3/8 核共 18 组。55,296 步、162 次服务替换，读回 1,248,348 字节 |
+| 首次失败与复验 | 初包 `93fb22c` 出现 LoongArch 提前换代。两个架构均可复现。只修正测试中的暂停方式，保护逻辑和超时不变。两端延迟对照通过，随后 40/40 轮级联测试、80 次冷启动、280 份快照一致，2,560 个不一致样本全部被拒绝 |
+| 性能 | 重放两批已存样本，每批 252 条根卷样本、108 次重启检查。分别保留 2 次和 1 次进入 shell 前超时。未重新计时 |
+| 远端回读 | 从工程分支独立克隆，逐个核对 Git 对象与文件模式，并在断网容器中再次执行交付验证和双架构演示 |
 
-**宿主机**　以下命令把工程只读挂载到容器，并把新生成的结果写入独立目录。记录打印出的目录名。
+完整记录见 [验收包](RC1-验收记录.zip) 内的 `RC1-checks/README.md`。其中保留首次失败与修复对照，统计不重复累计。所有运行结果来自 QEMU。
 
-```bash
-out=$(mktemp -d "$HOME/proj7-review-XXXXXX")
-echo "$out"
-docker build -t proj7-xv6-dev:review .
-docker run --rm -it --network none --user "$(id -u):$(id -g)" \
-  -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
-  --mount "type=bind,source=$(pwd),target=/xv6,readonly" \
-  --mount "type=bind,source=$out,target=/out" \
-  --workdir /xv6 proj7-xv6-dev:review bash
-```
+工程 ZIP 的 SHA-256 为 `a1474f5a34a62ebc3d6b75f15f502aa3fcf59adaa78b69c1f37be11652ad8456`。补齐材料后请改用新包的摘要。
 
-**容器内**　先看版本，再选需要的项目。不要并发运行多个模拟器。已有同名结果时使用新的输出目录。
-
-```bash
-set -eu
-cat VERSION
-bash tests/release/verify_delivery.sh /out/verify
-bash tests/release/from-export.sh demo /out/demo
-python3 tests/release/story.py /out/story --run
-bash tests/release/from-export.sh incident /out/incident
-```
-
-第一项核验已有归档，应出现 `Delivery PASS` 和两串标识。第二项启动两种普通内核，实跑三卷复制、块服务换代和同盘重启。第三项生成六个退出窗口的回放，回到宿主机打开输出目录内的 `story/result.html`。最后一项在两架构重现第 951 步中断，检查 39 个簇的归属。诊断时保存首次失败日志。
-
-**扩展复跑**　完整回归、三卷总集成与文件模型可分开执行。脚本从清单复制测试输入，在容器临时目录生成本地提交。使用 `VERSION` 中的源码树核对生产版本，无需访问开发仓库。
-
-```bash
-bash tests/release/from-export.sh matrix /out/matrix-check
-bash tests/release/from-export.sh integration /out/integration-check
-bash tests/release/from-export.sh model /out/model-check
-```
-
-<details>
-<summary>可写开发副本的手动 QEMU 启动与日常测试</summary>
-
-下列命令会重建镜像，仅在另一个可写的开发副本中使用。按上面的启动方式挂载可写副本，移除挂载参数中的 `,readonly`。
-
-进入容器后，先让块服务读取三个文件系统的超级块，再终止服务，检查新进程能否读回相同内容。
-
-```bash
-bash tests/check_env.sh
-bash tests/block_svc/run.sh riscv
-bash tests/block_svc/run.sh loongarch
-```
-
-两次运行都应以 `Result: PASS` 结束。串口记录在 `tests/block_svc/logs/`，可对照 `blkfault: old=` 与 `blkfault: new=` 查看重启前后的进程号。[块服务测试说明](tests/block_svc/README.md)
-
-<details>
-<summary><strong>开发环境与手动启动 QEMU</strong></summary>
-
-首次构建前运行 `git --version` 和 `docker version`，确认 Docker 同时显示 Client 和 Server。使用 Docker Desktop 时给 WSL 发行版启用集成。[Dockerfile](Dockerfile) 基于 Ubuntu 24.04，安装两套交叉编译器和 QEMU，预构建内核与镜像。再次开发时在仓库根目录重跑上面的 `docker run` 即可。
-
-在容器内选择一个架构。出现 xv6 shell 后运行 `ls` 或 `usertests -q`，按 `Ctrl+A`，松开后按 `X` 退出。切换架构前清理构建产物。
-
-```bash
-make -C src clean && make -C src ARCH=riscv CPUS=1 qemu
-make -C src clean && make -C src ARCH=loongarch CPUS=1 qemu
-```
-
-</details>
-
-<details>
-<summary><strong>日常测试、20 轮故障注入与完整回归</strong></summary>
-
-以下命令在容器的 `/xv6` 下运行。各组可单独选择。同一工作目录内请串行执行，测试会重建共享镜像。需要并行回归时，为每个任务准备独立工作目录。
-
-```bash
-# 快速验收与跨文件系统复制
-make test_baseline && make run
-make loongarch_baseline && make run
-make public_vfs && make run
-make loongarch_public_vfs && make run
-
-# 服务、IPC 与代理故障。日常自测可将 20 改为 1
-bash tests/verify_a.sh riscv 20
-bash tests/verify_a.sh loongarch 20
-
-# 启动依赖改动后，验证必需服务先于 shell 就绪
-bash tests/service/run.sh riscv gate
-bash tests/service/run.sh loongarch gate
-
-# 22 个回归测试点及两套完整 usertests
-make verify-all
-```
-
-快速验收应出现 `[test_baseline] result: PASS`。完整回归应出现 `run_all: PASS (22/22)`、两个架构各自的 `[full_usertests] …: PASS` 和 `verify-all: ALL GREEN`。构建日志、快测与完整测试串口位于 [tests/test_baseline/logs/](tests/test_baseline/logs/)。用 `git rev-parse HEAD` 记录受测版本。
-
-[单项命令](tests/README.md) · [测试矩阵](tests/MATRIX.md) · [三人总集成](tests/integration/README.md) · [性能复测方法](tests/baseline_compare/README.md)
-
-</details>
-
-</details>
-
-## 系统架构
-
-一次普通文件冷读会经过内核代理、用户态文件服务和块服务。内核负责路径切分、挂载表、文件锁和写入授权。文件服务在发布挂载前检查 ext2 与 FAT32 的卷和根目录。应用以 `O_RDONLY` 打开文件时，xv6、ext2 和 FAT32 的普通目录项由文件服务匹配。文件服务按逻辑偏移选择普通文件数据块，并在进程内缓存 16 KiB 逻辑数据。物理块缓存保留在内核。下表从请求经过的代码出发，列出各组件的职责。
-
-| 组件 | 职责 | 深入阅读 |
-| :--- | :--- | :--- |
-| [根盘请求与收据](src/kernel/fswrite.c) | 保存逻辑请求号，处理 `dup` 和 `fork` 共享的文件偏移 | [IPC 与恢复协议](docs/proj7-a.md) |
-| [svcfs](src/user/svcfs.c) | 识别附加卷，匹配路径分量，解析三卷文件和 ELF 映射，选择新对象和数据位置，提出覆写与增长目标，查询根盘收据 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
-| [svcblock](src/user/svcblock.c) | 提交和回收 virtio 请求，适配 RISC-V MMIO 与 LoongArch PCI | [在途 I/O 验收](tests/block_svc/README.md) |
-| [svcconsole](src/user/svcconsole.c) | 处理普通输出、输入行编辑和回显，重启后继续接收请求 | [控制台发送](docs/proj7-service-lifecycle.md#控制台服务) |
-| [svcsuper](src/user/svcsuper.c) | 接收服务退出事件，按角色控制重启和退避 | [独立引导与就绪条件](docs/proj7-service-lifecycle.md) |
-
-## 双架构实测
-
-**内存紧张时的 IPC**　预先映射好消息和数据缓冲区，耗尽来宾空闲物理页再同时放行 8 个客户端。旧版 96 个客户端的首次 1 KiB 附件请求均失败。新版复用特权页中的空闲区域，96 个客户端完成了 288 次带附件的调用，包括错误回复时保持输出不变。两架构各测 1、3、8 核。[控制条件、复现实验与代码量](tests/evidence/proj7-ipc-1225/README.md)
-
-**换代时打开的文件是否仍然正确**　[本轮文件模型](tests/evidence/proj7-acceptance-1226/README.md)在 1、3、8 核上检查 55,296 步、162 次服务替换和 18 组同盘重启。[早期模型](tests/evidence/proj7-model-1226/README.md)复现了删除后的旧描述符污染 FAT32 新文件的历史错误，并帮助定位了[龙架构高编号核确认中断后超时](tests/evidence/proj7-irq-1226/README.md)。
-
-**调度开销（`4cd1984` 专项）**　[跳过空进程槽](tests/evidence/proj7-slots-1226/README.md)后，同样完成 128 次读回复，单核下进程锁获取次数的中位数减少 74.01% 和 81.16%。另用三核普通内核与修改前的 `2f35705` 比较，双客户端 1 KiB 热读吞吐提高 55.99% 和 20.96%。两种架构各 6 轮均提高。
-
-**块设备容量**　[重启前后读盘](tests/evidence/proj7-acceptance-1226/README.md)时，用两种大小的镜像分别查询容量。LoongArch 的旧实现固定返回 0。当前 MMIO 与 PCI 两种接口均读到与实际镜像一致的 143,264 或 143,301 个扇区。
-
-**挂载前的检查**　[把根目录故障注入临时镜像](tests/evidence/proj7-acceptance-1226/README.md)。`e841c4d` 允许挂载，本版在两个架构上分别拒绝根 inode 未分配的 ext2 和根簇自环的 FAT32。故障构建另测 60 次错误回复均能还原原目录，12 次服务退出后原调用完成重试。该检查只覆盖卷入口条件。[挂载开销](tests/evidence/proj7-mount-time-1226/README.md)单独记录。
-
-**服务内数据缓存**　[三卷覆写与换代](tests/evidence/proj7-acceptance-1226/README.md)先读入 2 KiB 数据，再分两次重读。xv6、ext2、FAT32 分别保留 2、2、4 次服务回复，向内核取块从 4、8、11 次降到零。代价是每个文件服务增加四页，写入前清空全部有效位。[工作集从 8 KiB 增至 32 KiB](tests/evidence/proj7-geometry-window-1226/README.md)后，当时的 `f38e7a3` 与缓存前版本的吞吐接近，增幅降至 0.2% 以内。
-
-**FAT32 删除后中断**　[在两个架构重建同一事故](tests/evidence/proj7-acceptance-1226/README.md)。旧版重启后留下 39 个失去引用的簇。文件服务检查归属，内核在同一 FAT 扇区内按连续段回收。每架构实测 104 个设备写入后的重启点。删除并关闭连续 8 簇文件时，旧格式卷需 19 笔，项目标记卷需 5 笔。该结论限于按序完成的写入，未验证扇区撕裂。
-
-双架构统一验收使用 `5795bdf`，生产树 `9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd`。每架构含 11 组基线、3 组服务测试和完整的 69 项 MIT usertests。额外的故障实验覆盖块服务退出、服务连续接替、共享偏移、真实满盘和编号耗尽。[完整记录和实跑命令](tests/evidence/proj7-acceptance-1226/README.md)
-
-在开发容器中从仓库根目录或解压后的 `proj7/` 运行下列命令。它核对同一生产树下的 3,932 份主验收记录、68 份跨块写入补充记录和 973 份性能记录，复查文件模型、故障窗口、6 段答辩回放和两批性能样本。无需启动 QEMU，建议预留 4 GiB 临时空间。
-
-```bash
-d=$(mktemp -d)
-bash tests/release/verify_delivery.sh "$d/verify"
-```
-
-[三版本同机复测](tests/evidence/proj7-perf-current-1226/README.md)同样使用 `5795bdf`。下表是首批对照，各项先算同一轮相对北航的吞吐变化，再取六轮中位数。目录行合并三卷各六对，只测热路径。
-
-| 负载 | RISC-V | LoongArch |
-|---|---:|---:|
-| 深度 6 路径打开，双客户端 | +736.5% | +380.8% |
-| 根盘 4 KiB 分次写入 128 KiB | +122.75% | +65.18% |
-| 根盘 512 B 分次写入 128 KiB | +29.88% | −9.37% |
-| 根盘 1 KiB 热读，双客户端 | +72.59% | +11.76% |
-| 根盘 4 B 覆写，双客户端 | +35.12% | −53.15% |
-
-4 KiB 按页追加把设备写从北航的 756 次降到 431 次。LoongArch 双客户端 4 B 覆写每批有 1,536 次设备写，北航中位数为 770 次。该架构的 1 KiB 单客户端冷读下降 25.52%。首批北航 LoongArch 有两次重启在 init 之前超时，保留原始日志并确认盘未改变后重试。未丢弃已开始计时的样本。
-
-[同机双客户端实验](tests/evidence/proj7-pair-speed-1225/README.md)使用 `b1e33ef` 的可选配置。配对整块确认相比同版本默认单槽，双客户端 4 B 覆写吞吐的逐轮比值中位数在 RISC-V 提高 39.0%，LoongArch 提高 44.2%。LoongArch 依然低于北航原版 35.3%。[当前双槽实验及跨重启边界](tests/evidence/proj7-acceptance-1226/README.md)
-
-<details>
-<summary>12 月 13 至 15 日早期基线结果</summary>
-
-2026 年 12 月 13 日的集成验收使用三核 QEMU。下表对应源码树 `a28d23e`，每一项都能追溯到当次记录。[完整结果与串口归档](tests/evidence/proj7-a-integration-1213/README.md)
-
-| 验收项 | RISC-V | LoongArch |
-| :--- | :---: | :---: |
-| 基线与挂载 | 11 / 11 | 11 / 11 |
-| 完整 `usertests` | 69 / 69 | 69 / 69 |
-| 块服务在途读写故障 | 8 / 8 | 8 / 8 |
-| 代理故障重复测试 | 20 / 20 | 20 / 20 |
-| [ELF 冷启动与服务换代](tests/exec_route/README.md) | [7 条记录](tests/evidence/proj7-a-integration-1213/riscv-exec.csv) | [7 条记录](tests/evidence/proj7-a-integration-1213/loongarch-exec.csv) |
-| 普通文件请求路径 | [42 条记录](tests/evidence/proj7-a-integration-1213/riscv-files.csv) | [42 条记录](tests/evidence/proj7-a-integration-1213/loongarch-files.csv) |
-
-**12 月 15 日更新**　[12 月 14 日验收](tests/evidence/proj7-a-integration-1214/README.md)已补齐早期缺失的 7 项接收记录，并通过控制台阻塞输入换代测试。[#22](tests/evidence/proj7-a-pr22-1215/README.md) 将三卷创建、首写、覆写共 9 项的接收与写入记录，以及创建和首写期间的服务换代纳入强制检查。关闭和重开等阶段仍由内核处理。
-
-**性能代价**　与北航基线同机、等缓存比较，当时的实测版本在 84 组配对中吞吐均低于基线。单客户端覆写 4 字节时，RISC-V 的吞吐中位数从每秒 242.8 笔降至 136.3 笔，LoongArch 从 252.6 笔降至 129.9 笔。[原始样本与分析](tests/evidence/proj7-buaa-compare/README.md) · [离线图表](docs/proj7-defense/performance.html)
-
-</details>
-
-## 项目与团队
-
-2026 年全国大学生计算机系统能力大赛 · 操作系统设计赛 · 中西部与华南区域赛 · 功能挑战赛道。赛题为 **AI 辅助的 xv6 微内核化重构**。
-
-[实施方案](docs/proj7-plan.md) · [答辩演示与问答](docs/proj7-defense/README.md) · [早期集成记录](docs/proj7-integration.md) · [写者排队与共享偏移](tests/integration/README.md)
-
-<details>
-<summary><strong>队员进度与协作</strong></summary>
-
-[A · 内核、IPC 与联调](docs/team-progress/a.md) · [B · 文件系统与恢复](docs/team-progress/b.md) · [C · 驱动与验证](docs/team-progress/c.md)
-
-每人在 `main` 维护自己的进度页，页首列出当前工作和下一项验收目标。验收通过、接口变更或需要协作时，补充带日期的记录、对应提交或测试日志，以及需要谁配合。
-
-</details>
-
-开发历史中的私有链接仅用于追溯，评审与复现请从随包文件进入。
-
-本项目基于北航 HandsoMeOS [`41290d3`](https://gitlab.eduxiji.net/educg-group-48534-3136859/T2026100069911110-2748/-/commit/41290d31543e3e092c146d0bfd266f3ea16b30ce)，双架构与三种文件系统由基线提供。开发代码在 [src/kernel](src/kernel/) 和 [src/user](src/user/)，本项目材料在 [submit/proj7-final](submit/proj7-final/)。完整克隆保留原提交历史、[MIT 参考副本](https://github.com/mit-pdos/xv6-riscv/tree/7d7adbb1b0acbd67c9766a20d0f9900fef2789fa)和基线历史演示。交付包排除了副本与基线演示。
-
-[北航原 README](README.buaa.md) · [原始设计](docs/design.md) · [许可证与来源](docs/contest/compliance.md) · [基线许可证](LICENSE) · [MIT xv6 许可证](src/LICENSE)
