@@ -18,7 +18,7 @@
 
 双架构统一验收、文件模型、故障恢复、目录扩容、提案测试与本轮性能实验共同使用 `5795bdfdc6c0e1e5f87145f52e3d8780ea09ada9`，生产树为 `9ad1476bcc9cbbc63a8cd4ce11600367bd33cfcd`。默认构建使用单收据槽，双槽和配对提交为独立实验。历史记录各自标明版本。
 
-本副本从 `662491a` 导出，更新评审材料及清单，生产代码、测试输入与原始记录未变。在项目根目录查看 `VERSION`。`revision` 指原始导出提交，后续编订的文档与页面以本包 `SHA256SUMS` 为准。`acceptance` 指实跑的提交，两者的 `source-tree` 必须一致。先在开发容器中核对清单，再从包内源码复跑。
+本副本沿用原始导出 `662491a` 的生产代码、测试输入与原始记录，更新评审材料、导出规则及清单。在项目根目录查看 [VERSION](../../VERSION)。`revision` 指生成本次工程包的提交，文档与页面以本包 [SHA256SUMS](../../SHA256SUMS) 为准。`acceptance` 指实跑的提交，两者的 `source-tree` 必须一致。先在开发容器中核对清单，再从包内源码复跑。
 
 ```sh
 set -eu
@@ -31,7 +31,7 @@ bash tests/release/from-export.sh incident "$d/incident"
 
 第一条脚本检查 ZIP 清单、统一验收与性能归档，回放两架构的故障窗口，重新计算每张数据表。看到 `Delivery PASS` 后核对两串标识与 `VERSION` 一致。后两条脚本会从包内源码构建来宾，实跑三卷演示和 FAT32 故障。请预留至少 4 GiB 临时空间。
 
-本次仅在交付副本的 [.gitattributes](../../.gitattributes) 中补充默认保留原始字节的规则，继续沿用脚本的 LF 规则。北航文件 `src/user/test1.c` 保留了混合换行，Git 自动转换会改变重建的源码树。打包或导入时须保留这个隐藏文件和原始字节，无需更改全局 Git 配置。
+[.gitignore](../../.gitignore) 逐项保留 10 份 ext2 原始验收日志，其他运行日志仍留在本地。[.gitattributes](../../.gitattributes) 默认保留原始字节，脚本使用 LF 换行。北航文件 `src/user/test1.c` 保留了混合换行，Git 自动转换会改变重建的源码树。打包或导入时须保留这个隐藏文件和原始字节，无需更改全局 Git 配置。
 
 在 Windows 盘中解压后，WSL 可能把普通文件列为可执行。[源码核对脚本](../../tests/release/check_export.sh)只在新建的索引中按本版 `src/` 的普通文件模式复原目录树，保留原文件和全局 Git 设置。离线核验、五个重跑入口和故障回放的 `--run` 都会先检查版本。若出现 `Source tree mismatch`，请核对是否混入其他版本的源码。
 

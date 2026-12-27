@@ -10,7 +10,7 @@
 
 **演示视频**　目前提供[三人演示稿与镜头清单](docs/contest/proj7-recording-script.md)和[验收回放](docs/proj7-defense/result.html)，尚未发布队员实录。下载完整工程后在本地打开 HTML，网页不需联网。
 
-受测提交 `5795bdf`，生产树 `9ad1476b`，原始导出 `662491a`。此副本补充评审材料，未修改生产代码或测试。默认单槽，实验配置单列。所有结果均为 QEMU 实验。
+受测提交 `5795bdf`，生产树 `9ad1476b`。本包沿用 `662491a` 的生产代码、测试输入和原始记录。当前导出提交见 [VERSION](VERSION)，文件清单见 [SHA256SUMS](SHA256SUMS)。默认单槽，实验配置单列。所有结果均为 QEMU 实验。
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -38,7 +38,7 @@ python3 tests/release/story.py /out/four-bytes --run
 
 ## 快速开始
 
-解压时保留隐藏文件，尤其是 `.gitattributes`。本副本保留上游源码的原始换行，以便 Git 在不同主机上重建同一棵源码树。请在含 `Dockerfile`、`VERSION` 和 `SHA256SUMS` 的项目根目录打开 Bash。推荐 Linux 或 Windows 的 WSL2，安装支持 Linux 容器的 Docker。首次构建需要联网，运行时可断网。主机输出目录与项目分开，至少预留 4 GiB 临时空间，镜像和完整回归另计。
+解压和导入 Git 时保留隐藏文件。`.gitattributes` 保留上游源码的原始换行，`.gitignore` 单独保留 [ext2 验收目录](tests/evidence/proj7-c-ext2-route-proof/) 下的 10 份日志。请在含 `Dockerfile`、`VERSION` 和 `SHA256SUMS` 的项目根目录打开 Bash。推荐 Linux 或 Windows 的 WSL2，安装支持 Linux 容器的 Docker。首次构建需要联网，运行时可断网。主机输出目录与项目分开，至少预留 4 GiB 临时空间，镜像和完整回归另计。
 
 **宿主机**　以下命令把工程只读挂载到容器，并把新生成的结果写入独立目录。记录打印出的目录名。
 
@@ -144,7 +144,7 @@ make verify-all
 | [根盘请求与收据](src/kernel/fswrite.c) | 保存逻辑请求号，处理 `dup` 和 `fork` 共享的文件偏移 | [IPC 与恢复协议](docs/proj7-a.md) |
 | [svcfs](src/user/svcfs.c) | 识别附加卷，匹配路径分量，解析三卷文件和 ELF 映射，选择新对象和数据位置，提出覆写与增长目标，查询根盘收据 | [根盘读取](docs/proj7-b-read.md) · [日志事务](docs/proj7-b-journal.md) |
 | [svcblock](src/user/svcblock.c) | 提交和回收 virtio 请求，适配 RISC-V MMIO 与 LoongArch PCI | [在途 I/O 验收](tests/block_svc/README.md) |
-| [svcconsole](src/user/svcconsole.c) | 处理普通输出、输入行编辑和回显，重启后继续接收请求 | [控制台发送](docs/proj7-service-lifecycle.md#控制台发送服务) |
+| [svcconsole](src/user/svcconsole.c) | 处理普通输出、输入行编辑和回显，重启后继续接收请求 | [控制台发送](docs/proj7-service-lifecycle.md#控制台服务) |
 | [svcsuper](src/user/svcsuper.c) | 接收服务退出事件，按角色控制重启和退避 | [独立引导与就绪条件](docs/proj7-service-lifecycle.md) |
 
 ## 双架构实测
