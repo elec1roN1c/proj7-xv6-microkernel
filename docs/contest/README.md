@@ -1,5 +1,7 @@
 # proj7 评审导航
 
+> **正式提交已归档。** [查看 RC3 定稿](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/dedsec-20261227-final) · [视频章节](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/docs/contest/video.md) · [复核记录](submission-20261227.md)。本页下方保留归档前的研发资料。
+
 | 评审内容 | 本队材料 |
 |---|---|
 | 项目核心设计、问题解决、创新与局限 | [技术报告](proj7-final-report.md) · [打印版](../../submit/proj7-final/技术报告.pdf) · [源码差异](../../submit/proj7-final/source.diff) |

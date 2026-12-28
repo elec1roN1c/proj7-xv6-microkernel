@@ -1,5 +1,13 @@
 # A · 内核、IPC 与联调
 
+## 2026 年 12 月 28 日 · 正式提交与 GitHub 同步
+
+**已完成。** 12 月 27 日 23:19:48（北京时间）希冀完成归档。官网补选保存后重新打开，Dedsec 显示已报名成功，项目编号为 `proj7`，题名与比赛赛道一致。
+
+- [比赛提交 `844b3ee3`](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/dedsec-20261227-final) 与希冀下载件、确认的 ZIP 逐文件一致，共 1,343 个文件，内容、路径和脚本执行权限均无差异。[校验值与复验命令](../contest/submission-20261227.md)
+- [RC3 验收](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/tests/evidence/proj7-rc3/README.md) 对应生产源码树 `75c7416e`。正式版含三卷查名、根卷短覆写恢复、双架构实测、技术报告、演示 PDF 和[视频章节](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/docs/contest/video.md)。[RC1 阶段进展](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/074762e7fe787b4dda904d8255631beb141b67c2/docs/team-progress/a.md) 单独保留。
+- **下一步**请在外部账号复核视频播放与分享有效期，依据原始研发记录核实 PDF 与 Markdown 对 AI 工具归属的差异。复验和答辩统一使用 `dedsec-20261227-final`，保留已提交版本。
+
 ## 12 月 26 日 · 双架构总验收与录制预演
 
 受测代码 [`743c41b`](https://github.com/elec1roN1c/proj7-xv6-microkernel/commit/743c41b39b71d84987641859c6f416f18c8400c5)，生产树 `2f63786aa6322a4782ed1db3e44ccca97bb65dce`。[归档与命令](../../tests/evidence/proj7-orphan-1226/README.md) · [交付入口](../../submit/proj7-final/README.md) · [六分钟录制脚本](../contest/proj7-recording-script.md)

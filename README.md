@@ -1,4 +1,8 @@
-> **proj7 交付材料**　[技术报告 PDF](submit/proj7-final/技术报告.pdf) · [正文与源码链接](docs/contest/proj7-final-report.md) · [答辩演示与源码差异](submit/proj7-final/README.md) · [最新双架构验收](tests/evidence/proj7-orphan-1226/README.md)
+# Dedsec · proj7 · AI 辅助的 xv6 微内核化重构
+
+**已于 2026 年 12 月 27 日 23:19:48 在希冀归档。** 参赛版本请使用 [正式提交 `844b3ee3`](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/dedsec-20261227-final)，共 1,343 个文件。[归档与校验记录](docs/contest/submission-20261227.md) · [技术报告](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/submit/proj7-final/技术报告.pdf) · [答辩演示](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/submit/proj7-final/答辩演示.pdf) · [双架构验收](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/tests/evidence/proj7-rc3/README.md)
+
+`main` 保留研发过程，以下代码与实验结果对应归档前的开发版本。查看[研发阶段交付材料](submit/proj7-final/README.md)或 [A 的最新进度](docs/team-progress/a.md)。
 
 <p align="center">
   <img src="docs/assets/proj7.webp" width="100%" alt="proj7 · xv6 Microkernel，用户态服务与内核分层示意图">
@@ -16,7 +20,7 @@
 
 **可复查的结果**　[双架构 30 组回归与总集成](tests/evidence/proj7-orphan-1226/README.md) · [三版本同机性能](tests/evidence/proj7-perf-geometry-1226/README.md) · [配对提交](tests/evidence/proj7-pair-speed-1225/README.md) · [停滞恢复](tests/evidence/proj7-stall-1225/README.md) · [项目进度](docs/team-progress/a.md)
 
-**演示视频**　[录制脚本](docs/contest/proj7-recording-script.md)已提供。由参赛队员录制后在这里填写百度网盘分享链接及所需提取码。当前尚未发布视频。
+**[观看演示视频 · 百度网盘](https://pan.baidu.com/s/1ah9EwgZ-B0Rz0Q0VNCsouA?pwd=bdpa)**　提取码 `bdpa`　·　13 分 27 秒　·　A 用中文讲解并录制旁白，内嵌中文字幕 · [章节索引](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/docs/contest/video.md)
 
 ## 这 4 个字节写进去了吗？
 

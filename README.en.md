@@ -1,3 +1,9 @@
+# Dedsec · proj7 · AI-assisted xv6 microkernel refactoring
+
+Xiji archived [the submitted RC3 version](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/dedsec-20261227-final) on 27 December 2026 at 23:19:48 (UTC+8). [English guide and demo video](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/README.en.md) · [Verification record in Chinese](docs/contest/submission-20261227.md) · [Development notes](README.md)
+
+The material below documents the original Beihang project.
+
 <div align="center">
 
 <p><img src="docs/assets/buaa-logo.png" alt="Beihang University" height="70" /></p>

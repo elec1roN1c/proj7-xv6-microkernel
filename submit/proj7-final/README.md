@@ -1,5 +1,7 @@
 # proj7 交付入口
 
+> **正式提交已归档。** [查看 RC3 定稿](https://github.com/elec1roN1c/proj7-xv6-microkernel/tree/dedsec-20261227-final) · [视频章节](https://github.com/elec1roN1c/proj7-xv6-microkernel/blob/dedsec-20261227-final/docs/contest/video.md) · [复核记录](../../docs/contest/submission-20261227.md)。本页下方保留归档前的研发资料。
+
 **AI 辅助的 xv6 微内核化重构**　2026 操作系统设计赛 · 中西部与华南区域赛 · 功能挑战赛道
 
 | 用途 | 入口 |
@@ -41,4 +43,4 @@ python3 tests/release/package.py HEAD "$d/proj7.zip"
 echo "$d"
 ```
 
-演示视频由队员实录，上传后填写根 README 的百度网盘分享地址及所需提取码，再重新导出。贡献、AI 交互和平台最终声明由参赛成员按事实核验。此工程包未替任何成员作出声明，也未代为提交到赛事平台。
+正式提交和视频链接见[归档记录](../../docs/contest/submission-20261227.md)。上述命令用于复现历史开发包。
